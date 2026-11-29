@@ -670,17 +670,32 @@
     return Array.from(document.querySelectorAll(FLUXER_ROW));
   }
 
+  /**
+   * Fluxer 正文抽取：如果命中的是整条消息的包装层（含作者行），
+   * 先克隆并剔除作者行/时间/已编辑标记，避免用户名被翻译。
+   */
+  function extractFluxerText(el) {
+    if (el.matches('[data-flx="channel.user-message.render-message-content.div"]')) {
+      return extractText(el);
+    }
+    const clone = el.cloneNode(true);
+    // 时间戳所在的那一行通常就是「用户名 + 时间」作者行，整行移除
+    clone.querySelectorAll('[data-flx*="timestamp"], [data-flx*="author"], [data-flx*="username"]').forEach((n) => {
+      const row = n.closest('[data-flx*="author-row"], [data-flx*="message-author"]');
+      (row || n).remove();
+    });
+    clone.querySelectorAll('[data-flx*="edited"], [data-flx*="tooltip"]').forEach((n) => n.remove());
+
+    let text = extractText(clone).trim();
+    // 兜底：作者名可能没有 data-flx 标记，按消息行上的作者名再剥一次
+    const row = el.closest('[data-flx-message-id]');
+    const author = row ? String(row.getAttribute('data-flx-author-name') || '').trim() : '';
+    if (author && text.startsWith(author)) text = text.slice(author.length).trim();
+    return text;
+  }
+
   function fluxerContents() {
     return Array.from(document.querySelectorAll(FLUXER_CONTENT)).filter((el) => {
-      // 某些版本把 data-flx="channel.user-message.div" 放在包含作者信息的容器上，
-      // 这类容器会把用户名/时间一起翻进译文，必须排除
-      if (el.querySelector('[data-flx*="author"], [data-flx*="username"], [data-flx*="timestamp"]')) {
-        return false;
-      }
-      // 兜底：容器文本以作者名开头，说明它是整条消息的包装层
-      const row = el.closest('[data-flx-message-id]');
-      const author = row ? String(row.getAttribute('data-flx-author-name') || '').trim() : '';
-      if (author && (el.innerText || '').trim().startsWith(author)) return false;
       // 只处理最内层的正文，避免同一条消息出现两段译文
       if (el.querySelector(FLUXER_CONTENT)) return false;
       return true;
@@ -1057,7 +1072,7 @@
     if (state === 'skip') return;
     if (!force && !settings.enabled) return;
 
-    const text = extractText(content);
+    const text = isFluxer() ? extractFluxerText(content) : extractText(content);
     if (!text || !shouldTranslate(text)) {
       content.dataset.dxtState = 'skip';
       return;
