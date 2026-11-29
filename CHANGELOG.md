@@ -2,6 +2,12 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.4] - 2026-11-29
+
+### 修复
+- **Fluxer 引用消息仍不翻译**：部分版本的引用正文是 `replied-text-preview` 按钮（而不是 `replied-text-content`）。现在两种结构都兼容，同一引用块只取一个节点，避免重复
+- 诊断信息新增 `counts.quotes` / `counts.quotesTranslated` 与 `quotes` 详情；找不到引用节点时列出所有带 `reply` 的 `data-flx`，便于定位不同版本
+
 ## [1.6.3] - 2026-11-29
 
 ### 修复

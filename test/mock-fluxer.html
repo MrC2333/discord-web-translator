@@ -86,6 +86,33 @@
         <div data-flx="channel.user-message.div">Some Guy Named Bob The fps in this channel may be 20</div>
       </div>
     </div>
+    <!-- 引用变体：按钮 + 正文 span -->
+    <div data-flx-message-id="f8" data-flx-author-name="zoe">
+      <div data-flx="channel.user-message.message-content">
+        <div data-flx="channel.reply-preview.replied-message--2">
+          <span class="author" data-flx="channel.reply-preview.replied-username">@ZatNyga</span>
+          <button data-flx="channel.reply-preview.replied-text-preview.button--2"><span data-flx="channel.reply-preview.replied-text-content">linux user??</span></button>
+        </div>
+        <div class="author" data-flx="channel.user-message.message-author-name">zoe</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">yeah same here</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 引用变体：只有预览按钮，没有正文 span -->
+    <div data-flx-message-id="f9" data-flx-author-name="max">
+      <div data-flx="channel.user-message.message-content">
+        <div data-flx="channel.reply-preview.replied-message--3">
+          <span class="author" data-flx="channel.reply-preview.replied-username">@bob</span>
+          <button data-flx="channel.reply-preview.replied-text-preview">linux user??</button>
+        </div>
+        <div class="author" data-flx="channel.user-message.message-author-name">max</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">same</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="harness.js"></script>

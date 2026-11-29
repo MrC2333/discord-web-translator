@@ -29,7 +29,8 @@
   const FLUXER_ROW = '[data-flx-message-id]';
   const FLUXER_CONTENT =
     '[data-flx="channel.user-message.render-message-content.div"], [data-flx="channel.user-message.div"]';
-  const FLUXER_QUOTE = '[data-flx="channel.reply-preview.replied-text-content"]';
+  const FLUXER_QUOTE =
+    '[data-flx="channel.reply-preview.replied-text-content"], [data-flx^="channel.reply-preview.replied-text-preview"]';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -716,6 +717,27 @@
     return out;
   }
 
+  /** 同一引用块只取一个节点：优先正文 span，其次预览按钮 */
+  function fluxerQuotes() {
+    const all = Array.from(document.querySelectorAll(FLUXER_QUOTE));
+    const byBox = new Map();
+    for (const el of all) {
+      const box = el.closest('[data-flx^="channel.reply-preview.replied-message"]') || el;
+      if (!byBox.has(box)) byBox.set(box, []);
+      byBox.get(box).push(el);
+    }
+    const out = [];
+    for (const list of byBox.values()) {
+      const precise = list.filter(
+        (el) => el.getAttribute('data-flx') === 'channel.reply-preview.replied-text-content'
+      );
+      let pick = precise[0];
+      if (!pick) pick = list.find((el) => !el.querySelector(FLUXER_QUOTE)) || list[0];
+      if (pick) out.push(pick);
+    }
+    return out;
+  }
+
   /** 同一消息行里只保留当前正文的译文，清掉包装层留下的重复块 */
   function dedupeFluxerRow(content) {
     const row = content.closest('[data-flx-message-id]');
@@ -738,7 +760,7 @@
       processContentEl(c, force);
     }
     // 引用预览（被引用消息正文）
-    for (const q of document.querySelectorAll(FLUXER_QUOTE)) {
+    for (const q of fluxerQuotes()) {
       if (!q.querySelector('.' + QUOTE_TRANS_CLS) && q.dataset.dxtqState === 'done') {
         delete q.dataset.dxtqState;
       }
@@ -1291,11 +1313,26 @@
   }
 
   function collectFluxerDiagnostics() {
-    return collectRowDiagnostics(
+    const d = collectRowDiagnostics(
       fluxerRows(),
       (row) => Array.from(row.querySelectorAll(FLUXER_CONTENT)),
       (row) => row.getAttribute('data-flx-message-id') || ''
     );
+    const boxes = Array.from(document.querySelectorAll('[data-flx^="channel.reply-preview.replied-message"]'));
+    d.counts.quotes = boxes.length;
+    d.counts.quotesTranslated = boxes.filter((b) => b.querySelector('.' + QUOTE_TRANS_CLS)).length;
+    d.quotes = boxes.slice(-8).map((b) => ({
+      flx: b.getAttribute('data-flx'),
+      text: (b.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 50),
+      trans: (b.querySelector('.' + QUOTE_TRANS_CLS) || {}).textContent || '',
+    }));
+    if (!boxes.length) {
+      // 兜底：列出所有带 reply 的节点，帮助定位不同版本的 DOM
+      d.replyNodes = Array.from(document.querySelectorAll('[data-flx*="reply" i]'))
+        .slice(0, 12)
+        .map((el) => el.getAttribute('data-flx'));
+    }
+    return d;
   }
 
   function collectDiagnostics() {
@@ -1433,8 +1470,7 @@
           if (isFluxer()) {
             if (n.matches && n.matches(FLUXER_CONTENT)) processContentEl(n);
             if (n.querySelectorAll) n.querySelectorAll(FLUXER_CONTENT).forEach((c) => processContentEl(c));
-            if (n.matches && n.matches(FLUXER_QUOTE)) processFluxerQuote(n);
-            if (n.querySelectorAll) n.querySelectorAll(FLUXER_QUOTE).forEach((q) => processFluxerQuote(q));
+            // 引用区交给防抖后的 fluxerScan，避免按钮/正文两个节点各处理一次
           }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
