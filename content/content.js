@@ -695,10 +695,33 @@
   }
 
   function fluxerContents() {
-    return Array.from(document.querySelectorAll(FLUXER_CONTENT)).filter((el) => {
-      // 只处理最内层的正文，避免同一条消息出现两段译文
-      if (el.querySelector(FLUXER_CONTENT)) return false;
-      return true;
+    const all = Array.from(document.querySelectorAll(FLUXER_CONTENT));
+    // 同一消息行只取一个正文节点：优先精确的正文 div，其次最内层节点，
+    // 避免包装层与正文各翻一次导致「一段消息两段译文」
+    const byRow = new Map();
+    for (const el of all) {
+      const row = el.closest('[data-flx-message-id]') || el;
+      if (!byRow.has(row)) byRow.set(row, []);
+      byRow.get(row).push(el);
+    }
+    const out = [];
+    for (const list of byRow.values()) {
+      const precise = list.filter((el) =>
+        el.matches('[data-flx="channel.user-message.render-message-content.div"]')
+      );
+      let pick = precise[0];
+      if (!pick) pick = list.find((el) => !el.querySelector(FLUXER_CONTENT)) || list[0];
+      if (pick) out.push(pick);
+    }
+    return out;
+  }
+
+  /** 同一消息行里只保留当前正文的译文，清掉包装层留下的重复块 */
+  function dedupeFluxerRow(content) {
+    const row = content.closest('[data-flx-message-id]');
+    if (!row) return;
+    row.querySelectorAll('.' + TRANS_CLS).forEach((n) => {
+      if (!content.contains(n)) n.remove();
     });
   }
 
@@ -1100,6 +1123,7 @@
       if (inQuote) renderQuote(content, text, translated);
       else render(content, text, translated, res.lang);
       content.dataset.dxtState = 'done';
+      if (isFluxer()) dedupeFluxerRow(content);
       delete content.dataset.dxtFails;
       consecutiveFailures = 0;
       stats.translated++;
@@ -1204,6 +1228,7 @@
       reason,
       preview: text.slice(0, 32),
       rawHasEdited: /已编辑|edited/i.test(raw),
+      transN: c.querySelectorAll('.' + TRANS_CLS).length,
     };
   }
 
@@ -1247,6 +1272,10 @@
         rows: rows.length,
         contents: all.reduce((n, r) => n + r.contents.length, 0),
         translated: document.querySelectorAll('.' + TRANS_CLS).length,
+        blocksInContents: all.reduce(
+          (n, r) => n + r.contents.reduce((m, c) => m + (c.transN || 0), 0),
+          0
+        ),
       },
       reasons: reasonCount,
       rows: picked.slice(-30),
