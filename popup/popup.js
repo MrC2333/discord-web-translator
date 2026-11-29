@@ -33,7 +33,7 @@ async function activeDiscordTab() {
   if (
     !tab ||
     !tab.url ||
-    !/^https:\/\/(([\w-]+\.)?discord\.com|web\.telegram\.org|(www\.)?fluxer\.(app|com))\//.test(tab.url)
+    !/^https:\/\/(([\w-]+\.)?discord\.com|web\.telegram\.org|([\w-]+\.)?fluxer\.(app|com))\//.test(tab.url)
   )
     return null;
   return tab;

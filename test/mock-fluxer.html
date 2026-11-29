@@ -29,7 +29,11 @@
       <div data-flx="channel.user-message.message-content">
         <div class="author" data-flx="channel.user-message.message-author-name">bob</div>
         <div data-flx="channel.user-message.message-text--2">
-          <div class="markup" data-flx="channel.user-message.render-message-content.div">こんにちは！今日はいい天気ですね。</div>
+          <!-- 模拟某些版本：包装容器也带 channel.user-message.div，且包含作者信息 -->
+          <div data-flx="channel.user-message.div">
+            <div class="author" data-flx="channel.user-message.message-author-name">bob</div>
+            <div class="markup" data-flx="channel.user-message.render-message-content.div">こんにちは！今日はいい天気ですね。</div>
+          </div>
         </div>
       </div>
     </div>
@@ -61,6 +65,25 @@
             <span data-flx="channel.user-message.render-message-content.edited-label">(edited)</span>
           </div>
         </div>
+      </div>
+    </div>
+    <!-- 回复引用：被引用正文要单独翻译，用户名不能混进去 -->
+    <div data-flx-message-id="f6" data-message-id="f6">
+      <div data-flx="channel.user-message.message-content">
+        <div data-flx="channel.reply-preview.replied-message">
+          <span class="author" data-flx="channel.reply-preview.replied-username">@ZatNyga</span>
+          <span data-flx="channel.reply-preview.replied-text-content">linux user??</span>
+        </div>
+        <div class="author" data-flx="channel.user-message.message-author-name">seraphine</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">nah , fluxer has it in the settings</div>
+        </div>
+      </div>
+    </div>
+    <!-- 兜底：整条消息包装层（含作者名）不能被翻译 -->
+    <div data-flx-message-id="f7" data-flx-author-name="Some Guy Named Bob">
+      <div data-flx="channel.user-message.message-content">
+        <div data-flx="channel.user-message.div">Some Guy Named Bob The fps in this channel may be 20</div>
       </div>
     </div>
   </div>

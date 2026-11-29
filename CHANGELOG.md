@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.1] - 2026-11-29
+
+### 新增
+- **Fluxer 引用消息翻译**：被引用正文（`channel.reply-preview.replied-text-content`）会单独翻译，用户名不参与
+
+### 修复
+- **Fluxer 同一条消息出现两段译文 / 作者名被翻译**：某些版本把 `data-flx="channel.user-message.div"` 放在包含作者信息的容器上，导致同一正文被容器和正文节点各处理一次。现在只处理最内层正文，并排除包含作者、时间、用户名的容器（另按 `data-flx-author-name` 兜底）
+- **Fluxer 页面弹窗不可用**：`host_permissions` 缺少 Fluxer，导致弹窗读不到标签页地址，「翻译当前页消息」「复制诊断信息」被禁用、状态显示未打开页面；已补上 `fluxer.app` / `fluxer.com` 及其子域
+
 ## [1.6.0] - 2026-11-29
 
 ### 新增

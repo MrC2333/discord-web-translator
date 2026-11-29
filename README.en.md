@@ -5,7 +5,7 @@
 Automatically detects foreign-language messages in **Discord**, **Telegram Web** and **Fluxer** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
 > Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`), and Fluxer (`fluxer.app` / `fluxer.com`). Desktop clients are not supported.
@@ -18,7 +18,7 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 | --- | --- | --- |
 | Discord | `discord.com` | Message bodies, replies, edited messages, link cards, selection translation, pre-send translation |
 | Telegram Web | `web.telegram.org` (K / A) | Message bodies, media captions, selection translation, pre-send translation |
-| Fluxer | `fluxer.app` / `fluxer.com` | Message bodies, selection translation, pre-send translation |
+| Fluxer | `fluxer.app` / `fluxer.com` | Message bodies, replies, selection translation, pre-send translation |
 
 ## Contents
 
@@ -32,7 +32,7 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 - **Automatic translation**: new messages are translated as they arrive, with the translation shown below the original; Chinese text, pure emoji and bare links are skipped
 - **Pre-send translation**: type in your own language, and the message is translated into your chosen language before it is sent; optionally keep the original below the translation; use an `en: 你好` prefix to override the target language for one message
 - **Selection translation**: select any text in a message and click the “译” button next to the selection to translate it — the result can be copied; can also be set to translate on selection
-- **Reply quote translation** (Discord): the quoted content of a reply is translated separately and shown under the quote
+- **Reply quote translation** (Discord / Fluxer): the quoted content of a reply is translated separately and shown under the quote
 - **Edited messages** (Discord): messages marked as edited are translated normally, and the marker/timestamp never leaks into the translation
 - **Link card translation** (Discord): titles and descriptions in link previews / bot embeds are translated and shown below the card
 - **Many providers**: Google, Tencent Translator, Bing, MyMemory, DeepL, Youdao, LibreTranslate, LLMs, Tencent Hunyuan (`hunyuan-lite` is free), and **built-in on-device translation (offline, no key)**
@@ -243,7 +243,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-For a release, zip the repository root as `discord-translator-1.6.0.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
+For a release, zip the repository root as `discord-translator-1.6.1.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
 
 ---
 

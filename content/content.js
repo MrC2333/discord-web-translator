@@ -29,6 +29,7 @@
   const FLUXER_ROW = '[data-flx-message-id]';
   const FLUXER_CONTENT =
     '[data-flx="channel.user-message.render-message-content.div"], [data-flx="channel.user-message.div"]';
+  const FLUXER_QUOTE = '[data-flx="channel.reply-preview.replied-text-content"]';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -670,7 +671,20 @@
   }
 
   function fluxerContents() {
-    return Array.from(document.querySelectorAll(FLUXER_CONTENT));
+    return Array.from(document.querySelectorAll(FLUXER_CONTENT)).filter((el) => {
+      // 某些版本把 data-flx="channel.user-message.div" 放在包含作者信息的容器上，
+      // 这类容器会把用户名/时间一起翻进译文，必须排除
+      if (el.querySelector('[data-flx*="author"], [data-flx*="username"], [data-flx*="timestamp"]')) {
+        return false;
+      }
+      // 兜底：容器文本以作者名开头，说明它是整条消息的包装层
+      const row = el.closest('[data-flx-message-id]');
+      const author = row ? String(row.getAttribute('data-flx-author-name') || '').trim() : '';
+      if (author && (el.innerText || '').trim().startsWith(author)) return false;
+      // 只处理最内层的正文，避免同一条消息出现两段译文
+      if (el.querySelector(FLUXER_CONTENT)) return false;
+      return true;
+    });
   }
 
   function fluxerScan(force = false) {
@@ -684,6 +698,43 @@
         delete c.dataset.dxtFails;
       }
       processContentEl(c, force);
+    }
+    // 引用预览（被引用消息正文）
+    for (const q of document.querySelectorAll(FLUXER_QUOTE)) {
+      if (!q.querySelector('.' + QUOTE_TRANS_CLS) && q.dataset.dxtqState === 'done') {
+        delete q.dataset.dxtqState;
+      }
+      processFluxerQuote(q, force);
+    }
+  }
+
+  async function processFluxerQuote(q, force = false) {
+    if (!alive || !q || !q.isConnected) return;
+    if (q.querySelector('.' + QUOTE_TRANS_CLS)) return;
+    const st = q.dataset.dxtqState;
+    if (st === 'busy' || st === 'done' || st === 'skip') return;
+    if (!force && !settings.enabled) return;
+    const text = extractText(q);
+    if (!text) {
+      q.dataset.dxtqState = 'skip';
+      return;
+    }
+    if (settings.skipSameLang !== false && isSameLanguage(text)) {
+      q.dataset.dxtqState = 'skip';
+      return;
+    }
+    q.dataset.dxtqState = 'busy';
+    try {
+      const res = await requestTranslation(text, true);
+      if (!alive) return;
+      if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
+        renderQuote(q, text, res.text);
+        q.dataset.dxtqState = 'done';
+      } else {
+        q.dataset.dxtqState = 'skip';
+      }
+    } catch {
+      q.dataset.dxtqState = 'skip';
     }
   }
 
@@ -1338,6 +1389,8 @@
           if (isFluxer()) {
             if (n.matches && n.matches(FLUXER_CONTENT)) processContentEl(n);
             if (n.querySelectorAll) n.querySelectorAll(FLUXER_CONTENT).forEach((c) => processContentEl(c));
+            if (n.matches && n.matches(FLUXER_QUOTE)) processFluxerQuote(n);
+            if (n.querySelectorAll) n.querySelectorAll(FLUXER_QUOTE).forEach((q) => processFluxerQuote(q));
           }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);

@@ -181,15 +181,20 @@ check('Fluxer 选择器与模拟页一致', () => {
   const js = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
   must(js.includes('[data-flx-message-id]'), '缺少 Fluxer 消息行选择器');
   must(js.includes('channel.user-message.render-message-content.div'), '缺少 Fluxer 正文选择器');
+  must(js.includes('channel.reply-preview.replied-text-content'), '缺少 Fluxer 引用正文选择器');
   must(js.includes("'fluxer'"), '缺少 Fluxer 站点判定');
   const mock = fs.readFileSync(path.join(ROOT, 'test/mock-fluxer.html'), 'utf8');
   must(mock.includes('data-flx-message-id='), 'Fluxer 模拟页缺少 data-flx-message-id');
   must(mock.includes('render-message-content.div'), 'Fluxer 模拟页缺少正文节点');
+  must(mock.includes('channel.reply-preview.replied-text-content'), 'Fluxer 模拟页缺少引用节点');
   must(mock.includes('dxt-site'), 'Fluxer 模拟页缺少站点标识');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
   const matches = (manifest.content_scripts[0].matches || []).join(',');
   must(matches.includes('fluxer.app'), 'manifest 未注入 fluxer.app');
   must(matches.includes('fluxer.com'), 'manifest 未注入 fluxer.com');
+  const hosts = (manifest.host_permissions || []).join(',');
+  must(hosts.includes('fluxer.app'), 'host_permissions 缺少 fluxer.app（弹窗读不到标签页地址）');
+  must(hosts.includes('fluxer.com'), 'host_permissions 缺少 fluxer.com');
   return 'Fluxer 一致';
 });
 
