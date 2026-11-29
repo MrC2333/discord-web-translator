@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.0] - 2026-11-29
+
+### 新增
+- 支持 **Fluxer**（`fluxer.app` / `fluxer.com`）网页版：自动翻译消息正文，已编辑标记不会混进译文；划词翻译、发送前翻译与诊断同样适用
+
+### 说明
+- Fluxer 的选择器基于稳定的 `data-flx` 标记（消息行 `data-flx-message-id`、正文 `channel.user-message.render-message-content.div`）；大改版时可能需要更新 `content/content.js` 顶部常量
+
 ## [1.5.0] - 2026-11-27
 
 ### 新增

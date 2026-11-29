@@ -30,7 +30,12 @@ function fillSelect(sel, items, value, useValue) {
 async function activeDiscordTab() {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const tab = tabs[0];
-  if (!tab || !tab.url || !/^https:\/\/(([\w-]+\.)?discord\.com|web\.telegram\.org)\//.test(tab.url)) return null;
+  if (
+    !tab ||
+    !tab.url ||
+    !/^https:\/\/(([\w-]+\.)?discord\.com|web\.telegram\.org|(www\.)?fluxer\.(app|com))\//.test(tab.url)
+  )
+    return null;
   return tab;
 }
 
@@ -72,7 +77,7 @@ async function init() {
 
   const tab = await activeDiscordTab();
   if (!tab) {
-    setStatus('请先打开 Discord 或 Telegram 网页版再使用。');
+    setStatus('请先打开 Discord、Telegram 或 Fluxer 网页版再使用。');
     $('translateAll').disabled = true;
     $('diagnose').disabled = true;
     return;

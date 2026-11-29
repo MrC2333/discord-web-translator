@@ -1,22 +1,34 @@
-# Discord / Telegram 外语翻译器
+# Discord / Telegram / Fluxer 外语翻译器
 
 **简体中文** | [English](README.en.md)
 
-自动识别 **Discord** 与 **Telegram 网页版**里的外语消息，并在消息下方追加译文。面向中文用户设计，默认翻译成简体中文，也可切换目标语言。
+自动识别 **Discord**、**Telegram 网页版**与 **Fluxer** 里的外语消息，并在消息下方追加译文。面向中文用户设计，默认翻译成简体中文，也可切换目标语言。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
-> 支持 Chrome / Edge 等 Chromium 内核浏览器（Manifest V3）。支持 Discord 网页版、Telegram Web K（`web.telegram.org/k`）与 Web A（`web.telegram.org/a`），不适用于桌面客户端。
+> 支持 Chrome / Edge 等 Chromium 内核浏览器（Manifest V3）。支持 Discord 网页版、Telegram Web K（`web.telegram.org/k`）与 Web A（`web.telegram.org/a`）、Fluxer（`fluxer.app` / `fluxer.com`），不适用于桌面客户端。
 
 ![效果演示](docs/mock-demo.png)
+
+## 支持平台
+
+| 平台 | 地址 | 支持情况 |
+| --- | --- | --- |
+| Discord | `discord.com` | 消息正文、引用、已编辑、链接卡片、划词翻译、发送前翻译 |
+| Telegram Web | `web.telegram.org`（K / A） | 消息正文、媒体说明、划词翻译、发送前翻译 |
+| Fluxer | `fluxer.app` / `fluxer.com` | 消息正文、划词翻译、发送前翻译 |
+
+## 目录
+
+[功能](#功能) · [安装](#安装) · [使用](#使用) · [翻译源](#翻译源与网络要求) · [隐私](#隐私) · [已知限制](#已知限制) · [常见问题](#常见问题) · [开发](#开发)
 
 ---
 
 ## 功能
 
-- **双站点支持**：Discord 网页版 + Telegram Web（K / A 两套界面）
+- **三站点支持**：Discord 网页版 + Telegram Web（K / A 两套界面）+ Fluxer
 - **自动翻译**：新消息出现即翻译，译文显示在原文下方；中文、纯 emoji、纯链接会自动跳过
 - **发送前翻译**：在聊天框输入母语、按回车发送前自动翻译成设定语言，可选附带原文；`en: 你好` 前缀可临时指定目标语言
 - **划词翻译**：用鼠标选中消息里的任意文字，点选区旁的「译」按钮即可翻译，支持复制；也可设为「选中即翻译」
@@ -45,6 +57,13 @@
 ---
 
 ## 安装
+
+### 30 秒上手
+
+1. 下载最新的 Release 压缩包并解压
+2. 打开 `chrome://extensions`（Edge 用 `edge://extensions`），开启右上角「开发者模式」
+3. 点「加载已解压的扩展程序」，选择解压后的文件夹（含 `manifest.json` 那一层）
+4. 打开并刷新 Discord / Telegram / Fluxer 页面，右下角出现「译」按钮即成功
 
 ### 方式一：下载 Release（推荐给普通用户）
 
@@ -87,9 +106,11 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | DeepL | 是 | 官方 API，质量高，免费 Key 每月 50 万字符（api-free.deepl.com） |
 | 有道智云 | 是 | 官方 API，国内可直连，免费额度较小；适合无代理用户 |
 | LibreTranslate | 视实例 | 自建或私有实例，地址可配置 |
+| 腾讯混元 | 是 | 混元 OpenAI 兼容接口（`api.hunyuan.cloud.tencent.com/v1`），一个 API Key 即可，`hunyuan-lite` 免费 |
 | 大模型 | 是 | 兼容 OpenAI 接口，推荐 DeepSeek（`https://api.deepseek.com/v1` + `deepseek-chat`），质量最好 |
+| 浏览器内置 | 否 | 浏览器端侧翻译，首次点一次「下载内置翻译包」，之后完全离线（Chrome/Edge 138+） |
 
-「自动」模式会按 **Google → 腾讯翻译君 → Bing → MyMemory →（已配置的 DeepL / 有道 / LibreTranslate / 大模型）** 依次尝试；某个源失败、语种不支持或原样返回时自动换下一个。
+「自动」模式会按 **浏览器内置（已就绪时）→ Google → 腾讯翻译君 → Bing → MyMemory →（已配置的 DeepL / 有道 / LibreTranslate / 混元 / 大模型）** 依次尝试；某个源失败、语种不支持或原样返回时自动换下一个。
 
 > 想获得最佳效果：在设置里选择「大模型」，填入 DeepSeek 或 OpenAI 的 API Key。
 
@@ -128,6 +149,29 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 - **Telegram 虚拟列表**：消息滚出屏幕会被回收，重新滚回时从缓存恢复译文
 - **内置翻译需 Chrome/Edge 138+**：语言包首次需要点一次「下载内置翻译包」，之后离线可用
 - **Google 需代理或镜像**：部分网络/出口 IP 会被 Google 跳验证码页，可在设置里填「Google 镜像地址」（Cloudflare Worker 等反向代理）
+- **Fluxer 选择器**：基于稳定的 `data-flx` 标记（消息行 `data-flx-message-id`、正文 `channel.user-message.render-message-content.div`）；Fluxer 大改 DOM 时可能需要更新 `content/content.js` 顶部常量
+
+---
+
+## 常见问题
+
+**消息下方没有译文？**
+先确认工具栏弹窗里的开关是开启状态，并刷新页面。若只有个别消息不翻，点「复制诊断信息」看 `reason` 字段：`same-language` 表示已是目标语言，`empty` 表示没有可翻译文字，`fail` 表示翻译失败。
+
+**所有翻译源都失败，提示「当前免费源均不可用」？**
+说明当前网络访问不了这些免费源。可以在页面提示里点「下载内置翻译包」用浏览器离线翻译，或在设置里配置 DeepSeek / 腾讯混元等 API Key。
+
+**Google 一直失败？**
+Google 在中国大陆无法直连；另外部分出口 IP 会被 Google 跳验证码页。可在设置里填「Google 镜像地址」（Cloudflare Worker 等反向代理）。
+
+**发送前翻译发出的是原文，或输入框卡住？**
+确认版本是 1.6.0+，并在更新后刷新过 Discord 页面。发送前翻译通过模拟粘贴更新编辑器状态；若宿主拒绝写入会取消发送并提示，不会发送「原文 + 译文」混合内容。
+
+**Fluxer 没有反应？**
+需要登录 Fluxer 并打开频道；Fluxer 的选择器基于 `data-flx` 标记，若其大改 DOM 可能需要更新扩展。
+
+**Telegram 的引用消息为什么不翻译？**
+目前 Telegram 只翻译消息正文与媒体说明，引用与链接卡片尚未适配。
 
 ---
 
@@ -199,7 +243,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-打 Release 时，把仓库根目录打包为 `discord-translator-1.5.0.zip`（包含 `manifest.json` 及其引用文件即可）上传到 Releases。CI 会在 push/PR 时自动运行 `npm test`。
+打 Release 时，把仓库根目录打包为 `discord-translator-1.6.0.zip`（包含 `manifest.json` 及其引用文件即可）上传到 Releases。CI 会在 push/PR 时自动运行 `npm test`。
 
 ---
 

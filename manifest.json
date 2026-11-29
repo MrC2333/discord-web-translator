@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Discord / Telegram 外语翻译器",
+  "name": "Discord / Telegram / Fluxer 外语翻译器",
   "short_name": "DXT",
-  "version": "1.5.0",
-  "description": "自动翻译 Discord 与 Telegram 网页版里的外语消息，支持 Google、腾讯、Bing、DeepL、有道、大模型等多种翻译源。",
+  "version": "1.6.0",
+  "description": "自动翻译 Discord、Telegram 与 Fluxer 网页版里的外语消息，支持 Google、腾讯、Bing、DeepL、有道、大模型等多种翻译源。",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
   "host_permissions": [
@@ -24,7 +24,14 @@
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "content_scripts": [
     {
-      "matches": ["https://*.discord.com/*", "https://web.telegram.org/*"],
+      "matches": [
+        "https://*.discord.com/*",
+        "https://web.telegram.org/*",
+        "https://fluxer.app/*",
+        "https://*.fluxer.app/*",
+        "https://fluxer.com/*",
+        "https://*.fluxer.com/*"
+      ],
       "js": ["content/content.js"],
       "css": ["content/content.css"],
       "run_at": "document_idle"

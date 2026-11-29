@@ -1,22 +1,34 @@
-# Discord / Telegram Foreign Language Translator
+# Discord / Telegram / Fluxer Foreign Language Translator
 
 [简体中文](README.md) | **English**
 
-Automatically detects foreign-language messages in **Discord** and **Telegram Web** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
+Automatically detects foreign-language messages in **Discord**, **Telegram Web** and **Fluxer** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
-> Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`). Desktop clients are not supported.
+> Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`), and Fluxer (`fluxer.app` / `fluxer.com`). Desktop clients are not supported.
 
 ![Demo](docs/mock-demo.png)
+
+## Supported platforms
+
+| Platform | URL | What is supported |
+| --- | --- | --- |
+| Discord | `discord.com` | Message bodies, replies, edited messages, link cards, selection translation, pre-send translation |
+| Telegram Web | `web.telegram.org` (K / A) | Message bodies, media captions, selection translation, pre-send translation |
+| Fluxer | `fluxer.app` / `fluxer.com` | Message bodies, selection translation, pre-send translation |
+
+## Contents
+
+[Features](#features) · [Installation](#installation) · [Usage](#usage) · [Providers](#providers-and-network-requirements) · [Privacy](#privacy) · [Limitations](#known-limitations) · [FAQ](#faq) · [Development](#development)
 
 ---
 
 ## Features
 
-- **Two sites**: Discord Web + Telegram Web (both K and A interfaces)
+- **Three sites**: Discord Web + Telegram Web (both K and A interfaces) + Fluxer
 - **Automatic translation**: new messages are translated as they arrive, with the translation shown below the original; Chinese text, pure emoji and bare links are skipped
 - **Pre-send translation**: type in your own language, and the message is translated into your chosen language before it is sent; optionally keep the original below the translation; use an `en: 你好` prefix to override the target language for one message
 - **Selection translation**: select any text in a message and click the “译” button next to the selection to translate it — the result can be copied; can also be set to translate on selection
@@ -45,6 +57,13 @@ Automatically detects foreign-language messages in **Discord** and **Telegram We
 ---
 
 ## Installation
+
+### 30-second setup
+
+1. Download the latest release zip and unzip it
+2. Open `chrome://extensions` (or `edge://extensions`) and enable “Developer mode”
+3. Click “Load unpacked” and select the unzipped folder (the one containing `manifest.json`)
+4. Open and refresh Discord / Telegram / Fluxer — the “译” button in the bottom-right corner means it works
 
 ### Option 1: Download a Release (recommended)
 
@@ -87,9 +106,11 @@ Then follow steps 2–5 above and load the `discord-web-translator` folder. Ther
 | DeepL | Yes | Official API, high quality; the free key allows 500k characters/month (api-free.deepl.com) |
 | Youdao | Yes | Official API, reachable from mainland China, small free quota; good for users without a proxy |
 | LibreTranslate | Depends on instance | Self-hosted or private instance; URL is configurable |
+| Tencent Hunyuan | Yes | Hunyuan’s OpenAI-compatible endpoint (`api.hunyuan.cloud.tencent.com/v1`); one API key, `hunyuan-lite` is free |
 | LLM | Yes | Any OpenAI-compatible endpoint; DeepSeek is recommended (`https://api.deepseek.com/v1` + `deepseek-chat`) for the best quality |
+| Built-in | No | Browser on-device translation; download the pack once, then it works fully offline (Chrome/Edge 138+) |
 
-“Automatic” tries providers in this order: **Google → Tencent → Bing → MyMemory → (configured DeepL / Youdao / LibreTranslate / LLM)**. If a provider fails, does not support the language pair, or echoes the input unchanged, the next one is tried.
+“Automatic” tries providers in this order: **built-in (when ready) → Google → Tencent → Bing → MyMemory → (configured DeepL / Youdao / LibreTranslate / Hunyuan / LLM)**. If a provider fails, does not support the language pair, or echoes the input unchanged, the next one is tried.
 
 > For the best results, choose “LLM” in the settings and enter a DeepSeek or OpenAI API key.
 
@@ -128,6 +149,29 @@ Then follow steps 2–5 above and load the `discord-web-translator` folder. Ther
 - **Telegram virtualized list**: recycled messages restore their translation from the cache when scrolled back
 - **Built-in translation needs Chrome/Edge 138+**: the language pack is downloaded once via “Download built-in translation pack”, after which it works offline
 - **Google needs a proxy or mirror**: some networks/exit IPs get redirected to Google’s CAPTCHA page; a “Google mirror URL” (e.g. a Cloudflare Worker reverse proxy) can be configured in the settings
+- **Fluxer selectors**: based on stable `data-flx` markers (rows `data-flx-message-id`, bodies `channel.user-message.render-message-content.div`); a major Fluxer DOM change may require updating the constants at the top of `content/content.js`
+
+---
+
+## FAQ
+
+**No translation under a message?**
+Check that the toggle in the toolbar popup is on and refresh the page. If only some messages are missing, use “Copy diagnostics” and look at the `reason` field: `same-language` means it is already in the target language, `empty` means there is no translatable text, `fail` means the request failed.
+
+**Every provider fails and the page says all free providers are unavailable?**
+Your network cannot reach them. Click “Download built-in translation pack” in the on-page prompt to use the browser’s offline translator, or configure an API key for DeepSeek / Tencent Hunyuan in the settings.
+
+**Google keeps failing?**
+Google is not directly reachable from mainland China, and some exit IPs get redirected to a CAPTCHA page. Set a “Google mirror URL” (e.g. a Cloudflare Worker reverse proxy) in the settings.
+
+**Pre-send translation sends the original, or the composer gets stuck?**
+Make sure you are on 1.6.0+ and that the Discord page was refreshed after updating. Pre-send translation updates the editor via a simulated paste; if the host refuses the write, sending is cancelled with a toast instead of sending mixed content.
+
+**Fluxer does nothing?**
+You need to be logged in and inside a channel. Fluxer support relies on `data-flx` markers; a major DOM change may require an extension update.
+
+**Why are Telegram quoted messages not translated?**
+On Telegram only message bodies and media captions are translated; quotes and link cards are not supported yet.
 
 ---
 
@@ -199,7 +243,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-For a release, zip the repository root as `discord-translator-1.5.0.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
+For a release, zip the repository root as `discord-translator-1.6.0.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
 
 ---
 

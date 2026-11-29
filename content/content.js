@@ -25,6 +25,10 @@
   // Telegram Web：K（web.telegram.org/k）与 A（web.telegram.org/a）
   const TG_K_ROW = '.bubble[data-mid]:not(.is-date)';
   const TG_A_ROW = '[data-message-id]';
+  // Fluxer（fluxer.app / fluxer.com）：React + data-flx 标记
+  const FLUXER_ROW = '[data-flx-message-id]';
+  const FLUXER_CONTENT =
+    '[data-flx="channel.user-message.render-message-content.div"], [data-flx="channel.user-message.div"]';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -32,6 +36,9 @@
     if (h.endsWith('discord.com')) return 'discord';
     if (h === 'web.telegram.org' || h.endsWith('.telegram.org')) {
       return location.pathname.startsWith('/a/') ? 'telegram-a' : 'telegram-k';
+    }
+    if (h === 'fluxer.app' || h.endsWith('.fluxer.app') || h === 'fluxer.com' || h.endsWith('.fluxer.com')) {
+      return 'fluxer';
     }
     return 'other';
   })();
@@ -87,6 +94,9 @@
         if (skipUiNoise && cls && /edited|timestamp|tooltip/i.test(cls)) return;
         // embed 的作者名/页脚通常是站点名或日期，翻译没有意义
         if (cls && /embedAuthor|embedFooter|embedProvider/i.test(cls)) return;
+        // Fluxer 用 data-flx 标记「已编辑」「时间戳」「剧透」，这些不参与翻译
+        const flx = el.getAttribute && el.getAttribute('data-flx');
+        if (flx && /edited|timestamp|tooltip|spoiler/i.test(flx)) return;
         // Telegram 的界面噪音：时间、播放量、反应、时长角标、转发/签名等
         // 注意：必须精确到具体类名，不能用裸 reaction/badge/duration，
         // 否则会把正文根节点上的 has-reactions / has-replies 一起误杀
@@ -647,6 +657,36 @@
     }, 250);
   }
 
+  /* ---------------- Fluxer（fluxer.app / fluxer.com） ---------------- */
+
+  function isFluxer() {
+    return SITE === 'fluxer';
+  }
+
+  let fluxerScanTimer = null;
+
+  function fluxerRows() {
+    return Array.from(document.querySelectorAll(FLUXER_ROW));
+  }
+
+  function fluxerContents() {
+    return Array.from(document.querySelectorAll(FLUXER_CONTENT));
+  }
+
+  function fluxerScan(force = false) {
+    if (!alive) return;
+    if (!force && !settings.enabled) return;
+    for (const c of fluxerContents()) {
+      // React 重渲染可能移除译文节点但状态仍是 done，这里复位后重译
+      if (!c.querySelector('.' + TRANS_CLS) && c.dataset.dxtState === 'done') {
+        delete c.dataset.dxtState;
+        delete c.dataset.dxtFailAt;
+        delete c.dataset.dxtFails;
+      }
+      processContentEl(c, force);
+    }
+  }
+
   /* ---------------- 引用消息（回复）翻译 ---------------- */
 
   /** 去掉「回复 @某人」这类 UI 前缀，只保留可翻译的引用内容 */
@@ -786,6 +826,7 @@
     if (!el || !el.closest) return false;
     if (el.closest('.' + TRANS_CLS)) return false; // 不翻译自家译文
     if (isTelegram()) return !!el.closest(tgRowSelector());
+    if (isFluxer()) return !!el.closest(FLUXER_ROW);
     return !!el.closest(MSG_SEL);
   }
 
@@ -1100,11 +1141,10 @@
     };
   }
 
-  function collectTelegramDiagnostics() {
-    const rows = tgRows();
+  function collectRowDiagnostics(rows, contentsOf, idOf) {
     const all = rows.map((row) => ({
-      id: row.getAttribute('data-mid') || row.getAttribute('data-message-id') || '',
-      contents: tgContents(row).map(diagnoseContent),
+      id: idOf(row),
+      contents: contentsOf(row).map(diagnoseContent),
     }));
     const problems = all.filter((r) => r.contents.some((c) => !c.hasTrans && c.state !== 'skip'));
     const tail = all.slice(-5);
@@ -1147,8 +1187,25 @@
     };
   }
 
+  function collectTelegramDiagnostics() {
+    return collectRowDiagnostics(
+      tgRows(),
+      (row) => tgContents(row),
+      (row) => row.getAttribute('data-mid') || row.getAttribute('data-message-id') || ''
+    );
+  }
+
+  function collectFluxerDiagnostics() {
+    return collectRowDiagnostics(
+      fluxerRows(),
+      (row) => Array.from(row.querySelectorAll(FLUXER_CONTENT)),
+      (row) => row.getAttribute('data-flx-message-id') || ''
+    );
+  }
+
   function collectDiagnostics() {
     if (isTelegram()) return collectTelegramDiagnostics();
+    if (isFluxer()) return collectFluxerDiagnostics();
     const all = Array.from(document.querySelectorAll(MSG_SEL)).map((li) => ({
       id: li.id,
       reply: !!li.querySelector(QUOTE_SEL),
@@ -1225,6 +1282,10 @@
       tgScan(force);
       return;
     }
+    if (isFluxer()) {
+      fluxerScan(force);
+      return;
+    }
     // 直接按内容节点扫描：回复消息里被引用的正文与回复正文是两个独立节点
     document.querySelectorAll(CONTENT_SEL).forEach((c) => processContentEl(c, force));
     document.querySelectorAll(QUOTE_SEL).forEach((q) => processQuote(q, force));
@@ -1274,6 +1335,10 @@
       if (m.type === 'childList') {
         for (const n of m.addedNodes) {
           if (n.nodeType !== 1) continue;
+          if (isFluxer()) {
+            if (n.matches && n.matches(FLUXER_CONTENT)) processContentEl(n);
+            if (n.querySelectorAll) n.querySelectorAll(FLUXER_CONTENT).forEach((c) => processContentEl(c));
+          }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
           if (n.matches && n.matches(EMBED_SEL)) processEmbed(n);
@@ -1302,6 +1367,13 @@
       }
     }
     if (isTelegram()) scheduleTgScan();
+    if (isFluxer()) {
+      // React 重渲染会把译文节点移除，这里兜底重扫
+      clearTimeout(fluxerScanTimer);
+      fluxerScanTimer = setTimeout(() => {
+        if (settings.enabled) fluxerScan();
+      }, 300);
+    }
   });
 
   function scheduleQuoteStaleCheck(quote) {

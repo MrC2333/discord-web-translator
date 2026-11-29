@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="fluxer" />
+  <title>Mock Fluxer</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #1e1f22; color: #dbdee1; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    .scroller { max-width: 760px; margin: 20px auto; padding: 10px; }
+    [data-flx-message-id] { margin: 10px 0; }
+    .markup { white-space: pre-wrap; word-break: break-word; background: #2b2d31; border-radius: 8px; padding: 8px 10px; }
+    .author { font-size: 12px; color: #949ba4; }
+  </style>
+</head>
+<body>
+  <div class="scroller">
+    <div data-flx-message-id="f1" data-message-id="f1">
+      <div data-flx="channel.user-message.message-content">
+        <div class="author" data-flx="channel.user-message.message-author-name">alice</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">Hello everyone, are you ready for the update?</div>
+        </div>
+      </div>
+    </div>
+
+    <div data-flx-message-id="f2" data-message-id="f2">
+      <div data-flx="channel.user-message.message-content">
+        <div class="author" data-flx="channel.user-message.message-author-name">bob</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">こんにちは！今日はいい天気ですね。</div>
+        </div>
+      </div>
+    </div>
+
+    <div data-flx-message-id="f3" data-message-id="f3">
+      <div data-flx="channel.user-message.message-content">
+        <div class="author" data-flx="channel.user-message.message-author-name">carol</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">Привет! Как дела?</div>
+        </div>
+      </div>
+    </div>
+
+    <div data-flx-message-id="f4" data-message-id="f4">
+      <div data-flx="channel.user-message.message-content">
+        <div class="author" data-flx="channel.user-message.message-author-name">dave</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">这条是中文，不应该被翻译。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 已编辑消息：编辑标记不能混进译文 -->
+    <div data-flx-message-id="f5" data-message-id="f5">
+      <div data-flx="channel.user-message.message-content">
+        <div class="author" data-flx="channel.user-message.message-author-name">erin</div>
+        <div data-flx="channel.user-message.message-text--2">
+          <div class="markup" data-flx="channel.user-message.render-message-content.div">Keep in mind this guy is a scam
+            <span data-flx="channel.user-message.render-message-content.edited-label">(edited)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="harness.js"></script>
+  <script src="../content/content.js"></script>
+</body>
+</html>
