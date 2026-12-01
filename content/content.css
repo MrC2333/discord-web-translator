@@ -275,3 +275,62 @@
   cursor: pointer;
 }
 #dxt-builtin-prompt .dxt-bp-btn:disabled { opacity: 0.7; cursor: default; }
+
+/* 更新提示条 */
+#dxt-update-bar {
+  position: fixed;
+  right: 20px;
+  bottom: 84px;
+  z-index: 2147483000;
+  width: 320px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #1e1f22;
+  color: #e6e8ea;
+  border: 1px solid rgba(88, 101, 242, 0.6);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font: 13px/1.5 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+#dxt-update-bar .dxt-ub-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+#dxt-update-bar .dxt-ub-text strong {
+  font-size: 13.5px;
+}
+
+#dxt-update-bar .dxt-ub-text span {
+  color: #b5bac1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#dxt-update-bar .dxt-ub-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#dxt-update-bar .dxt-ub-btn {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: #e6e8ea;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+#dxt-update-bar .dxt-ub-btn.primary {
+  background: #5865f2;
+  border-color: #5865f2;
+  font-weight: 600;
+}
+
+#dxt-update-bar .dxt-ub-btn:hover {
+  filter: brightness(1.1);
+}

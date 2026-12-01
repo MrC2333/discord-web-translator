@@ -89,10 +89,22 @@
   }
 
   const store = {};
+  const localStore = {};
   const listeners = [];
 
   const chromeShim = {
     storage: {
+      local: {
+        get: (key) => {
+          if (!key) return Promise.resolve({ ...localStore });
+          if (typeof key === 'string') return Promise.resolve({ [key]: localStore[key] });
+          return Promise.resolve({ ...key, ...localStore });
+        },
+        set: (obj) => {
+          Object.assign(localStore, obj);
+          return Promise.resolve();
+        },
+      },
       sync: {
         get: (defaults) => Promise.resolve({ ...defaults, ...store }),
         set: (obj) => {
@@ -118,6 +130,19 @@
       },
       sendMessage: (msg, cb) => {
         setTimeout(() => {
+          if (msg && msg.type === 'check-update') {
+            cb({
+              ok: true,
+              latest: '9.9.9',
+              current: '1.0.0',
+              hasUpdate: true,
+              name: 'v9.9.9 — 测试版本',
+              notes: '### 新增\n- 支持新的聊天站点\n- 修复若干翻译问题',
+              url: 'https://github.com/x/y/releases/tag/v9.9.9',
+              download: 'https://example.com/a.zip',
+            });
+            return;
+          }
           if (!msg || msg.type !== 'translate') {
             cb({ ok: false, error: 'unsupported' });
             return;

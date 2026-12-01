@@ -191,6 +191,22 @@ async function httpJson(url) {
     await sleep(900); // 等一帧渲染完成再截图
     await cdp.screenshot(path.join(__dirname, 'shot-options.png'));
 
+    // 1b) 更新检查：真实 GitHub API + 弹窗卡片
+    const upd = await cdp.eval(
+      `(async () => {
+        const r = await new Promise((res) => chrome.runtime.sendMessage({ type: 'check-update', force: true }, res));
+        const popup = await chrome.tabs.create({ url: chrome.runtime.getURL('popup/popup.html') });
+        return { api: r, tabId: popup.id };
+      })()`
+    );
+    record(
+      !!(upd && upd.api && upd.api.ok && typeof upd.api.hasUpdate === 'boolean' && 'latest' in upd.api),
+      '更新检查（GitHub Release API）',
+      upd && upd.api
+        ? 'latest=' + upd.api.latest + ' current=' + upd.api.current + ' hasUpdate=' + upd.api.hasUpdate + (upd.api.error ? ' err=' + upd.api.error : '')
+        : '无响应'
+    );
+
     // 2) chrome.storage 可用性（设置页里读写）
     const storageOk = await cdp.eval(
       `(async () => { await chrome.storage.sync.set({ __e2e: 123 }); const r = await chrome.storage.sync.get('__e2e'); return r.__e2e === 123; })()`

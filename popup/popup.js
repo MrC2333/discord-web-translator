@@ -75,6 +75,72 @@ async function init() {
     chrome.runtime.openOptionsPage();
   });
 
+  /* ---------- 更新检查 ---------- */
+
+  const DISMISS_KEY = 'dxt_update_dismiss';
+  let updateInfo = null;
+
+  function showUpdateCard(info) {
+    updateInfo = info;
+    $('updateTitle').textContent = `发现新版本 v${info.latest}（当前 v${info.current}）`;
+    const notes = (info.notes || '').trim();
+    $('updateNotes').textContent = notes || '该版本没有填写更新说明，点「前往下载」查看详情。';
+    $('updateCard').hidden = false;
+  }
+
+  async function runUpdateCheck(force) {
+    let info = null;
+    try {
+      info = await chrome.runtime.sendMessage({ type: 'check-update', force: !!force });
+    } catch {
+      info = null;
+    }
+    if (!info) {
+      if (force) setStatus('检查更新失败：后台无响应。', 'err');
+      return;
+    }
+    if (!info.ok) {
+      if (force) setStatus('检查更新失败：' + (info.error || '网络错误'), 'err');
+      return;
+    }
+    if (!info.hasUpdate) {
+      if (force) setStatus('已是最新版本 v' + (info.current || ''), 'ok');
+      return;
+    }
+    // 用户选择「稍后提醒」后，同一版本当天不再弹出
+    const dismissed = await chrome.storage.local.get(DISMISS_KEY);
+    const rec = dismissed[DISMISS_KEY] || {};
+    const today = new Date().toISOString().slice(0, 10);
+    if (!force && rec.version === info.latest && rec.day === today) return;
+    showUpdateCard(info);
+  }
+
+  async function dismissUpdate() {
+    $('updateCard').hidden = true;
+    if (updateInfo) {
+      await chrome.storage.local.set({
+        [DISMISS_KEY]: { version: updateInfo.latest, day: new Date().toISOString().slice(0, 10) },
+      });
+    }
+  }
+
+  $('updateClose').addEventListener('click', dismissUpdate);
+  $('updateLater').addEventListener('click', dismissUpdate);
+  $('updateDownload').addEventListener('click', () => {
+    if (!updateInfo) return;
+    chrome.tabs.create({ url: updateInfo.download || updateInfo.url });
+  });
+  $('checkUpdate').addEventListener('click', (e) => {
+    e.preventDefault();
+    $('checkUpdate').textContent = '检查中…';
+    runUpdateCheck(true).finally(() => {
+      $('checkUpdate').textContent = '检查更新';
+    });
+  });
+
+  // 打开弹窗时静默检查一次（有缓存，不会每次都请求）
+  runUpdateCheck(false);
+
   const tab = await activeDiscordTab();
   if (!tab) {
     setStatus('请先打开 Discord、Telegram 或 Fluxer 网页版再使用。');
@@ -82,7 +148,6 @@ async function init() {
     $('diagnose').disabled = true;
     return;
   }
-
   const providerLabel =
     (window.DXT_PROVIDERS.find((p) => p.value === settings.provider) || {}).label || settings.provider;
   setStatus('已连接到聊天页面 · 翻译源：' + providerLabel);

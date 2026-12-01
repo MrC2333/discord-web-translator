@@ -1568,6 +1568,96 @@
     }
   }
 
+  /* ---------------- 更新提示（页面内，非侵入式） ---------------- */
+
+  const UPDATE_DISMISS_KEY = 'dxt_update_dismiss';
+
+  function showUpdateBar(info) {
+    if (document.getElementById('dxt-update-bar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'dxt-update-bar';
+
+    const txt = document.createElement('div');
+    txt.className = 'dxt-ub-text';
+    const title = document.createElement('strong');
+    title.textContent = `翻译器有新版本 v${info.latest}`;
+    txt.appendChild(title);
+    const notes = String(info.notes || '')
+      .replace(/[#*`>]/g, '')
+      .replace(/\r/g, '')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .join(' · ');
+    if (notes) {
+      const p = document.createElement('span');
+      p.textContent = notes.slice(0, 160);
+      txt.appendChild(p);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'dxt-ub-actions';
+
+    const dl = document.createElement('button');
+    dl.className = 'dxt-ub-btn primary';
+    dl.textContent = '前往下载';
+    dl.addEventListener('click', () => {
+      window.open(info.download || info.url, '_blank', 'noopener');
+      close();
+    });
+
+    const later = document.createElement('button');
+    later.className = 'dxt-ub-btn';
+    later.textContent = '稍后提醒';
+    later.addEventListener('click', async () => {
+      try {
+        await chrome.storage.local.set({
+          [UPDATE_DISMISS_KEY]: {
+            version: info.latest,
+            day: new Date().toISOString().slice(0, 10),
+          },
+        });
+      } catch {
+        /* ignore */
+      }
+      close();
+    });
+
+    const close = () => {
+      bar.remove();
+    };
+
+    actions.appendChild(dl);
+    actions.appendChild(later);
+    bar.appendChild(txt);
+    bar.appendChild(actions);
+    (document.body || document.documentElement).appendChild(bar);
+  }
+
+  async function checkForUpdate() {
+    try {
+      const info = await new Promise((resolve) => {
+        try {
+          chrome.runtime.sendMessage({ type: 'check-update' }, (res) => {
+            if (chrome.runtime.lastError) resolve(null);
+            else resolve(res || null);
+          });
+        } catch {
+          resolve(null);
+        }
+      });
+      if (!info || !info.ok || !info.hasUpdate) return;
+      const r = await chrome.storage.local.get(UPDATE_DISMISS_KEY);
+      const rec = r[UPDATE_DISMISS_KEY] || {};
+      const today = new Date().toISOString().slice(0, 10);
+      if (rec.version === info.latest && rec.day === today) return;
+      showUpdateBar(info);
+    } catch {
+      /* 离线或后台未响应时静默忽略 */
+    }
+  }
+
   function toast(msg) {
     let el = document.getElementById('dxt-toast');
     if (!el) {
@@ -1843,6 +1933,9 @@
 
     if (settings.showFab !== false) ensureFab();
     applyEnabled();
+
+    // 打开页面后静默检查一次更新（后台有 6 小时缓存，不会频繁请求）
+    setTimeout(checkForUpdate, 3000);
 
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 

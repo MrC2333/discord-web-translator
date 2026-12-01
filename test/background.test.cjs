@@ -96,6 +96,21 @@ globalThis.fetch = async (url, options = {}) => {
     if (syncStore.__googleClassic) return json([[['你好', 'hello', null, null, 1]], null, 'en']);
     return json([[['你好，世界', 'hello world', null, null, 1]], null, 'en']);
   }
+  if (u.includes('github.com/MrC2333/discord-web-translator/releases/latest')) {
+    return text(
+      '<html><div class="markdown-body"><h2>v9.9.9</h2><ul><li>页面兜底说明</li></ul></div></html>'
+    );
+  }
+  if (u.includes('api.github.com/repos/') && u.includes('/releases/latest')) {
+    return json({
+      tag_name: 'v9.9.9',
+      name: 'v9.9.9 — 测试版本',
+      body: '### 新增\n- 测试更新说明',
+      html_url: 'https://github.com/x/y/releases/tag/v9.9.9',
+      published_at: '2026-12-01T00:00:00Z',
+      assets: [{ name: 'discord-translator-9.9.9.zip', browser_download_url: 'https://example.com/a.zip' }],
+    });
+  }
   if (u.includes('mirror.test')) {
     return json({ sentences: [{ trans: '你好，世界', orig: 'hello world' }], src: 'en' });
   }
@@ -596,6 +611,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.strictEqual(n, 2);
     assert.strictEqual(r.text, '重试成功');
     ok('腾讯系统繁忙自动重试');
+  }
+
+  /* 更新检查：版本比较与 Release 解析 */
+  {
+    assert.strictEqual(T.isNewer('1.6.1', '1.6.0'), true);
+    assert.strictEqual(T.isNewer('1.6.0', '1.6.0'), false);
+    assert.strictEqual(T.isNewer('1.5.9', '1.6.0'), false);
+    assert.strictEqual(T.isNewer('v2.0.0', '1.9.9'), true);
+    assert.deepStrictEqual(T.parseVersion('v1.6.0'), [1, 6, 0]);
+
+    const r = await T.checkUpdate(true);
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.latest, '9.9.9');
+    assert.strictEqual(r.hasUpdate, true);
+    assert.ok(r.notes.includes('测试更新说明'), '应包含更新说明');
+    assert.strictEqual(r.download, 'https://example.com/a.zip');
+    ok('更新检查与 Release 解析');
+  }
+
+  /* 更新检查：页面兜底解析（API 被限流时） */
+  {
+    const parsed = T.parseReleasePage(
+      '<div class="markdown-body"><ul><li>新增 Fluxer</li><li>修复引用</li></ul></div>',
+      'https://github.com/x/y/releases/tag/v1.7.0'
+    );
+    assert.ok(parsed, '应解析出页面版本');
+    assert.strictEqual(parsed.latest, '1.7.0');
+    assert.ok(parsed.notes.includes('新增 Fluxer'), '应解析出说明');
+    assert.strictEqual(parsed.download, 'https://github.com/MrC2333/discord-web-translator/releases');
+    ok('更新检查页面兜底解析');
   }
 
   console.log(`\n全部通过：${passed} 项`);

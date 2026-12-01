@@ -210,3 +210,68 @@ select:focus {
   color: var(--line);
   font-size: 10px;
 }
+
+/* 更新提示卡片 */
+.update-card {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(88, 101, 242, 0.12);
+  border: 1px solid rgba(88, 101, 242, 0.5);
+}
+
+.update-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.update-head strong {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.update-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.update-close:hover {
+  color: var(--text);
+}
+
+.update-notes {
+  max-height: 130px;
+  overflow-y: auto;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 8px;
+}
+
+.update-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.update-actions .btn {
+  flex: 1;
+}
+
+.check-update {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.check-update:hover {
+  color: var(--text);
+}

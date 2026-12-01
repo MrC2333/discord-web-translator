@@ -1006,6 +1006,177 @@ async function handleTranslate(msg) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 更新检查：读取 GitHub 最新 Release                                   */
+/* ------------------------------------------------------------------ */
+
+const UPDATE_REPO = 'MrC2333/discord-web-translator';
+// 依次尝试：GitHub API → 备选 API → releases 页面 HTML（不需要 API 配额）
+const UPDATE_APIS = [
+  `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`,
+  `https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=1`,
+];
+const UPDATE_PAGE = `https://github.com/${UPDATE_REPO}/releases/latest`;
+const UPDATE_CACHE_KEY = 'dxt_update_v1';
+const UPDATE_INTERVAL = 6 * 3600e3; // 6 小时内不重复请求
+
+function parseRelease(data) {
+  if (Array.isArray(data)) data = data[0] || {};
+  const latest = String(data.tag_name || data.name || '').replace(/^v/i, '');
+  const asset = (data.assets || []).find((a) => /\.zip$/i.test(a.name)) || (data.assets || [])[0];
+  return {
+    ok: true,
+    latest,
+    name: data.name || data.tag_name || '',
+    notes: String(data.body || '').slice(0, 4000),
+    url: data.html_url || `https://github.com/${UPDATE_REPO}/releases`,
+    download: asset ? asset.browser_download_url : data.html_url,
+    publishedAt: data.published_at || '',
+  };
+}
+
+/** 从 releases 页面 HTML 里解析版本与说明（API 被限流时的兜底） */
+function parseReleasePage(html, finalUrl) {
+  // 页面会重定向到 /releases/tag/vX.Y.Z
+  let latest = '';
+  const mUrl = String(finalUrl || '').match(/\/releases\/tag\/([^/?#]+)/i);
+  if (mUrl) latest = decodeURIComponent(mUrl[1]);
+  if (!latest) {
+    const m = html.match(/\/releases\/tag\/(v?\d+\.\d+(?:\.\d+)?)/i);
+    if (m) latest = m[1];
+  }
+  latest = latest.replace(/^v/i, '');
+  if (!latest) return null;
+
+  // 取一段可读的说明：优先 markdown-body
+  let notes = '';
+  const body = html.match(/<div[^>]*class="[^"]*markdown-body[^"]*"[^>]*>([\s\S]{0,20000}?)<\/div>/i);
+  if (body) {
+    notes = body[1]
+      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+      .replace(/<\/(p|li|h\d|div)>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '- ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      .slice(0, 3000);
+  }
+  return {
+    ok: true,
+    latest,
+    name: 'v' + latest,
+    notes,
+    url: `https://github.com/${UPDATE_REPO}/releases/tag/v${latest}`,
+    download: `https://github.com/${UPDATE_REPO}/releases`,
+    publishedAt: '',
+  };
+}
+
+function parseVersion(v) {
+  return String(v || '')
+    .replace(/^v/i, '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+}
+
+function isNewer(latest, current) {
+  const a = parseVersion(latest);
+  const b = parseVersion(current);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0;
+    const y = b[i] || 0;
+    if (x > y) return true;
+    if (x < y) return false;
+  }
+  return false;
+}
+
+async function checkUpdate(force = false) {
+  let current = '';
+  try {
+    current = chrome.runtime.getManifest().version;
+  } catch {
+    current = '';
+  }
+
+  if (!force) {
+    try {
+      const r = await chrome.storage.local.get(UPDATE_CACHE_KEY);
+      const cached = r[UPDATE_CACHE_KEY];
+      if (cached && Date.now() - (cached.at || 0) < UPDATE_INTERVAL) {
+        return { ...cached.result, current, cached: true };
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  let result;
+  let lastErr = '';
+  for (const api of UPDATE_APIS) {
+    try {
+      const res = await fetchWithTimeout(
+        api,
+        {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'Mozilla/5.0 (compatible; dxt-updater)',
+          },
+        },
+        8000
+      );
+      if (res.status === 403 || res.status === 429) {
+        lastErr = 'rate-limited';
+        continue; // 换下一个接口
+      }
+      if (!res.ok) {
+        lastErr = 'GitHub HTTP ' + res.status;
+        continue;
+      }
+      const parsed = parseRelease(await res.json());
+      result = { ...parsed, hasUpdate: !!parsed.latest && isNewer(parsed.latest, current) };
+      lastErr = '';
+      break;
+    } catch (e) {
+      lastErr = String((e && e.message) || e);
+    }
+  }
+  if (!result) {
+    // 兜底：直接抓 releases 页面（不消耗 API 配额，也不受 API 风控影响）
+    try {
+      const res = await fetchWithTimeout(
+        UPDATE_PAGE,
+        { headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 (compatible; dxt-updater)' } },
+        10000
+      );
+      if (res.ok) {
+        const parsed = parseReleasePage(await res.text(), res.url);
+        if (parsed) {
+          result = { ...parsed, hasUpdate: isNewer(parsed.latest, current) };
+          lastErr = '';
+        }
+      } else {
+        lastErr = lastErr || 'GitHub HTTP ' + res.status;
+      }
+    } catch (e) {
+      lastErr = lastErr || String((e && e.message) || e);
+    }
+  }
+  if (!result) result = { ok: false, error: lastErr || '检查更新失败' };
+
+  try {
+    await chrome.storage.local.set({ [UPDATE_CACHE_KEY]: { at: Date.now(), result } });
+  } catch {
+    /* ignore */
+  }
+  return { ...result, current, cached: false };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'translate') {
@@ -1015,8 +1186,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.6.0' });
+    sendResponse({ ok: true, version: '1.6.1' });
     return;
+  }
+  if (msg.type === 'check-update') {
+    checkUpdate(!!msg.force)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
   }
   if (msg.type === 'reset-health') {
     resetHealth();
@@ -1045,6 +1222,10 @@ globalThis.__DXT_TEST__ = {
   resetHealth,
   classifyError,
   providerSupports,
+  checkUpdate,
+  isNewer,
+  parseVersion,
+  parseReleasePage,
   deeplTranslate,
   youdaoTranslate,
   libreTranslate,
