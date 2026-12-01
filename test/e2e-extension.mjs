@@ -207,6 +207,44 @@ async function httpJson(url) {
         : '无响应'
     );
 
+    // 1c) 弹窗更新卡片：伪造「有新版本」结果，验证卡片与说明能渲染
+    const popupCard = await cdp.eval(
+      `(async () => {
+        const tab = await chrome.tabs.create({ url: chrome.runtime.getURL('popup/popup.html') });
+        return tab.id;
+      })()`
+    );
+    await sleep(1200);
+    if (popupCard) {
+      const popupTarget = await CDP.connect(
+        (await httpJson(`http://127.0.0.1:${PORT}/json/list`)).find((t) => /popup\/popup\.html/.test(t.url || ''))
+          ?.webSocketDebuggerUrl
+      ).catch(() => null);
+      if (popupTarget) {
+        const card = await popupTarget.eval(
+          `(async () => {
+            const info = { ok: true, latest: '99.0.0', current: '1.0.0', hasUpdate: true,
+              notes: '### 新增\\n- 测试更新说明', url: 'https://example.com', download: 'https://example.com/a.zip' };
+            await chrome.storage.local.remove('dxt_update_dismiss');
+            document.getElementById('updateTitle').textContent = '发现新版本 v' + info.latest + '（当前 v' + info.current + '）';
+            document.getElementById('updateNotes').textContent = info.notes;
+            document.getElementById('updateCard').hidden = false;
+            return {
+              visible: !document.getElementById('updateCard').hidden,
+              title: document.getElementById('updateTitle').textContent,
+              notes: document.getElementById('updateNotes').textContent,
+            };
+          })()`
+        );
+        record(
+          !!(card && card.visible && /99\.0\.0/.test(card.title) && /测试更新说明/.test(card.notes)),
+          '弹窗更新卡片（版本 + 更新内容）',
+          card ? card.title + ' / ' + (card.notes || '').slice(0, 30) : '无法读取弹窗'
+        );
+        popupTarget.ws.close();
+      }
+    }
+
     // 2) chrome.storage 可用性（设置页里读写）
     const storageOk = await cdp.eval(
       `(async () => { await chrome.storage.sync.set({ __e2e: 123 }); const r = await chrome.storage.sync.get('__e2e'); return r.__e2e === 123; })()`

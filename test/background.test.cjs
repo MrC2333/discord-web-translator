@@ -643,6 +643,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('更新检查页面兜底解析');
   }
 
+  /* 更新检查：缓存命中时仍按「当前版本」重新判断 hasUpdate */
+  {
+    localStore['dxt_update_v1'] = {
+      at: Date.now(),
+      result: { ok: true, latest: '9.9.9', hasUpdate: false, notes: 'x', url: 'u', download: 'd' },
+    };
+    const r = await T.checkUpdate(false);
+    assert.strictEqual(r.cached, true, '应命中缓存');
+    assert.strictEqual(r.hasUpdate, true, '缓存里 hasUpdate=false 也要按当前版本重新判断');
+    delete localStore['dxt_update_v1'];
+    ok('更新检查缓存重新判断版本');
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })().catch((e) => {
   console.error('✗ 测试失败：', e);

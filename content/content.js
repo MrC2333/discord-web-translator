@@ -1753,6 +1753,8 @@
     (document.body || document.documentElement).appendChild(bar);
   }
 
+  let updateTimer = null;
+
   async function checkForUpdate() {
     try {
       const info = await new Promise((resolve) => {
@@ -1774,6 +1776,19 @@
     } catch {
       /* 离线或后台未响应时静默忽略 */
     }
+  }
+
+  /** 页面常驻（SPA）时定期复查，并在切回标签页时再查一次 */
+  function scheduleUpdateChecks() {
+    const run = () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    };
+    setTimeout(run, 3000);
+    clearInterval(updateTimer);
+    updateTimer = setInterval(run, 30 * 60 * 1000); // 每 30 分钟
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
   }
 
   function toast(msg) {
@@ -2052,8 +2067,8 @@
     if (settings.showFab !== false) ensureFab();
     applyEnabled();
 
-    // 打开页面后静默检查一次更新（后台有 6 小时缓存，不会频繁请求）
-    setTimeout(checkForUpdate, 3000);
+    // 打开页面后静默检查更新，并定期复查（SPA 常驻时也能发现新版本）
+    scheduleUpdateChecks();
 
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 

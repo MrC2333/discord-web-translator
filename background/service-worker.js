@@ -1108,8 +1108,16 @@ async function checkUpdate(force = false) {
     try {
       const r = await chrome.storage.local.get(UPDATE_CACHE_KEY);
       const cached = r[UPDATE_CACHE_KEY];
-      if (cached && Date.now() - (cached.at || 0) < UPDATE_INTERVAL) {
-        return { ...cached.result, current, cached: true };
+      // 缓存里存的是「最新版本」信息；hasUpdate 必须用当前版本重新判断，
+      // 否则升级/降级后仍会沿用旧结论（表现为永远提示或不提示）
+      if (cached && cached.result && cached.result.ok && Date.now() - (cached.at || 0) < UPDATE_INTERVAL) {
+        const c = cached.result;
+        return {
+          ...c,
+          current,
+          hasUpdate: !!c.latest && isNewer(c.latest, current),
+          cached: true,
+        };
       }
     } catch {
       /* ignore */
@@ -1186,7 +1194,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.6.2' });
+    sendResponse({ ok: true, version: '1.6.3' });
     return;
   }
   if (msg.type === 'check-update') {
