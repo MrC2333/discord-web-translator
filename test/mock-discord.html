@@ -22,7 +22,7 @@
     }
     .toolbar button:hover { background: #5865f2; }
     #chat {
-      max-width: 820px; margin: 0 auto; padding: 16px 20px 120px;
+      max-width: 820px; margin: 0 auto 0 220px; padding: 16px 20px 120px;
       list-style: none;
     }
     li.message {
@@ -67,6 +67,25 @@
   </style>
 </head>
 <body>
+  <!-- 左侧频道列表（模拟 Discord 的 data-list-item-id 结构） -->
+  <div style="position:fixed;left:0;top:52px;width:200px;background:#2b2d31;padding:8px;font-size:14px">
+    <div data-list-item-id="channels___general" style="padding:4px 6px;border-radius:4px">
+      <span class="name_demo">general</span>
+    </div>
+    <div data-list-item-id="channels___community-help" style="padding:4px 6px;border-radius:4px">
+      <span class="name_demo">community-help</span>
+    </div>
+    <div data-list-item-id="channels___suggestions-for-launcher" style="padding:4px 6px;border-radius:4px">
+      <span class="name_demo">suggestions-for-launcher</span>
+    </div>
+    <div data-list-item-id="channels___announcements" style="padding:4px 6px;border-radius:4px">
+      <span class="name_demo">announcements</span>
+    </div>
+    <div data-list-item-id="channels___中文频道" style="padding:4px 6px;border-radius:4px">
+      <span class="name_demo">中文频道</span>
+    </div>
+  </div>
+
   <div class="toolbar">
     <b>Mock Discord 测试台</b>
     <button id="btnAdd">＋ 新消息（外语）</button>

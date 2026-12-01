@@ -210,6 +210,21 @@ check('译文对比度（深色/浅色主题）', () => {
   return '对比度与主题适配正常';
 });
 
+check('频道列表翻译已接入', () => {
+  const js = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  must(js.includes('data-list-item-id^="channels___"'), '缺少频道项选择器');
+  must(js.includes('processChannelItem'), '缺少频道翻译逻辑');
+  must(js.includes('channelTranslate'), '缺少 channelTranslate 设置');
+  must(js.includes('dxt-channel-trans'), '缺少频道译文样式类');
+  const mock = fs.readFileSync(path.join(ROOT, 'test/mock-discord.html'), 'utf8');
+  must(mock.includes('data-list-item-id="channels___'), '模拟页缺少频道列表');
+  const opt = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  must(opt.includes('channelTranslate'), '设置页缺少频道翻译开关');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  must(css.includes('.dxt-channel-trans'), '样式缺少频道译文类');
+  return '频道列表翻译已接入';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

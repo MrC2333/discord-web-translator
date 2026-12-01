@@ -23,6 +23,7 @@ const DEFAULTS = {
   outgoingEnabled: false,
   outgoingTarget: 'en',
   outgoingKeepOriginal: false,
+  channelTranslate: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -73,6 +74,7 @@ function readForm() {
     outgoingEnabled: $('outgoingEnabled').checked,
     outgoingTarget: $('outgoingTarget').value,
     outgoingKeepOriginal: $('outgoingKeepOriginal').checked,
+    channelTranslate: $('channelTranslate').checked,
   };
 }
 
@@ -154,6 +156,7 @@ async function init() {
   $('selectionAuto').checked = settings.selectionAuto === true;
   $('outgoingEnabled').checked = settings.outgoingEnabled === true;
   $('outgoingKeepOriginal').checked = settings.outgoingKeepOriginal === true;
+  $('channelTranslate').checked = settings.channelTranslate === true;
   fillSelect($('outgoingTarget'), window.DXT_LANGS, settings.outgoingTarget || 'en');
   $('llmBase').value = settings.llmBase;
   $('llmKey').value = settings.llmKey;

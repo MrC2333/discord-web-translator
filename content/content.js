@@ -18,6 +18,10 @@
   const QUOTE_SEL = '[id^="message-reply-context-"]';
   // 链接预览 / 机器人卡片
   const EMBED_SEL = '[class*="embedWrapper"], [class*="embedFull"], [class*="embedCard"]';
+  // 频道列表（左侧栏）：Discord 用稳定的 data-list-item-id，类名是构建哈希不可用
+  const CHANNEL_ITEM_SEL = '[data-list-item-id^="channels___"]';
+  const CHANNEL_NAME_SEL = '[class*="name_"], [class*="channelName"]';
+  const CHANNEL_TRANS_CLS = 'dxt-channel-trans';
   const TRANS_CLS = 'dxt-trans';
   const QUOTE_TRANS_CLS = 'dxt-quote-trans';
   const EMBED_TRANS_CLS = 'dxt-embed-trans';
@@ -56,6 +60,7 @@
     outgoingEnabled: false,
     outgoingTarget: 'en',
     outgoingKeepOriginal: false,
+    channelTranslate: false,
   };
 
   let settings = { ...DEFAULTS };
@@ -568,6 +573,75 @@
     }
     pageIsLight = false;
     return false;
+  }
+
+  /* ---------------- 频道列表翻译（左侧栏） ---------------- */
+
+  /** 取频道名节点：优先带 name 的 span，否则用条目内第一个文本节点 */
+  function channelNameEl(item) {
+    const named = item.querySelector(CHANNEL_NAME_SEL);
+    if (named) return named;
+    // 兜底：跳过图标容器，找第一个有文字的元素
+    const walker = item.querySelectorAll('div, span');
+    for (const el of walker) {
+      if (el.children.length === 0 && (el.textContent || '').trim()) return el;
+    }
+    return null;
+  }
+
+  function channelItems() {
+    return Array.from(document.querySelectorAll(CHANNEL_ITEM_SEL));
+  }
+
+  async function processChannelItem(item, force = false) {
+    if (!alive || !item || !item.isConnected) return;
+    if (!force && (!settings.enabled || !settings.channelTranslate)) return;
+    const nameEl = channelNameEl(item);
+    if (!nameEl) return;
+    if (nameEl.querySelector('.' + CHANNEL_TRANS_CLS)) return;
+    if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
+
+    const text = (nameEl.textContent || '').trim();
+    if (!text || countLetters(text) < 2) {
+      item.dataset.dxtcState = 'skip';
+      return;
+    }
+    if (settings.skipSameLang !== false && isSameLanguage(text)) {
+      item.dataset.dxtcState = 'skip';
+      return;
+    }
+
+    item.dataset.dxtcState = 'busy';
+    try {
+      const res = await requestTranslation(text, false);
+      if (!alive || !item.isConnected) return;
+      if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
+        const span = document.createElement('span');
+        span.className = CHANNEL_TRANS_CLS;
+        if (isLightPage()) span.classList.add('dxt-light');
+        span.textContent = ' ' + res.text;
+        span.title = '频道名翻译';
+        nameEl.appendChild(span);
+        item.dataset.dxtcState = 'done';
+      } else {
+        item.dataset.dxtcState = 'skip';
+      }
+    } catch {
+      item.dataset.dxtcState = 'skip';
+    }
+  }
+
+  function channelScan(force = false) {
+    if (!alive) return;
+    if (!force && (!settings.enabled || !settings.channelTranslate)) return;
+    for (const item of channelItems()) processChannelItem(item, force);
+  }
+
+  function clearChannelTranslations() {
+    document.querySelectorAll('.' + CHANNEL_TRANS_CLS).forEach((n) => n.remove());
+    channelItems().forEach((item) => {
+      delete item.dataset.dxtcState;
+    });
   }
 
   function render(contentEl, source, translated, lang) {
@@ -1460,6 +1534,7 @@
     document.querySelectorAll(CONTENT_SEL).forEach((c) => processContentEl(c, force));
     document.querySelectorAll(QUOTE_SEL).forEach((q) => processQuote(q, force));
     document.querySelectorAll(EMBED_SEL).forEach((e) => processEmbed(e, force));
+    if (settings.channelTranslate) channelScan(force);
   }
 
   /* ---------------- 编辑检测 ---------------- */
@@ -1509,6 +1584,11 @@
             if (n.matches && n.matches(FLUXER_CONTENT)) processContentEl(n);
             if (n.querySelectorAll) n.querySelectorAll(FLUXER_CONTENT).forEach((c) => processContentEl(c));
             // 引用区交给防抖后的 fluxerScan，避免按钮/正文两个节点各处理一次
+          }
+          // 频道列表：新增频道项时翻译（切换服务器/展开分类）
+          if (settings.channelTranslate) {
+            if (n.matches && n.matches(CHANNEL_ITEM_SEL)) processChannelItem(n);
+            if (n.querySelectorAll) n.querySelectorAll(CHANNEL_ITEM_SEL).forEach((c) => processChannelItem(c));
           }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
@@ -2050,6 +2130,11 @@
         }
         if (!changed) return;
         if (changes.showFab) updateFab();
+        // 频道列表翻译开关：关闭时清掉，开启时立即翻译
+        if ('channelTranslate' in changes) {
+          if (settings.channelTranslate) channelScan(true);
+          else clearChannelTranslations();
+        }
         // 只有影响翻译结果的设置才需要清空重译；划词开关之类只更新状态即可
         const retranslateKeys = ['enabled', 'target', 'provider', 'skipSameLang'];
         const needRetranslate = retranslateKeys.some((k) => k in changes);
