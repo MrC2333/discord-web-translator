@@ -150,6 +150,8 @@ check('Telegram K/A 选择器与模拟页一致', () => {
   must(a.includes('data-message-id='), 'Telegram A 模拟页缺少 data-message-id');
   must(k.includes('dxt-site'), 'Telegram K 模拟页缺少站点标识');
   must(a.includes('dxt-site'), 'Telegram A 模拟页缺少站点标识');
+  must(js.includes('extractTelegramText'), '缺少 Telegram 作者名剥离逻辑');
+  must(a.includes('sender-name'), 'Telegram A 模拟页缺少作者名样本');
   return 'K/A 一致';
 });
 

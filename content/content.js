@@ -121,6 +121,16 @@
         ) {
           return;
         }
+        // Telegram 频道/群组消息会把「发送者名字」渲染在气泡内部，
+        // 不能把它翻进译文。这里按结构排除：位于正文之前、带粗体样式的作者节点。
+        if (isTelegram() && el !== root) {
+          const authorish = el.getAttribute && el.getAttribute('data-author');
+          if (authorish) return;
+          // 常见类名（不同版本可能不同，做宽松匹配）
+          if (cls && /sender|author|peer-title|channel-name|user-name|full-name|message-author/i.test(cls)) {
+            return;
+          }
+        }
         const tag = el.tagName;
         if ((tag === 'IMG' || tag === 'CANVAS') && isTelegram()) {
           // Telegram 的表情/贴纸/预览图：alt 里是表情名或文件信息，不适合翻译
@@ -767,6 +777,43 @@
     );
   }
 
+  /**
+   * Telegram 正文抽取：频道/群组消息会在气泡内渲染发送者名字，
+   * 这里把「位于正文之前、且与该行作者名相同」的前缀剥掉，
+   * 避免译文里出现 "Omokey VIStream will be..." 这种名字粘连。
+   */
+  function extractTelegramText(el) {
+    let text = extractText(el);
+    if (!text) return text;
+
+    // 1) 结构剥离：克隆后移除明显的作者节点
+    try {
+      const clone = el.cloneNode(true);
+      clone
+        .querySelectorAll(
+          '[data-author], [class*="sender"], [class*="author"], [class*="peer-title"], [class*="channel-name"], [class*="user-name"], [class*="full-name"]'
+        )
+        .forEach((n) => n.remove());
+      const cleaned = extractText(clone);
+      if (cleaned) text = cleaned;
+    } catch {
+      /* 用原文本 */
+    }
+
+    // 2) 文本兜底：取该消息行的作者名，若正文以它开头则剥掉
+    const row = el.closest(tgRowSelector());
+    if (row) {
+      const nameEl = row.querySelector(
+        '[class*="sender"], [class*="author"], [class*="peer-title"], [class*="channel-name"], [class*="user-name"], [class*="full-name"]'
+      );
+      const author = nameEl ? String(nameEl.textContent || '').trim() : '';
+      if (author && text.startsWith(author)) {
+        text = text.slice(author.length).trim();
+      }
+    }
+    return text;
+  }
+
   function tgContents(row) {
     const list =
       SITE === 'telegram-k'
@@ -1405,7 +1452,11 @@
     if (state === 'skip') return;
     if (!force && !settings.enabled) return;
 
-    const text = isFluxer() ? extractFluxerText(content) : extractText(content);
+    const text = isFluxer()
+      ? extractFluxerText(content)
+      : isTelegram()
+        ? extractTelegramText(content)
+        : extractText(content);
     if (!text || !shouldTranslate(text)) {
       content.dataset.dxtState = 'skip';
       return;

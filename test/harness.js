@@ -49,6 +49,8 @@
     ['This message has reactions and must still be translated.', '这条消息有反应，但仍然应该被翻译。', 'en'],
     ['你好，世界', 'Hello, world', 'zh'],
     ['linux user??', 'Linux 用户？？', 'en'],
+    ['Stream will be automated by Claude until one of us wakes up', '直播将由 Claude 自动进行，直到我们中有人醒来', 'en'],
+    ['Stream is back up', '直播已恢复', 'en'],
     [
       'New patch notes are live The update brings a new map and balance changes. Read more on the website.',
       '新补丁说明已上线。本次更新带来一张新地图和平衡性调整，更多内容请见官网。',
