@@ -225,6 +225,18 @@ check('频道列表翻译已接入', () => {
   return '频道列表翻译已接入';
 });
 
+check('一键更新（下载 + 覆盖脚本）', () => {
+  const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  must((m.permissions || []).includes('downloads'), 'manifest 缺少 downloads 权限');
+  const popup = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+  must(popup.includes('chrome.downloads.download'), '弹窗未使用 downloads API');
+  must(fs.existsSync(path.join(ROOT, 'update.bat')), '缺少 update.bat 覆盖脚本');
+  const bat = fs.readFileSync(path.join(ROOT, 'update.bat'));
+  must(bat[0] !== 0xef, 'update.bat 不能带 BOM（会导致 cmd 首行报错）');
+  must(bat.toString('utf8').includes('xcopy'), 'update.bat 缺少复制逻辑');
+  return '一键更新已接入';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

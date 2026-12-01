@@ -275,3 +275,16 @@ select:focus {
 .check-update:hover {
   color: var(--text);
 }
+
+.update-tip {
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.update-tip code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0 4px;
+  border-radius: 3px;
+}

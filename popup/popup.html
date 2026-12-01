@@ -27,9 +27,14 @@
       </div>
       <div id="updateNotes" class="update-notes"></div>
       <div class="update-actions">
-        <button id="updateDownload" class="btn primary">前往下载</button>
+        <button id="updateDownload" class="btn primary">下载更新包</button>
         <button id="updateLater" class="btn ghost">稍后提醒</button>
       </div>
+      <p class="update-tip">
+        下载后运行一次
+        <code id="updateCmd">update.bat</code>
+        （或在扩展页点「重新加载」并手动解压覆盖）
+      </p>
     </section>
 
     <label class="field">
@@ -65,7 +70,7 @@
   <footer class="foot">
     <a href="#" id="openOptions">⚙ 更多设置</a>
     <a href="#" id="checkUpdate" class="check-update">检查更新</a>
-    <span class="ver">v1.6.3</span>
+    <span class="ver">v1.6.4</span>
   </footer>
 
   <script src="../shared/langs.js"></script>

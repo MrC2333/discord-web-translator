@@ -126,9 +126,29 @@ async function init() {
 
   $('updateClose').addEventListener('click', dismissUpdate);
   $('updateLater').addEventListener('click', dismissUpdate);
-  $('updateDownload').addEventListener('click', () => {
+  $('updateDownload').addEventListener('click', async () => {
     if (!updateInfo) return;
-    chrome.tabs.create({ url: updateInfo.download || updateInfo.url });
+    const url = updateInfo.download || updateInfo.url;
+    const name = `discord-translator-${updateInfo.latest || 'latest'}.zip`;
+    // 优先用 downloads API 直接存到下载目录，省掉「右键另存为」
+    try {
+      if (chrome.downloads && chrome.downloads.download) {
+        await new Promise((resolve, reject) => {
+          chrome.downloads.download({ url, filename: name, saveAs: false }, (id) => {
+            if (chrome.runtime.lastError || id === undefined) {
+              reject(new Error(chrome.runtime.lastError?.message || 'download failed'));
+            } else {
+              resolve(id);
+            }
+          });
+        });
+        setStatus('已开始下载 ' + name + '，完成后运行压缩包里的 update.bat 即可覆盖。', 'ok');
+        return;
+      }
+    } catch {
+      /* 回退到打开页面 */
+    }
+    chrome.tabs.create({ url });
   });
   $('checkUpdate').addEventListener('click', (e) => {
     e.preventDefault();
