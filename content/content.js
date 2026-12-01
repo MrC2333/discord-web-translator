@@ -35,6 +35,8 @@
     '[data-flx="channel.user-message.render-message-content.div"], [data-flx="channel.user-message.div"]';
   const FLUXER_QUOTE =
     '[data-flx="channel.reply-preview.replied-text-content"], [data-flx^="channel.reply-preview.replied-text-preview"]';
+  // Fluxer 左侧频道列表
+  const FLUXER_CHANNEL_LABEL = '[data-flx="app.channel-item.channel-item-core.channel-item-label"]';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -654,12 +656,14 @@
         return;
       }
       if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
-        const span = document.createElement('span');
+        const span = document.createElement('div');
         span.className = CHANNEL_TRANS_CLS;
         if (isLightPage()) span.classList.add('dxt-light');
-        span.textContent = ' · ' + res.text;
+        span.textContent = res.text;
         span.title = '频道名翻译';
-        nameEl.appendChild(span);
+        // 插到名字节点的父容器末尾，让它独占一行显示在频道名正下方
+        const host = nameEl.parentElement || item;
+        host.appendChild(span);
         item.dataset.dxtcState = 'done';
       } else {
         item.dataset.dxtcState = 'skip';
@@ -866,8 +870,75 @@
     return out;
   }
 
-  /** 同一引用块只取一个节点：优先正文 span，其次预览按钮 */
-  function fluxerQuotes() {
+  /* ---------------- Fluxer 频道列表翻译 ---------------- */
+
+  function fluxerChannelLabels() {
+    return Array.from(document.querySelectorAll(FLUXER_CHANNEL_LABEL)).filter(
+      (el) => (el.textContent || '').trim()
+    );
+  }
+
+  async function processFluxerChannel(label, force = false) {
+    if (!alive || !label || !label.isConnected) return;
+    if (!force && (!settings.enabled || !settings.channelTranslate)) return;
+    const item = label.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || label.parentElement;
+    if (!item) return;
+    if (item.querySelector('.' + CHANNEL_TRANS_CLS)) return;
+    if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
+
+    const text = stripChannelTrans((label.textContent || '').trim());
+    if (!text || countLetters(text) < 2) {
+      item.dataset.dxtcState = 'skip';
+      return;
+    }
+    if (settings.skipSameLang !== false && isSameLanguage(text)) {
+      item.dataset.dxtcState = 'skip';
+      return;
+    }
+
+    item.dataset.dxtcState = 'busy';
+    try {
+      const res = await requestTranslation(text, false);
+      if (!alive || !item.isConnected) return;
+      if (item.querySelector('.' + CHANNEL_TRANS_CLS)) {
+        item.dataset.dxtcState = 'done';
+        return;
+      }
+      if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
+        const el = document.createElement('div');
+        el.className = CHANNEL_TRANS_CLS;
+        if (isLightPage()) el.classList.add('dxt-light');
+        el.textContent = res.text;
+        el.title = '频道名翻译';
+        // 插到 label 的父容器末尾，显示在频道名正下方
+        const host = label.parentElement || item;
+        host.appendChild(el);
+        item.dataset.dxtcState = 'done';
+      } else {
+        item.dataset.dxtcState = 'skip';
+      }
+    } catch {
+      item.dataset.dxtcState = 'skip';
+    }
+  }
+
+  function fluxerChannelScan(force = false) {
+    if (!alive) return;
+    if (!force && (!settings.enabled || !settings.channelTranslate)) return;
+    for (const label of fluxerChannelLabels()) processFluxerChannel(label, force);
+  }
+
+  function clearFluxerChannelTranslations() {
+    fluxerChannelLabels().forEach((label) => {
+      const item =
+        label.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || label.parentElement;
+      if (!item) return;
+      item.querySelectorAll('.' + CHANNEL_TRANS_CLS).forEach((n) => n.remove());
+      delete item.dataset.dxtcState;
+    });
+  }
+
+  /** 同一引用块只取一个节点：优先正文 span，其次预览按钮 */  function fluxerQuotes() {
     const all = Array.from(document.querySelectorAll(FLUXER_QUOTE));
     const byBox = new Map();
     for (const el of all) {
@@ -915,6 +986,8 @@
       }
       processFluxerQuote(q, force);
     }
+    // 左侧频道列表
+    if (settings.channelTranslate) fluxerChannelScan(force);
   }
 
   async function processFluxerQuote(q, force = false) {
@@ -1627,6 +1700,10 @@
           if (settings.channelTranslate) {
             if (n.matches && n.matches(CHANNEL_ITEM_SEL)) processChannelItem(n);
             if (n.querySelectorAll) n.querySelectorAll(CHANNEL_ITEM_SEL).forEach((c) => processChannelItem(c));
+            if (isFluxer()) {
+              if (n.matches && n.matches(FLUXER_CHANNEL_LABEL)) processFluxerChannel(n);
+              if (n.querySelectorAll) n.querySelectorAll(FLUXER_CHANNEL_LABEL).forEach((c) => processFluxerChannel(c));
+            }
           }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
@@ -2185,8 +2262,13 @@
         if (changes.showFab) updateFab();
         // 频道列表翻译开关：关闭时清掉，开启时立即翻译
         if ('channelTranslate' in changes) {
-          if (settings.channelTranslate) channelScan(true);
-          else clearChannelTranslations();
+          if (settings.channelTranslate) {
+            channelScan(true);
+            if (isFluxer()) fluxerChannelScan(true);
+          } else {
+            clearChannelTranslations();
+            if (isFluxer()) clearFluxerChannelTranslations();
+          }
         }
         // 只有影响翻译结果的设置才需要清空重译；划词开关之类只更新状态即可
         const retranslateKeys = ['enabled', 'target', 'provider', 'skipSameLang'];

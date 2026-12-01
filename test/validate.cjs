@@ -218,9 +218,15 @@ check('频道列表翻译已接入', () => {
   must(js.includes('dxt-channel-trans'), '缺少频道译文样式类');
   must(js.includes('stripChannelTrans'), '缺少频道译文去重逻辑');
   must(js.includes("getAttribute('aria-expanded')"), '未排除分类标题');
+  must(js.includes('FLUXER_CHANNEL_LABEL'), '缺少 Fluxer 频道名选择器');
+  must(js.includes('processFluxerChannel'), '缺少 Fluxer 频道翻译逻辑');
   const mock = fs.readFileSync(path.join(ROOT, 'test/mock-discord.html'), 'utf8');
   must(mock.includes('data-list-item-id="channels___'), '模拟页缺少频道列表');
   must(mock.includes('aria-expanded="true"'), '模拟页缺少分类标题样本');
+  const fmock = fs.readFileSync(path.join(ROOT, 'test/mock-fluxer.html'), 'utf8');
+  must(fmock.includes('app.channel-item.channel-item-core.channel-item-label'), 'Fluxer 模拟页缺少频道名节点');
+  const fcss = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  must(/\.dxt-channel-trans\s*\{[^}]*display:\s*block/.test(fcss), '频道译文应独占一行（display: block）');
   const opt = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
   must(opt.includes('channelTranslate'), '设置页缺少频道翻译开关');
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');

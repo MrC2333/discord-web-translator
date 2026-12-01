@@ -15,7 +15,20 @@
   </style>
 </head>
 <body>
-  <div class="scroller">
+  <!-- Fluxer 左侧频道列表（真实结构：channel-item-core + channel-item-label） -->
+  <div style="position:fixed;left:0;top:0;bottom:0;width:180px;background:#2b2d31;padding:10px;font-size:14px">
+    <div data-flx="app.channel-item.channel-item-core.channel-item-core">
+      <span data-flx="app.channel-item.channel-item-core.channel-item-label">general</span>
+    </div>
+    <div data-flx="app.channel-item.channel-item-core.channel-item-core">
+      <span data-flx="app.channel-item.channel-item-core.channel-item-label">community-help</span>
+    </div>
+    <div data-flx="app.channel-item.channel-item-core.channel-item-core">
+      <span data-flx="app.channel-item.channel-item-core.channel-item-label">中文频道</span>
+    </div>
+  </div>
+
+  <div class="scroller" style="margin-left:190px">
     <div data-flx-message-id="f1" data-message-id="f1">
       <div data-flx="channel.user-message.message-content">
         <div class="author" data-flx="channel.user-message.message-author-name">alice</div>
