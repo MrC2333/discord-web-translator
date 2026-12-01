@@ -536,12 +536,48 @@
 
   /* ---------------- 翻译渲染 ---------------- */
 
+  /** 判断当前页面是深色还是浅色主题（决定译文用深字还是浅字） */
+  let pageIsLight = null;
+  function isLightPage() {
+    if (pageIsLight !== null) return pageIsLight;
+    try {
+      const probe = (el) => {
+        if (!el) return null;
+        const bg = getComputedStyle(el).backgroundColor;
+        const m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!m) return null;
+        const [r, g, b] = [+m[1], +m[2], +m[3]];
+        const a = bg.startsWith('rgba') ? parseFloat((bg.match(/,\s*([\d.]+)\)$/) || [])[1] || '1') : 1;
+        if (a < 0.5) return null; // 透明背景无法判断
+        return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+      };
+      const candidates = [
+        document.body,
+        document.documentElement,
+        document.querySelector('[class*="appMount"], [class*="theme-"], main, #app-mount'),
+      ];
+      for (const el of candidates) {
+        const r = probe(el);
+        if (r !== null) {
+          pageIsLight = r;
+          return r;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    pageIsLight = false;
+    return false;
+  }
+
   function render(contentEl, source, translated, lang) {
     const old = contentEl.querySelector('.' + TRANS_CLS);
     if (old) old.remove();
 
     const wrap = document.createElement('div');
     wrap.className = TRANS_CLS;
+    // 浅色主题用深色文字，避免白底上发灰看不清
+    if (isLightPage()) wrap.classList.add('dxt-light');
     wrap.dataset.dxt = '1';
     wrap.title =
       (lang ? lang + ' → ' : '→ ') + settings.target + '｜点击「译」可收起';
@@ -576,6 +612,7 @@
     if (old) old.remove();
     const span = document.createElement('span');
     span.className = QUOTE_TRANS_CLS;
+    if (isLightPage()) span.classList.add('dxt-light');
     span.textContent = '译 ' + translated;
     span.title = '被引用消息的翻译';
     sources.set(span, source);
@@ -865,6 +902,7 @@
   function renderEmbed(embedEl, source, translated) {
     const block = document.createElement('div');
     block.className = EMBED_TRANS_CLS;
+    if (isLightPage()) block.classList.add('dxt-light');
     block.textContent = '译 ' + translated;
     block.title = '链接预览/卡片的翻译';
     sources.set(block, source);

@@ -5,23 +5,37 @@
 .dxt-trans {
   display: block;
   margin-top: 4px;
-  padding: 3px 8px 3px 7px;
-  border-left: 2px solid rgba(88, 101, 242, 0.85);
-  background: rgba(88, 101, 242, 0.1);
-  border-radius: 3px;
+  padding: 4px 9px 4px 8px;
+  border-left: 3px solid rgb(88, 101, 242);
+  /* 用不透明底色，避免和 Discord 卡片背景叠加后发灰、看不清 */
+  background: rgba(88, 101, 242, 0.22);
+  border-radius: 4px;
   font-size: 0.95em;
-  line-height: 1.4;
-  color: inherit;
+  line-height: 1.45;
+  /* 不继承 opacity，保证文字对比度 */
+  color: var(--dxt-text, #f2f3f5);
   width: fit-content;
   max-width: 100%;
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
-  opacity: 0.94;
+  text-shadow: none;
 }
 
 .dxt-trans:hover {
-  background: rgba(88, 101, 242, 0.16);
+  background: rgba(88, 101, 242, 0.3);
+}
+
+/* 浅色主题下换成深色文字 + 更淡的底 */
+:root[data-dxt-theme='light'] .dxt-trans,
+.dxt-trans.dxt-light {
+  color: #1f2023;
+  background: rgba(88, 101, 242, 0.14);
+}
+
+:root[data-dxt-theme='light'] .dxt-trans:hover,
+.dxt-trans.dxt-light:hover {
+  background: rgba(88, 101, 242, 0.2);
 }
 
 .dxt-badge {
@@ -212,17 +226,18 @@
   color: #f23f43;
 }
 
-/* ---------- 回复引用（被引用消息正文）的译文 ---------- */.dxt-quote-trans {
+/* ---------- 回复引用（被引用消息正文）的译文 ---------- */
+.dxt-quote-trans {
   display: inline-block;
   margin-top: 2px;
   margin-left: 4px;
-  padding: 0 6px;
-  border-left: 2px solid rgba(88, 101, 242, 0.6);
-  background: rgba(88, 101, 242, 0.12);
+  padding: 1px 6px;
+  border-left: 2px solid rgb(88, 101, 242);
+  background: rgba(88, 101, 242, 0.22);
   border-radius: 3px;
   font-size: 0.92em;
   line-height: 1.4;
-  color: inherit;
+  color: var(--dxt-text, #f2f3f5);
   max-width: 100%;
   white-space: pre-wrap;
   word-break: break-word;
@@ -234,13 +249,13 @@
 .dxt-embed-trans {
   display: block;
   margin: 4px 0 6px 4px;
-  padding: 3px 8px;
-  border-left: 2px solid rgba(88, 101, 242, 0.65);
-  background: rgba(88, 101, 242, 0.12);
-  border-radius: 3px;
+  padding: 4px 9px;
+  border-left: 3px solid rgb(88, 101, 242);
+  background: rgba(88, 101, 242, 0.22);
+  border-radius: 4px;
   font-size: 0.93em;
   line-height: 1.45;
-  color: inherit;
+  color: var(--dxt-text, #f2f3f5);
   width: fit-content;
   max-width: 100%;
   white-space: pre-wrap;
@@ -333,4 +348,13 @@
 
 #dxt-update-bar .dxt-ub-btn:hover {
   filter: brightness(1.1);
+}
+
+/* 浅色主题：引用与卡片译文同样换成深色文字 */
+.dxt-quote-trans.dxt-light,
+.dxt-embed-trans.dxt-light,
+:root[data-dxt-theme='light'] .dxt-quote-trans,
+:root[data-dxt-theme='light'] .dxt-embed-trans {
+  color: #1f2023;
+  background: rgba(88, 101, 242, 0.14);
 }

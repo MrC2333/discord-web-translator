@@ -198,6 +198,18 @@ check('Fluxer 选择器与模拟页一致', () => {
   return 'Fluxer 一致';
 });
 
+check('译文对比度（深色/浅色主题）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  must(!/\.dxt-trans\s*\{[^}]*opacity:\s*0\.[0-8]/.test(css), '译文块不应整体降透明度（会导致看不清）');
+  must(css.includes('dxt-light'), '缺少浅色主题样式');
+  must(/\.dxt-trans\s*\{[^}]*color:\s*var\(--dxt-text/.test(css), '译文应有明确文字颜色');
+  const js = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  must(js.includes('isLightPage'), '缺少主题亮度检测');
+  must(js.includes("classList.add('dxt-light')"), '渲染时未应用浅色类');
+  must(fs.existsSync(path.join(ROOT, 'test/mock-discord-light.html')), '缺少浅色主题模拟页');
+  return '对比度与主题适配正常';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));
