@@ -144,7 +144,7 @@ async function init() {
             }
           });
         });
-        setStatus('已开始下载 ' + name + '，完成后解压并双击 update.bat 即可覆盖。', 'ok');
+        setStatus('已开始下载 ' + name + '。解压后运行 install-autoupdate.bat 可开启全自动更新。', 'ok');
         return;
       } catch {
         /* 回退到打开页面 */

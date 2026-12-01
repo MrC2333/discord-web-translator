@@ -246,6 +246,21 @@ check('一键更新（下载 + 覆盖脚本）', () => {
   return '一键更新已接入';
 });
 
+check('全自动更新（启动项 + 覆盖脚本）', () => {
+  must(fs.existsSync(path.join(ROOT, 'tools/auto-update.ps1')), '缺少 auto-update.ps1');
+  must(fs.existsSync(path.join(ROOT, 'tools/install-autoupdate.ps1')), '缺少 install-autoupdate.ps1');
+  must(fs.existsSync(path.join(ROOT, 'install-autoupdate.bat')), '缺少 install-autoupdate.bat');
+  const ps = fs.readFileSync(path.join(ROOT, 'tools/auto-update.ps1'), 'utf8');
+  must(ps.includes('releases/latest'), '更新脚本未查询最新 Release');
+  must(ps.includes('Expand-Archive'), '更新脚本未解压');
+  must(ps.includes('Compare-Version'), '更新脚本缺少版本比较');
+  must(ps.includes('releases/tag'), '更新脚本缺少 API 失败时的页面回退');
+  const inst = fs.readFileSync(path.join(ROOT, 'tools/install-autoupdate.ps1'), 'utf8');
+  must(inst.includes('Startup'), '安装脚本未使用启动文件夹');
+  must(inst.includes('CreateShortcut'), '安装脚本未创建快捷方式');
+  return '全自动更新已接入';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

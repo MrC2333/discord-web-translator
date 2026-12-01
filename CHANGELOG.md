@@ -2,6 +2,23 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.4] - 2026-12-01
+
+### 新增
+- **全自动更新**：运行一次 `install-autoupdate.bat` 后，每次开机自动检查 GitHub 新版本并**直接覆盖扩展文件**，只需在扩展页点「重新加载」
+  - 使用启动文件夹快捷方式（无需管理员权限）
+  - GitHub API 被限流时自动回退到 releases 页面解析
+  - 覆盖前备份 manifest，失败自动还原
+  - 更新完成弹出系统通知，日志在 `%LOCALAPPDATA%\dxt-updater\update.log`
+  - 卸载：`install-autoupdate.bat --remove`
+
+## [1.6.3] - 2026-12-01
+
+### 修复
+- **Fluxer 频道译文覆盖原文**：频道行是横向 flex，译文插入后会挤掉原文。现在容器显式 `display:flex; flex-direction:column`，原文在上、译文在下
+- **Fluxer 译文被当作频道名再翻一次**：扫描时排除自家译文节点
+- **Fluxer 目录复制嵌套**：自动更新脚本按内容复制，避免 `content/content/` 嵌套
+
 ## [1.6.2] - 2026-12-01
 
 ### 新增
