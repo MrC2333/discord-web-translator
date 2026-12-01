@@ -878,7 +878,7 @@
 
   function fluxerChannelLabels() {
     const byFlx = Array.from(document.querySelectorAll(FLUXER_CHANNEL_LABEL)).filter(
-      (el) => (el.textContent || '').trim()
+      (el) => (el.textContent || '').trim() && !el.closest('.' + CHANNEL_TRANS_CLS)
     );
     if (byFlx.length) return byFlx;
 
@@ -888,6 +888,9 @@
     for (const bar of sidebars) {
       for (const el of bar.querySelectorAll('span, div')) {
         if (el.children.length) continue;
+        // 自家译文节点不能再当频道名（否则会翻译译文本身）
+        if (el.classList && el.classList.contains(CHANNEL_TRANS_CLS)) continue;
+        if (el.closest && el.closest('.' + CHANNEL_TRANS_CLS)) continue;
         const t = (el.textContent || '').trim();
         if (!t || t.length > 60) continue;
         // 排除分类标题（通常是大写且带折叠箭头）
@@ -958,9 +961,19 @@
         if (isLightPage()) el.classList.add('dxt-light');
         el.textContent = res.text;
         el.title = '频道名翻译';
-        // 插到 label 的父容器末尾，显示在频道名正下方
+        // Fluxer 的频道行是横向 flex：必须把「名字 + 译文」包成纵向容器，
+        // 否则译文会和原文挤在同一行、看起来像把原文替换掉了。
         const host = label.parentElement || item;
-        host.classList.add('dxt-channel-host');
+        if (host.dataset.dxtChannelHost !== '1') {
+          host.dataset.dxtChannelHost = '1';
+          // 显式声明 display:flex —— 只设 flexDirection 在非 flex 容器上无效
+          host.style.display = 'flex';
+          host.style.flexDirection = 'column';
+          host.style.alignItems = 'flex-start';
+          host.style.justifyContent = 'center';
+          host.style.minWidth = '0';
+          host.style.overflow = 'hidden';
+        }
         host.appendChild(el);
         item.dataset.dxtcState = 'done';
       } else {

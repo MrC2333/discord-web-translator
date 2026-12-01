@@ -12,6 +12,8 @@
 - 频道译文强制换行（`flex: 0 0 100%` + 宿主 `flex-wrap: wrap`），不再挤在同一行
 - 频道名多层嵌套导致译文重复：只取最内层名字节点，追加前检查是否已有译文
 - 分类标题（Essential / Important 等）不再被翻译
+- **Fluxer 频道译文覆盖原文**：频道行是横向 flex，译文插入后会挤掉原文。现在把容器显式设为 `display:flex; flex-direction:column`，原文在上、译文在下
+- **Fluxer 译文被当作频道名再翻一次**：扫描时排除自家译文节点，避免 `general → 一般 → 一般` 这种重复
 - Fluxer 诊断新增 `counts.channels`、`channels`、`channelNodes`
 
 ## [1.6.1] - 2026-12-01
