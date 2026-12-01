@@ -85,8 +85,9 @@
       <span class="name_demo">中文频道</span>
     </div>
     <!-- 多层嵌套：外层和内层都带 name 类，验证只翻一次 -->
-    <div data-list-item-id="channels___gamedrive" style="padding:4px 6px;border-radius:4px">
-      <div class="name_demo">
+    <!-- 模拟真实 Discord：频道行是 flex row + nowrap -->
+    <div data-list-item-id="channels___gamedrive" style="padding:4px 6px;border-radius:4px;display:flex;flex-direction:row;align-items:center;white-space:nowrap;overflow:hidden">
+      <div class="name_demo" style="display:flex;align-items:center;gap:4px">
         <span class="name_demo">gamedrive</span>
       </div>
     </div>

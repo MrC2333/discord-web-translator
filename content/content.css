@@ -361,8 +361,11 @@
 
 /* 频道列表译文（左侧栏） */
 .dxt-channel-trans {
-  /* 独占一行，显示在频道名正下方 */
+  /* 独占一行，显示在频道名正下方。
+     频道行通常是 flex row，所以除了 block 还要用 flex-basis 强制换行 */
   display: block;
+  flex: 0 0 100%;
+  width: 100%;
   margin-top: 1px;
   margin-left: 0;
   font-size: 0.86em;
@@ -373,6 +376,11 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 让承载译文的容器允许换行（Discord 频道行默认 nowrap） */
+.dxt-channel-host {
+  flex-wrap: wrap !important;
 }
 
 .dxt-channel-trans.dxt-light,

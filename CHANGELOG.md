@@ -2,6 +2,13 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.8] - 2026-12-01
+
+### 修复
+- **频道译文仍在同一行**：Discord 频道行是 `flex row` + `nowrap`，只写 `display: block` 无效。现在给承载容器加 `flex-wrap: wrap`，译文用 `flex: 0 0 100%` 强制换行
+- **Fluxer 频道列表不翻译**：侧边栏可能晚于消息渲染，新增 1.5 秒后重试
+- Fluxer 诊断信息新增 `counts.channels`、`channels`、`channelNodes`，可直接看出选择器是否命中
+
 ## [1.6.7] - 2026-12-01
 
 ### 新增

@@ -663,6 +663,7 @@
         span.title = '频道名翻译';
         // 插到名字节点的父容器末尾，让它独占一行显示在频道名正下方
         const host = nameEl.parentElement || item;
+        host.classList.add('dxt-channel-host');
         host.appendChild(span);
         item.dataset.dxtcState = 'done';
       } else {
@@ -878,6 +879,8 @@
     );
   }
 
+  let fluxerChannelRetry = null;
+
   async function processFluxerChannel(label, force = false) {
     if (!alive || !label || !label.isConnected) return;
     if (!force && (!settings.enabled || !settings.channelTranslate)) return;
@@ -912,6 +915,7 @@
         el.title = '频道名翻译';
         // 插到 label 的父容器末尾，显示在频道名正下方
         const host = label.parentElement || item;
+        host.classList.add('dxt-channel-host');
         host.appendChild(el);
         item.dataset.dxtcState = 'done';
       } else {
@@ -986,8 +990,16 @@
       }
       processFluxerQuote(q, force);
     }
-    // 左侧频道列表
-    if (settings.channelTranslate) fluxerChannelScan(force);
+    // 左侧频道列表（Fluxer 侧边栏可能晚于消息渲染，未命中时稍后重试）
+    if (settings.channelTranslate) {
+      fluxerChannelScan(force);
+      if (!fluxerChannelLabels().length) {
+        clearTimeout(fluxerChannelRetry);
+        fluxerChannelRetry = setTimeout(() => {
+          if (alive && settings.enabled && settings.channelTranslate) fluxerChannelScan();
+        }, 1500);
+      }
+    }
   }
 
   async function processFluxerQuote(q, force = false) {
@@ -1552,6 +1564,28 @@
     if (!boxes.length) {
       // 兜底：列出所有带 reply 的节点，帮助定位不同版本的 DOM
       d.replyNodes = Array.from(document.querySelectorAll('[data-flx*="reply" i]'))
+        .slice(0, 12)
+        .map((el) => el.getAttribute('data-flx'));
+    }
+
+    // 频道列表诊断：真实 DOM 里到底有没有频道节点、翻译了几条
+    const labels = fluxerChannelLabels();
+    d.counts.channels = labels.length;
+    d.counts.channelsTranslated = labels.filter((l) => {
+      const item =
+        l.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || l.parentElement;
+      return !!(item && item.querySelector('.' + CHANNEL_TRANS_CLS));
+    }).length;
+    d.channelTranslateOn = !!settings.channelTranslate;
+    d.channels = labels.slice(0, 8).map((l) => ({
+      text: (l.textContent || '').trim().slice(0, 30),
+      trans:
+        ((l.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || l.parentElement || {})
+          .querySelector?.('.' + CHANNEL_TRANS_CLS) || {}).textContent || '',
+    }));
+    if (!labels.length) {
+      // 选择器没命中时，列出真实存在、带 channel-item 的 data-flx，便于修正选择器
+      d.channelNodes = Array.from(document.querySelectorAll('[data-flx*="channel-item"]'))
         .slice(0, 12)
         .map((el) => el.getAttribute('data-flx'));
     }
