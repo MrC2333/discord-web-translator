@@ -35,8 +35,11 @@
     '[data-flx="channel.user-message.render-message-content.div"], [data-flx="channel.user-message.div"]';
   const FLUXER_QUOTE =
     '[data-flx="channel.reply-preview.replied-text-content"], [data-flx^="channel.reply-preview.replied-text-preview"]';
-  // Fluxer 左侧频道列表
-  const FLUXER_CHANNEL_LABEL = '[data-flx="app.channel-item.channel-item-core.channel-item-label"]';
+  // Fluxer 左侧频道列表（真实构建可能给 data-flx 加后缀，用前缀匹配更稳）
+  const FLUXER_CHANNEL_LABEL = '[data-flx^="app.channel-item.channel-item-core.channel-item-label"]';
+  const FLUXER_CHANNEL_CORE = '[data-flx^="app.channel-item.channel-item-core.channel-item-core"]';
+  // 兜底：data-flx 完全不存在时，按结构找侧边栏里的频道名
+  const FLUXER_SIDEBAR = '[data-flx^="app.channel-list-content.channel-list-scroller"]';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -874,17 +877,59 @@
   /* ---------------- Fluxer 频道列表翻译 ---------------- */
 
   function fluxerChannelLabels() {
-    return Array.from(document.querySelectorAll(FLUXER_CHANNEL_LABEL)).filter(
+    const byFlx = Array.from(document.querySelectorAll(FLUXER_CHANNEL_LABEL)).filter(
       (el) => (el.textContent || '').trim()
     );
+    if (byFlx.length) return byFlx;
+
+    // 兜底：data-flx 没命中时，按结构在侧边栏里找「短文本」频道名
+    const out = [];
+    const sidebars = document.querySelectorAll(FLUXER_SIDEBAR);
+    for (const bar of sidebars) {
+      for (const el of bar.querySelectorAll('span, div')) {
+        if (el.children.length) continue;
+        const t = (el.textContent || '').trim();
+        if (!t || t.length > 60) continue;
+        // 排除分类标题（通常是大写且带折叠箭头）
+        if (/^[A-Z\s&·]+$/.test(t) && t.length < 20) continue;
+        out.push(el);
+      }
+    }
+    return out;
   }
 
   let fluxerChannelRetry = null;
+  let fluxerChannelPoll = null;
+
+  /**
+   * Fluxer 侧边栏是登录后才渲染的，而且切换服务器/展开分类时会重建。
+   * 单次延时不够，这里做持续轮询：直到所有可见频道都翻完才停。
+   */
+  function ensureFluxerChannelPolling() {
+    if (fluxerChannelPoll) return;
+    fluxerChannelPoll = setInterval(() => {
+      if (!alive || !settings.enabled || !settings.channelTranslate) {
+        clearInterval(fluxerChannelPoll);
+        fluxerChannelPoll = null;
+        return;
+      }
+      const labels = fluxerChannelLabels();
+      if (!labels.length) return;
+      const pending = labels.some((l) => {
+        const item =
+          l.closest(FLUXER_CHANNEL_CORE) || l.parentElement;
+        if (!item) return false;
+        if (item.querySelector('.' + CHANNEL_TRANS_CLS)) return false;
+        return item.dataset.dxtcState !== 'skip';
+      });
+      if (pending) fluxerChannelScan();
+    }, 2000);
+  }
 
   async function processFluxerChannel(label, force = false) {
     if (!alive || !label || !label.isConnected) return;
     if (!force && (!settings.enabled || !settings.channelTranslate)) return;
-    const item = label.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || label.parentElement;
+    const item = label.closest(FLUXER_CHANNEL_CORE) || label.parentElement;
     if (!item) return;
     if (item.querySelector('.' + CHANNEL_TRANS_CLS)) return;
     if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
@@ -935,7 +980,7 @@
   function clearFluxerChannelTranslations() {
     fluxerChannelLabels().forEach((label) => {
       const item =
-        label.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || label.parentElement;
+        label.closest(FLUXER_CHANNEL_CORE) || label.parentElement;
       if (!item) return;
       item.querySelectorAll('.' + CHANNEL_TRANS_CLS).forEach((n) => n.remove());
       delete item.dataset.dxtcState;
@@ -990,15 +1035,10 @@
       }
       processFluxerQuote(q, force);
     }
-    // 左侧频道列表（Fluxer 侧边栏可能晚于消息渲染，未命中时稍后重试）
+    // 左侧频道列表（Fluxer 侧边栏登录后才渲染，用持续轮询兜住）
     if (settings.channelTranslate) {
       fluxerChannelScan(force);
-      if (!fluxerChannelLabels().length) {
-        clearTimeout(fluxerChannelRetry);
-        fluxerChannelRetry = setTimeout(() => {
-          if (alive && settings.enabled && settings.channelTranslate) fluxerChannelScan();
-        }, 1500);
-      }
+      ensureFluxerChannelPolling();
     }
   }
 
@@ -1573,14 +1613,14 @@
     d.counts.channels = labels.length;
     d.counts.channelsTranslated = labels.filter((l) => {
       const item =
-        l.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || l.parentElement;
+        l.closest(FLUXER_CHANNEL_CORE) || l.parentElement;
       return !!(item && item.querySelector('.' + CHANNEL_TRANS_CLS));
     }).length;
     d.channelTranslateOn = !!settings.channelTranslate;
     d.channels = labels.slice(0, 8).map((l) => ({
       text: (l.textContent || '').trim().slice(0, 30),
       trans:
-        ((l.closest('[data-flx="app.channel-item.channel-item-core.channel-item-core"]') || l.parentElement || {})
+        ((l.closest(FLUXER_CHANNEL_CORE) || l.parentElement || {})
           .querySelector?.('.' + CHANNEL_TRANS_CLS) || {}).textContent || '',
     }));
     if (!labels.length) {
@@ -2218,6 +2258,9 @@
 
     // 打开页面后静默检查更新，并定期复查（SPA 常驻时也能发现新版本）
     scheduleUpdateChecks();
+
+    // Fluxer 的侧边栏在登录后才出现，页面加载时先启动频道轮询
+    if (isFluxer() && settings.channelTranslate) ensureFluxerChannelPolling();
 
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 
