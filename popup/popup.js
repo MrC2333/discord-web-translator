@@ -128,13 +128,15 @@ async function init() {
   $('updateLater').addEventListener('click', dismissUpdate);
   $('updateDownload').addEventListener('click', async () => {
     if (!updateInfo) return;
-    const url = updateInfo.download || updateInfo.url;
+    const zipUrl = updateInfo.download || '';
+    const isZip = /\.zip(\?|#|$)/i.test(zipUrl);
     const name = `discord-translator-${updateInfo.latest || 'latest'}.zip`;
-    // 优先用 downloads API 直接存到下载目录，省掉「右键另存为」
-    try {
-      if (chrome.downloads && chrome.downloads.download) {
+
+    // 只有确认是 zip 直链才用 downloads API，避免把 releases 页面存成 .htm
+    if (isZip && chrome.downloads && chrome.downloads.download) {
+      try {
         await new Promise((resolve, reject) => {
-          chrome.downloads.download({ url, filename: name, saveAs: false }, (id) => {
+          chrome.downloads.download({ url: zipUrl, filename: name, saveAs: false }, (id) => {
             if (chrome.runtime.lastError || id === undefined) {
               reject(new Error(chrome.runtime.lastError?.message || 'download failed'));
             } else {
@@ -142,13 +144,15 @@ async function init() {
             }
           });
         });
-        setStatus('已开始下载 ' + name + '，完成后运行压缩包里的 update.bat 即可覆盖。', 'ok');
+        setStatus('已开始下载 ' + name + '，完成后解压并双击 update.bat 即可覆盖。', 'ok');
         return;
+      } catch {
+        /* 回退到打开页面 */
       }
-    } catch {
-      /* 回退到打开页面 */
     }
-    chrome.tabs.create({ url });
+    // 没有直链：打开 Release 页面让用户手动下载
+    chrome.tabs.create({ url: updateInfo.url || zipUrl || 'https://github.com/MrC2333/discord-web-translator/releases' });
+    setStatus('已打开 Release 页面，请手动下载 zip。', 'ok');
   });
   $('checkUpdate').addEventListener('click', (e) => {
     e.preventDefault();

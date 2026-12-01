@@ -639,7 +639,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(parsed, '应解析出页面版本');
     assert.strictEqual(parsed.latest, '1.7.0');
     assert.ok(parsed.notes.includes('新增 Fluxer'), '应解析出说明');
-    assert.strictEqual(parsed.download, 'https://github.com/MrC2333/discord-web-translator/releases');
+    assert.ok(/\.zip$/.test(parsed.download), 'download 必须是 zip 直链，不能是 releases 页面');
+    assert.strictEqual(
+      parsed.download,
+      'https://github.com/MrC2333/discord-web-translator/releases/download/v1.7.0/discord-translator-1.7.0.zip'
+    );
     ok('更新检查页面兜底解析');
   }
 

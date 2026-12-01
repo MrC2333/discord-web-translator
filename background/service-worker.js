@@ -1023,14 +1023,16 @@ const UPDATE_INTERVAL = 6 * 3600e3; // 6 小时内不重复请求
 function parseRelease(data) {
   if (Array.isArray(data)) data = data[0] || {};
   const latest = String(data.tag_name || data.name || '').replace(/^v/i, '');
-  const asset = (data.assets || []).find((a) => /\.zip$/i.test(a.name)) || (data.assets || [])[0];
+  const assets = data.assets || [];
+  const zip = assets.find((a) => /\.zip$/i.test(a.name)) || null;
   return {
     ok: true,
     latest,
     name: data.name || data.tag_name || '',
     notes: String(data.body || '').slice(0, 4000),
     url: data.html_url || `https://github.com/${UPDATE_REPO}/releases`,
-    download: asset ? asset.browser_download_url : data.html_url,
+    // 只接受 zip 直链；没有附件时留空，由调用方回退到页面 URL
+    download: zip ? zip.browser_download_url : '',
     publishedAt: data.published_at || '',
   };
 }
@@ -1066,13 +1068,23 @@ function parseReleasePage(html, finalUrl) {
       .trim()
       .slice(0, 3000);
   }
+  // 从页面里找真实的 zip 附件链接（releases 页面上附件是 /releases/download/<tag>/<file>.zip）
+  let download = '';
+  const mZip = html.match(/\/releases\/download\/[^"'\s]+\/[^"'\s]+\.zip/i);
+  if (mZip) download = 'https://github.com' + mZip[0];
+  if (!download && latest) {
+    // 已知命名规则时直接拼出附件地址
+    download = `https://github.com/${UPDATE_REPO}/releases/download/v${latest}/discord-translator-${latest}.zip`;
+  }
+
   return {
     ok: true,
     latest,
     name: 'v' + latest,
     notes,
     url: `https://github.com/${UPDATE_REPO}/releases/tag/v${latest}`,
-    download: `https://github.com/${UPDATE_REPO}/releases`,
+    // 注意：这里必须是 .zip 直链，不能是 releases 页面（否则会被存成 .htm）
+    download,
     publishedAt: '',
   };
 }
@@ -1194,7 +1206,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.6.5' });
+    sendResponse({ ok: true, version: '1.6.6' });
     return;
   }
   if (msg.type === 'check-update') {
