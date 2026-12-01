@@ -216,8 +216,11 @@ check('频道列表翻译已接入', () => {
   must(js.includes('processChannelItem'), '缺少频道翻译逻辑');
   must(js.includes('channelTranslate'), '缺少 channelTranslate 设置');
   must(js.includes('dxt-channel-trans'), '缺少频道译文样式类');
+  must(js.includes('stripChannelTrans'), '缺少频道译文去重逻辑');
+  must(js.includes("getAttribute('aria-expanded')"), '未排除分类标题');
   const mock = fs.readFileSync(path.join(ROOT, 'test/mock-discord.html'), 'utf8');
   must(mock.includes('data-list-item-id="channels___'), '模拟页缺少频道列表');
+  must(mock.includes('aria-expanded="true"'), '模拟页缺少分类标题样本');
   const opt = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
   must(opt.includes('channelTranslate'), '设置页缺少频道翻译开关');
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');

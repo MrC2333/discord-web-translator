@@ -578,19 +578,46 @@
   /* ---------------- 频道列表翻译（左侧栏） ---------------- */
 
   /** 取频道名节点：优先带 name 的 span，否则用条目内第一个文本节点 */
+  /**
+   * 取频道名节点：只返回「承载名字的最内层节点」。
+   * Discord 的频道名/分类标题可能嵌套多层都带 name_ 类，
+   * 若每层都追加译文就会出现「gamedrive · 游戏驱动器 · 游戏驱动器」这种重复。
+   */
   function channelNameEl(item) {
-    const named = item.querySelector(CHANNEL_NAME_SEL);
-    if (named) return named;
+    const candidates = Array.from(item.querySelectorAll(CHANNEL_NAME_SEL)).filter(
+      (el) => (el.textContent || '').trim()
+    );
+    if (candidates.length) {
+      // 取最深的那个（它才是真正显示名字的元素）
+      let deepest = candidates[0];
+      for (const el of candidates) {
+        if (el !== deepest && deepest.contains(el)) deepest = el;
+      }
+      // 若最深节点还包含其它候选，说明它只是容器，退回最后一个叶子
+      if (!candidates.some((el) => el !== deepest && deepest.contains(el))) return deepest;
+      return candidates[candidates.length - 1];
+    }
     // 兜底：跳过图标容器，找第一个有文字的元素
-    const walker = item.querySelectorAll('div, span');
-    for (const el of walker) {
+    for (const el of item.querySelectorAll('div, span')) {
       if (el.children.length === 0 && (el.textContent || '').trim()) return el;
     }
     return null;
   }
 
+  /** 去掉名字里已有的译文，避免重复追加 */
+  function stripChannelTrans(text) {
+    return String(text || '')
+      .replace(/\s*[·•]\s*[\u4e00-\u9fff][\s\S]*$/, '')
+      .trim();
+  }
+
   function channelItems() {
-    return Array.from(document.querySelectorAll(CHANNEL_ITEM_SEL));
+    return Array.from(document.querySelectorAll(CHANNEL_ITEM_SEL)).filter((el) => {
+      // 分类标题（Essential / Important / Releases…）不是频道，不翻译
+      if (el.getAttribute('aria-expanded') !== null) return false;
+      if (el.querySelector('[class*="categoryName"]')) return false;
+      return true;
+    });
   }
 
   async function processChannelItem(item, force = false) {
@@ -601,7 +628,13 @@
     if (nameEl.querySelector('.' + CHANNEL_TRANS_CLS)) return;
     if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
 
-    const text = (nameEl.textContent || '').trim();
+    // 已有译文就跳过（同一行只翻一次）
+    if (item.querySelector('.' + CHANNEL_TRANS_CLS)) {
+      item.dataset.dxtcState = 'done';
+      return;
+    }
+
+    const text = stripChannelTrans((nameEl.textContent || '').trim());
     if (!text || countLetters(text) < 2) {
       item.dataset.dxtcState = 'skip';
       return;
@@ -615,11 +648,16 @@
     try {
       const res = await requestTranslation(text, false);
       if (!alive || !item.isConnected) return;
+      // 并发下可能已有人写入，二次确认
+      if (item.querySelector('.' + CHANNEL_TRANS_CLS)) {
+        item.dataset.dxtcState = 'done';
+        return;
+      }
       if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
         const span = document.createElement('span');
         span.className = CHANNEL_TRANS_CLS;
         if (isLightPage()) span.classList.add('dxt-light');
-        span.textContent = ' ' + res.text;
+        span.textContent = ' · ' + res.text;
         span.title = '频道名翻译';
         nameEl.appendChild(span);
         item.dataset.dxtcState = 'done';
