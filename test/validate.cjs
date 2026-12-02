@@ -365,10 +365,20 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
   must(clickSeg.includes('togglePanel()'), '点击悬浮按钮没有打开面板');
   must(!clickSeg.includes('openOptionsPage'), '点击悬浮按钮仍会跳到设置页');
 
-  // 面板必须包含「设置」与「更多设置」两块
+  // 面板必须包含「设置」分区，并且各项设置直接可见（不再折叠到「更多设置」里）
   must(content.includes("panelSection('设置')"), '面板缺少「设置」分区');
-  must(content.includes("'更多设置'"), '面板缺少「更多设置」分区');
-  must(content.includes('dxt-p-details'), '「更多设置」不是可折叠分区');
+  must(!content.includes('dxt-p-details'), '「更多设置」折叠区应已移除，内容并入「设置」');
+  must(content.includes("panelToggle('拖动后吸附到边缘'"), '缺少「拖动后吸附到边缘」开关');
+  must(content.includes("'fabSnap'"), '缺少 fabSnap 设置项');
+  must(!content.includes("'snapX'") || /settings\.fabSnap === false/.test(content),
+    '吸附逻辑没有读取 fabSnap 开关');
+  const optionsHtml = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  const optionsJs = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
+  must(optionsHtml.includes('id="fabSnap"'), '设置页缺少「拖动后吸附到边缘」开关');
+  must(optionsJs.includes("fabSnap: $('fabSnap').checked"), '设置页没有读写 fabSnap');
+  for (const sec of ['划词与发送', '网络与接口', '大模型（OpenAI 兼容）', '其它翻译源']) {
+    must(content.includes(`panelSection('${sec}')`), '面板缺少分区 ' + sec);
+  }
 
   // 关键设置项都要能在面板里改
   for (const k of ['enabled', 'target', 'provider', 'channelTranslate', 'outgoingEnabled', 'llmKey']) {
@@ -386,7 +396,7 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
     'shared/langs.js 必须排在 content.js 之前'
   );
 
-  return '页内面板已接入（设置 + 更多设置）';
+  return '页内面板已接入（设置全展开）';
 });
 
 check('悬浮按钮可拖动 + 默认右上角', () => {
