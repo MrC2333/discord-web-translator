@@ -195,17 +195,41 @@ translate, chat translation, Discord, Telegram, Fluxer, 翻译, 网页翻译
 
 ## 8. Certification testing notes
 
+> Answer to the previous question: **choose "No, testers can access and test all features without additional information".**
+> The text below can be pasted directly into the certification testing notes field.
+
 ```
-No login, no account and no backend are required. To verify:
+No login, no account, no API key and no backend are required.
+After installing the extension, every feature can be tested as follows:
 
-1. Install the extension and open https://discord.com/login (the page is visible without an account).
-   A round "译" button appears in the bottom-right corner, confirming the content script is injected.
-2. Open the extension popup: target language, provider, toggles and a "translate current page" button are visible.
-3. Click the button to open the in-page settings panel, where you can switch provider and target language;
-   the bottom of the panel also has "copy diagnostics", "check for updates" and the version number.
-4. To verify the translation path: select some English text on any supported site and click the "译" button that appears, or use "translate current page" in the popup.
-5. The default provider is "Auto", which tries Google / Tencent / Bing in order. If the review environment cannot reach some of these services, switch the provider to "browser built-in translation" (Chrome/Edge 138+, works offline) or "MyMemory" in the options page to confirm the UI and flow. Provider reachability is an external dependency, not an extension defect.
+1. Install the extension and open https://discord.com/login
+   The page renders without signing in.
+   A round character icon appears in the top-right corner, confirming the content script is injected.
 
-The extension never modifies user data, never sends messages automatically and never clicks on the user's behalf.
-"Pre-send translation" is off by default and only acts on Enter inside the message box after the user enables it.
+2. Click that button — the settings panel opens directly on the page (no navigation to the extension page).
+   From there you can switch the target language and provider, and toggle every switch.
+   The bottom row has "translate current page", "test provider", "clear cache", "copy diagnostics",
+   "check for updates" and the version number.
+
+3. Verify the translation path (either method works):
+   a) Select a piece of English text on the page; a "译" button appears next to it — click it to see the translation;
+   b) Click "translate current page" in the settings panel or the extension popup.
+
+4. About provider reachability:
+   The default provider is "Auto", which tries the public Google / Tencent / Bing endpoints in turn.
+   If the review environment cannot reach some of them, switch the provider to
+   "browser built-in translation" (bundled with Chrome / Edge 138+, fully offline) or "MyMemory"
+   to confirm the UI and the full flow work.
+   Reachability of those endpoints is an external dependency, not an extension defect.
+
+5. About the advanced providers:
+   DeepL, Youdao, Tencent Hunyuan and the LLM endpoint require the user's own API key.
+   They are optional alternatives to "Auto" and are not needed to test any core functionality.
+   No key has to be provided or entered during review.
+
+Additional notes:
+· The extension never modifies user data, never sends messages, never clicks or submits anything on its own.
+· "Pre-send translation" is off by default and only acts on Enter inside the message box after the user enables it;
+  if writing the translated text fails, the send is cancelled — it never sends mixed original + translated content.
+· "Check for updates" only reads the public GitHub release metadata and involves no account.
 ```
