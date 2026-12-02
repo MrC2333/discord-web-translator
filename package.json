@@ -1,8 +1,8 @@
 {
   "name": "discord-web-translator",
-  "version": "1.4.5",
+  "version": "1.6.6",
   "private": true,
-  "description": "Discord 网页版外语消息翻译浏览器扩展（Chrome / Edge，Manifest V3）",
+  "description": "Discord / Telegram / Fluxer 网页版外语消息翻译浏览器扩展（Chrome / Edge，Manifest V3）",
   "license": "MIT",
   "engines": {
     "node": ">=18"
@@ -10,6 +10,9 @@
   "scripts": {
     "test": "node test/validate.cjs && node test/background.test.cjs",
     "test:e2e": "node test/e2e-extension.mjs",
-    "preview": "node tools/gen-preview.cjs"
+    "test:store": "node tools/pack-store.cjs --keep && node test/store-e2e.mjs",
+    "preview": "node tools/gen-preview.cjs",
+    "pack:store": "node tools/pack-store.cjs",
+    "assets": "python tools/make-store-assets.py && node tools/gen-store-shots.cjs"
   }
 }
