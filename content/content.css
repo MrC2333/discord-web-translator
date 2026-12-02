@@ -430,6 +430,8 @@
 /* ---------- 页内设置面板（点悬浮按钮打开） ---------- */
 .dxt-panel {
   position: fixed;
+  /* 面板底色（底部遮罩也用它，所以单独抽成变量） */
+  --dxt-panel-solid: #1e1f22;
   /* 打开时定位在悬浮按钮正下方（JS 会写入 left/top / right/top） */
   right: 16px;
   top: 62px;
@@ -450,6 +452,49 @@
 
 .dxt-panel[hidden] {
   display: none !important;
+}
+
+/* 角色背景（水印）：贴在面板底部，不随内容滚动，也不挡鼠标。
+ * 图片地址同样由 JS 用 chrome.runtime.getURL() 注入（注入的 CSS 里相对路径会 404） */
+.dxt-panel::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 88%;
+  height: 76%;
+  transform: translateX(-50%);
+  background-image: var(--dxt-panel-bg, none);
+  background-repeat: no-repeat;
+  background-position: bottom center;
+  background-size: contain;
+  opacity: 0.17;
+  pointer-events: none;
+  z-index: 0;
+  /* 往上淡出，避免水印盖到密集的设置项上影响阅读 */
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 62%, transparent 100%);
+}
+
+/* 面板内容压在背景之上 */
+.dxt-p-head,
+.dxt-p-body {
+  position: relative;
+  z-index: 1;
+}
+
+/* 底部遮罩：让操作按钮和版本号落在干净的底色上，不被水印干扰。
+ * z-index 与 ::before 相同但顺序在后，所以只盖住水印、不盖内容。 */
+.dxt-panel::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 104px;
+  background: linear-gradient(to top, var(--dxt-panel-solid, #1e1f22) 58%, transparent 100%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .dxt-p-head {
@@ -677,9 +722,15 @@
 
 /* 浅色主题 */
 .dxt-panel.dxt-light {
+  --dxt-panel-solid: #ffffff;
   background: #ffffff;
   color: #1f2023;
   border-color: #d6d9de;
+}
+
+/* 浅色主题下水印稍淡一点，避免蓝底压过黑字 */
+.dxt-panel.dxt-light::before {
+  opacity: 0.14;
 }
 
 .dxt-panel.dxt-light .dxt-p-head {

@@ -482,12 +482,47 @@ check('悬浮按钮图标（自定义图片）', () => {
   const war = manifest.web_accessible_resources || [];
   const all = war.flatMap((w) => w.resources || []);
   must(all.includes('icons/fab.png'), 'manifest 的 web_accessible_resources 没有放行 icons/fab.png');
+  must(all.includes('icons/panel-bg.png'), 'manifest 的 web_accessible_resources 没有放行 icons/panel-bg.png');
   const matches = war.flatMap((w) => w.matches || []);
   for (const site of ['discord', 'telegram', 'fluxer']) {
     must(matches.some((m) => m.includes(site)), `web_accessible_resources 没有覆盖 ${site}`);
   }
 
   return `图标 ${w}x${h}，已放行到 ${matches.length} 个站点`;
+});
+
+check('面板角色背景（水印）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // 背景图存在、是有效 PNG、带 alpha
+  const bgPath = path.join(ROOT, 'icons/panel-bg.png');
+  must(fs.existsSync(bgPath), '缺少面板背景图 icons/panel-bg.png');
+  const buf = fs.readFileSync(bgPath);
+  must(buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'panel-bg.png 不是有效 PNG');
+  const bw = buf.readUInt32BE(16);
+  const bh = buf.readUInt32BE(20);
+  must(bw >= 320, `panel-bg.png 宽度 ${bw} 太小，2x 屏会糊`);
+  must(buf[25] === 6 || buf[25] === 3, 'panel-bg.png 应带透明通道');
+
+  // 用 CSS 变量 + getURL 注入绝对地址（和 fab 图标同一个坑）
+  must(/var\(--dxt-panel-bg/.test(cssNoComments), 'content.css 没有用 --dxt-panel-bg 变量');
+  must(
+    !/url\(\s*['"]?\.\.\/icons\/panel-bg\.png/.test(cssNoComments),
+    'content.css 的样式里用相对路径引用 panel-bg.png，注入后会 404'
+  );
+  must(
+    /chrome\.runtime\.getURL\('icons\/panel-bg\.png'\)/.test(content),
+    'content.js 没有用 getURL 算出面板背景绝对地址'
+  );
+
+  // 内容要压在水印之上，否则文字会被挡
+  must(/\.dxt-p-head,\s*\.dxt-p-body\s*\{[^}]*z-index:\s*1/.test(cssNoComments), '面板内容没有提升层级');
+  must(/\.dxt-panel::before/.test(cssNoComments), '缺少 ::before 水印层');
+  must(/mask-image/.test(cssNoComments), '水印没有做渐隐遮罩');
+
+  return `背景 ${bw}x${bh}，水印 + 底部遮罩已接入`;
 });
 
 check('四处版本号与 manifest 一致', () => {

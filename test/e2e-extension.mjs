@@ -319,6 +319,29 @@ async function httpJson(url) {
             icon.status
           : '读取失败'
       );
+
+      // 面板背景图同理
+      const bg = await cdp.eval(`(async () => {
+        const fab = document.querySelector('.dxt-fab');
+        if (!fab) return { ok: false };
+        fab.click();
+        await new Promise((r) => setTimeout(r, 800));
+        const p = document.getElementById('dxt-panel');
+        if (!p) return { ok: false, reason: 'no panel' };
+        const v = getComputedStyle(p).getPropertyValue('--dxt-panel-bg').trim();
+        const url = v.replace(/^url\\(["']?/, '').replace(/["']?\\)$/, '');
+        let status = 0;
+        if (url) { try { status = (await fetch(url)).status; } catch (e) { status = -1; } }
+        return { ok: true, url, status, visible: !p.hidden };
+      })()`);
+      const bgExt = !!(bg && bg.url && bg.url.indexOf('chrome-extension://') === 0);
+      record(
+        !!(bg && bg.ok && bg.visible && bgExt && bg.status === 200),
+        '面板背景图可加载（chrome-extension:// 绝对地址）',
+        bg
+          ? 'url=' + String(bg.url || '').replace(/^chrome-extension:\/\/[a-p]{32}/, 'chrome-extension://<id>') + ' status=' + bg.status
+          : '读取失败'
+      );
     }
 
     // 6) 在真实 discord.com 页面注入模拟消息，验证「内容脚本 + 真实 API」全链路

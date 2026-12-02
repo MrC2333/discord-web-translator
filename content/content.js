@@ -2056,6 +2056,15 @@
     if (panelRoot) return panelRoot;
     const root = el('div', { cls: 'dxt-panel', id: PANEL_ID });
     root.hidden = true;
+    // 角色背景图：注入的 CSS 里相对路径会按页面地址解析（404），
+    // 所以这里用 getURL 算出绝对地址，交给 CSS 变量
+    try {
+      if (chrome.runtime && typeof chrome.runtime.getURL === 'function') {
+        root.style.setProperty('--dxt-panel-bg', `url("${chrome.runtime.getURL('icons/panel-bg.png')}")`);
+      }
+    } catch {
+      /* 取不到就只显示纯色面板 */
+    }
 
     /* 头部 */
     const head = el('div', { cls: 'dxt-p-head' });

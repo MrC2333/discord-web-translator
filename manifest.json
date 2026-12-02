@@ -62,7 +62,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "icons/fab.png"
+        "icons/fab.png",
+        "icons/panel-bg.png"
       ],
       "matches": [
         "https://*.discord.com/*",
