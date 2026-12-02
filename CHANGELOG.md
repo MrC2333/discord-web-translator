@@ -27,6 +27,10 @@
 - 更新提示条与内置翻译包提示从 `bottom: 84px` 调到 `bottom: 20px`（原来是为了避开右下角的按钮，现在按钮在右上角了）
 
 ### 修复
+- **悬浮按钮只显示白圆盘、看不到角色图**
+  - 原因：内容脚本注入的 CSS 里，相对路径 `url('../icons/fab.png')` 会按**页面地址**解析（变成 `https://discord.com/icons/fab.png`），不是按扩展地址解析，所以图片 404
+  - 改为由 JS 用 `chrome.runtime.getURL()` 算出 `chrome-extension://` 绝对地址，通过 CSS 自定义属性 `--dxt-fab-icon` 传给样式
+  - 新增 e2e 断言：在真实 discord.com 页面上检查 `::after` 的 `background-image` 是扩展地址且 `fetch` 返回 200
 - 悬浮按钮的 `left: auto` 在 Chrome 里会被当成 `0`，导致固定到右上角会跑到左上角；改用纯 `right` + `top` 定位
 - **自动更新装不上 / 跑了不生效**（三处独立原因）
   - `install-autoupdate.ps1` 写启动文件夹被拒绝时直接抛 `UnauthorizedAccessException`，`.bat` 只 `pause` 就退出，看起来「一闪而过」。现在改为启动项 + 计划任务双保险，任一成功即成功，两个都失败才报错并给出管理员运行指引

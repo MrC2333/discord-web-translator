@@ -102,11 +102,18 @@
 }
 
 /* 角色图叠在圆盘上 */
+/* 角色图叠在圆盘上。
+ * 注意：内容脚本注入的 CSS 里，相对 URL 会按「页面地址」解析（不是扩展地址），
+ * 所以 url('../icons/fab.png') 会变成 https://discord.com/icons/fab.png → 404。
+ * 图片地址必须由 JS 用 chrome.runtime.getURL() 算出来，通过这个自定义属性传进来。 */
 .dxt-fab::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: url('../icons/fab.png') center / 86% no-repeat;
+  background-image: var(--dxt-fab-icon, none);
+  background-position: center;
+  background-size: 86%;
+  background-repeat: no-repeat;
   pointer-events: none;
 }
 

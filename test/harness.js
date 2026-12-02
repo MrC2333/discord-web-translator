@@ -131,6 +131,9 @@
     },
     runtime: {
       lastError: null,
+      // 模拟 chrome.runtime.getURL：把扩展内路径映射到仓库里的真实文件，
+      // 这样悬浮按钮的角色图在 mock 页里也能显示（用于截图与视觉检查）
+      getURL: (p) => new URL('../' + p, document.baseURI).href,
       onMessage: {
         addListener: (fn) => {
           chromeShim._onMessage = fn;

@@ -2501,6 +2501,15 @@
     // 只保留无障碍标签
     fab.setAttribute('aria-label', '翻译器设置');
     fab.setAttribute('role', 'button');
+    // 内容脚本注入的 CSS 里相对路径会按页面地址解析，拿不到扩展内图片，
+    // 所以这里用 chrome.runtime.getURL() 算出绝对地址传给 CSS
+    try {
+      if (chrome.runtime && typeof chrome.runtime.getURL === 'function') {
+        fab.style.setProperty('--dxt-fab-icon', `url("${chrome.runtime.getURL('icons/fab.png')}")`);
+      }
+    } catch {
+      /* 取不到就用圆盘兜底，不影响功能 */
+    }
     fab.addEventListener('click', (e) => {
       // 刚拖完的那次 click 忽略掉
       if (fabSuppressClick) {

@@ -453,8 +453,15 @@ check('悬浮按钮图标（自定义图片）', () => {
   must(w === h && w >= 96, `fab.png 应为正方形且不小于 96px，实际 ${w}x${h}`);
   must(buf[25] === 6, 'fab.png 应带 alpha 通道（RGBA）');
 
-  // CSS 必须引用它，且不再用纯色底 + 文字
-  must(/url\('\.\.\/icons\/fab\.png'\)/.test(css), 'content.css 没有引用 icons/fab.png');
+  // CSS 必须通过自定义属性拿图标地址（相对路径在注入的 CSS 里会按页面地址解析 → 404）
+  // 注意：注释里也会出现这个相对路径（说明为什么要避免它），先去掉注释再判断
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  must(/var\(--dxt-fab-icon/.test(cssNoComments), 'content.css 没有用 --dxt-fab-icon 变量');
+  must(
+    !/url\(\s*['"]?\.\.\/icons\/fab\.png/.test(cssNoComments),
+    'content.css 的样式里仍用相对路径引用 icons/fab.png，注入后会 404'
+  );
+  must(/chrome\.runtime\.getURL\('icons\/fab\.png'\)/.test(content), 'content.js 没有用 getURL 算出图标绝对地址');
   const fabRule = (css.match(/\.dxt-fab\s*\{[\s\S]*?\}/) || [''])[0];
   must(/border-radius:\s*50%/.test(fabRule), '悬浮按钮应为圆形');
   must(/width:\s*50px/.test(fabRule), '悬浮按钮宽度应为 50px');

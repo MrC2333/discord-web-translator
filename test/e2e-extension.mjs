@@ -286,6 +286,41 @@ async function httpJson(url) {
     );
     await cdp.screenshot(path.join(__dirname, 'shot-discord.png'));
 
+    // 5b) 悬浮按钮的角色图必须真的能加载。
+    //     内容脚本注入的 CSS 里相对路径会按页面地址解析（discord.com），
+    //     所以图标地址必须由 chrome.runtime.getURL() 注入，这里验证它生效了。
+    if (injected) {
+      const icon = await cdp.eval(`(async () => {
+        const fab = document.querySelector('.dxt-fab');
+        if (!fab) return { ok: false, reason: 'no fab' };
+        const bg = getComputedStyle(fab, '::after').backgroundImage || '';
+        let url = '';
+        if (bg && bg !== 'none') {
+          const a = bg.indexOf('url(');
+          if (a >= 0) {
+            url = bg.slice(a + 4).replace(/^["']/, '').replace(/["']\\)$/, '');
+            if (url.endsWith(')')) url = url.slice(0, -1);
+          }
+        }
+        let status = 0;
+        if (url) {
+          try { status = (await fetch(url)).status; } catch (e) { status = -1; }
+        }
+        return { ok: true, bg: bg.slice(0, 90), url, status };
+      })()`);
+      const isExtUrl = !!(icon && icon.url && icon.url.indexOf('chrome-extension://') === 0);
+      record(
+        !!(icon && icon.ok && isExtUrl && icon.status === 200),
+        '悬浮按钮角色图可加载（chrome-extension:// 绝对地址）',
+        icon
+          ? 'url=' +
+            String(icon.url || '').replace(/^chrome-extension:\/\/[a-p]{32}/, 'chrome-extension://<id>') +
+            ' status=' +
+            icon.status
+          : '读取失败'
+      );
+    }
+
     // 6) 在真实 discord.com 页面注入模拟消息，验证「内容脚本 + 真实 API」全链路
     if (injected) {
       await cdp.eval(`(() => {
