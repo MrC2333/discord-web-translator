@@ -15,9 +15,9 @@ Translates non-target-language messages into the user's chosen language inside t
 
 ## 2. Description (250–10000 characters)
 
-```
-【Paste the whole block below】
+【Paste the whole block below. 4490 characters — inside the 250–10000 range.】
 
+```
 Foreign-language messages fly by in Discord, Telegram Web and Fluxer. By the time you switch to a translation tool and back, the conversation has moved on.
 
 This extension puts the translation right where the message is: it detects content that is not in your target language, translates it, and attaches the result as a small "译" block under the original message. The original stays untouched, so nothing interrupts your reading.
@@ -30,13 +30,23 @@ This extension puts the translation right where the message is: it detects conte
 ■ What it does
 · Automatic translation: new messages are translated as they arrive; channel switches, infinite scroll and edited messages are all followed
 · Skips your own language: messages already in the target language are left alone
-· Translate the current page on demand, from the popup
+· Translate the current page on demand, with one click
 · Selection translation: select any text and a small "译" button appears next to it (can be changed to translate on selection)
 · Pre-send translation: type in your native language, press Enter, and the message is translated into the target language before sending
 · Channel list translation for Discord and Fluxer sidebars
-· Adapts to light and dark themes, with readable contrast in both
-· In-page settings panel: the draggable character-icon button in the top-right corner (drag it anywhere, the position is remembered) opens the full settings right on the page — a Settings section plus Selection & sending, Network, LLM and other provider groups, all visible without extra clicks; changes apply immediately with no trip to the extension page. Shift-click or right-click to quickly toggle translation instead
-· One-click diagnostics when something looks wrong
+· Translation blocks follow the page theme, so contrast stays readable in both light and dark layouts
+
+■ In-page settings panel — no trip to the extension page
+A small round character icon sits in the top-right corner. Drag it anywhere with the mouse and it snaps to the nearest left or right edge on release (snapping can be turned off); its position is remembered across reloads and tabs.
+Click it and the full settings panel opens right on the page:
+· Auto translate, target language, provider
+· Show or hide the floating button, snap-to-edge after dragging
+· Skip messages already in the target language, translate the channel list
+· Selection translation toggles, pre-send translation and its target language, keep the original below the translation
+· Google mirror, LLM endpoint (Base URL / API key / model), Tencent Hunyuan, DeepL, Youdao, LibreTranslate
+· Along the bottom: translate current page, test provider, clear cache, copy diagnostics, check for updates, and the current version number
+Every change is written straight to local storage, shared with the extension's options page, and takes effect immediately — no refresh needed.
+Hold Shift and click the button (or right-click it) to toggle translation in one step, exactly as before.
 
 ■ Translation providers
 · Auto (falls through the list when a provider is rate-limited)
@@ -51,16 +61,27 @@ This extension puts the translation right where the message is: it detects conte
 · Self-hosted LibreTranslate
 · Browser built-in translation (Chrome / Edge 138+, fully offline)
 
+■ Troubleshoot it yourself
+"Copy diagnostics" in the panel packages the current page's message states, translation counts, provider and failure reasons into one text blob on your clipboard. Paste it to the developer and the problem is usually obvious — no screenshot-and-describe loop.
+
 ■ Privacy
-No servers, no accounts, no analytics. The extension sends only the text that needs translating to the provider you selected, and puts the result back on the page. Settings and translation cache stay in your browser. Choose "browser built-in translation" and the text never leaves your device at all.
+No servers, no accounts, no analytics, no ads or trackers.
+The extension sends only the text that needs translating to the provider you selected, and puts the result back on the page.
+Your settings and translation cache stay in your browser and are never uploaded.
+Choose "browser built-in translation" and the text never leaves your device at all.
+See the privacy policy page for the full statement.
 
 ■ Getting started
-Open any of the supported sites. A round "译" button appears in the bottom-right corner when the extension is active. Check the target language and provider in the options page on first use.
+· Open any of the supported sites; a round character icon in the top-right corner means the extension is active
+· Check the target language and provider in the panel on first use
+· Some public translation APIs have free quotas; when one is rate-limited the extension switches providers automatically, or you can pin one with your own key
+· Scroll the panel down to reach diagnostics, update check and the version number
 
 ■ Known limitations
 · Web only — desktop apps and mobile apps are out of scope
 · Translation quality depends on the provider you choose
 · Site redesigns may require an extension update to keep the selectors working
+· Browser built-in translation needs Chrome / Edge 138+ and downloads a language pack on first use
 
 This extension is not affiliated with, endorsed by, or sponsored by Discord, Telegram or Fluxer. Names are used only to describe the supported websites.
 ```
@@ -180,7 +201,8 @@ No login, no account and no backend are required. To verify:
 1. Install the extension and open https://discord.com/login (the page is visible without an account).
    A round "译" button appears in the bottom-right corner, confirming the content script is injected.
 2. Open the extension popup: target language, provider, toggles and a "translate current page" button are visible.
-3. Click "⚙ 更多设置" at the bottom of the popup to open the options page and switch provider or target language.
+3. Click the button to open the in-page settings panel, where you can switch provider and target language;
+   the bottom of the panel also has "copy diagnostics", "check for updates" and the version number.
 4. To verify the translation path: select some English text on any supported site and click the "译" button that appears, or use "translate current page" in the popup.
 5. The default provider is "Auto", which tries Google / Tencent / Bing in order. If the review environment cannot reach some of these services, switch the provider to "browser built-in translation" (Chrome/Edge 138+, works offline) or "MyMemory" in the options page to confirm the UI and flow. Provider reachability is an external dependency, not an extension defect.
 
