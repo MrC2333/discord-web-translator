@@ -544,6 +544,38 @@ check('四处版本号与 manifest 一致', () => {
   return 'manifest / 弹窗 / SW / 测试桩 均为 ' + manifest.version;
 });
 
+check('面板滚动条美化（细 + 半透明）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // 必须自定义滚动条
+  must(/\.dxt-p-body::-webkit-scrollbar\s*\{/.test(cssNoComments), '缺少 .dxt-p-body::-webkit-scrollbar');
+  const sbRule = (cssNoComments.match(/\.dxt-p-body::-webkit-scrollbar\s*\{[\s\S]*?\}/) || [''])[0];
+  const wm = sbRule.match(/width:\s*(\d+)px/);
+  must(!!wm, '滚动条没有设置宽度');
+  must(Number(wm[1]) <= 8, `滚动条宽度 ${wm[1]}px 太粗，应 ≤ 8px`);
+
+  // 半透明滑块 + 圆角
+  const thumb = (cssNoComments.match(/\.dxt-p-body::-webkit-scrollbar-thumb\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!thumb, '缺少 ::-webkit-scrollbar-thumb');
+  must(/rgba\([^)]*,\s*0?\.\d+\s*\)/.test(thumb), '滚动条滑块不是半透明色');
+  must(/border-radius:\s*999px/.test(thumb), '滚动条滑块没有圆角');
+
+  // 去掉上下箭头
+  const btn = (cssNoComments.match(/\.dxt-p-body::-webkit-scrollbar-button\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!btn && /display:\s*none/.test(btn), '滚动条上下箭头没有隐藏');
+
+  // 不要写 scrollbar-width：Chrome 121+ 会因此忽略 ::-webkit-scrollbar
+  const bodyRule = (cssNoComments.match(/\.dxt-p-body\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!/scrollbar-width\s*:/.test(bodyRule), '.dxt-p-body 不要写 scrollbar-width（会让 webkit 规则失效）');
+  must(!/scrollbar-color\s*:/.test(bodyRule), '.dxt-p-body 不要写 scrollbar-color（会让 webkit 规则失效）');
+
+  // 浅色主题也要有对应配色
+  must(/\.dxt-panel\.dxt-light \.dxt-p-body::-webkit-scrollbar-thumb/.test(cssNoComments), '浅色主题缺少滚动条配色');
+
+  return `滚动条 ${wm[1]}px，半透明圆角，无箭头`;
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));
