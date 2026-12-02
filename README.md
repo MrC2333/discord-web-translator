@@ -5,7 +5,7 @@
 自动识别 **Discord**、**Telegram 网页版**与 **Fluxer** 里的外语消息，并在消息下方追加译文。面向中文用户设计，默认翻译成简体中文，也可切换目标语言。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.7-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
 > 支持 Chrome / Edge 等 Chromium 内核浏览器（Manifest V3）。支持 Discord 网页版、Telegram Web K（`web.telegram.org/k`）与 Web A（`web.telegram.org/a`）、Fluxer（`fluxer.app` / `fluxer.com`），不适用于桌面客户端。
@@ -40,7 +40,8 @@
 - **离线兜底**：所有网络翻译源都不可用时，点一次「下载内置翻译包」即可用浏览器自带翻译离线工作（Chrome/Edge 138+）
 - **自动切换**：某个源失败、限流或语种不支持时自动换下一个；已配置的 DeepL / 有道 / LibreTranslate / 大模型会自动加入切换队列
 - **原文保留**：译文以「译」块追加，不覆盖原文；点击「译」可收起/展开
-- **页内设置面板**：点右下角「译」按钮直接弹出设置面板，包含「设置」和可折叠的「更多设置」（划词、发送前翻译、各类 API Key、测试翻译源、清缓存），改完立即生效，**不用跳转到扩展页**；按住 Shift 点击或右键则快速开关自动翻译
+- **悬浮按钮可拖动**：右下角/右上角的「译」圆钮可以用鼠标拖到任意位置，松手自动吸附到最近的左右边缘，位置会记住（跨标签页同步）；默认在**页面右上角**
+- **页内设置面板**：点「译」按钮直接弹出设置面板，包含「设置」和可折叠的「更多设置」（划词、发送前翻译、各类 API Key、测试翻译源、清缓存），改完立即生效，**不用跳转到扩展页**；按住 Shift 点击或右键则快速开关自动翻译
 - **缓存**：相同文本只请求一次，翻页/滚动/切换频道不重复消耗额度
 - **编辑跟随**：消息被编辑后自动重新翻译
 - **诊断工具**：弹窗内置「复制诊断信息」，方便排查个别消息不翻译的问题
@@ -181,6 +182,13 @@ Google 在中国大陆无法直连；另外部分出口 IP 会被 Google 跳验�
 **Telegram 的引用消息为什么不翻译？**
 目前 Telegram 只翻译消息正文与媒体说明，引用与链接卡片尚未适配。
 
+**自动更新（`install-autoupdate.bat`）干什么的？**
+运行一次后，每次开机（以及可选的计划任务）会检查 GitHub 最新 Release，自动把新版本文件覆盖到扩展目录。
+它只覆盖文件，**没法替你点「重新加载」**——浏览器扩展管理页不接受外部程序操作，所以更新后需要在
+`chrome://extensions` 或 `edge://extensions` 点一下「重新加载」，再刷新聊天页面。
+日志在 `%LOCALAPPDATA%\dxt-updater\update.log`，出问题先看它。
+如果提示 Access denied，右键该 bat → 以管理员身份运行，或改用 PowerShell 直接执行 `tools/install-autoupdate.ps1`。
+
 ---
 
 ## 开发
@@ -262,7 +270,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-打 Release 时，把仓库根目录打包为 `discord-translator-1.6.6.zip`（包含 `manifest.json` 及其引用文件即可）上传到 Releases。CI 会在 push/PR 时自动运行 `npm test`。
+打 Release 时，把仓库根目录打包为 `discord-translator-1.6.7.zip`（包含 `manifest.json` 及其引用文件即可）上传到 Releases。CI 会在 push/PR 时自动运行 `npm test`。
 
 ### 两条发布通道
 
