@@ -660,6 +660,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('更新检查缓存重新判断版本');
   }
 
+  /* 商店版：checkUpdate 必须直接返回，且不发起任何网络请求 */
+  {
+    const before = fetchCalls.length;
+    globalThis.DXT_BUILD = { store: true, storeUrl: '' };
+    const r = await T.checkUpdate(true);
+    assert.strictEqual(r.ok, false, '商店版 checkUpdate 应返回 ok:false');
+    assert.strictEqual(r.store, true, '商店版 checkUpdate 应标记 store:true');
+    assert.strictEqual(r.hasUpdate, false, '商店版 checkUpdate 不应提示有更新');
+    assert.strictEqual(fetchCalls.length, before, '商店版 checkUpdate 不应发起网络请求');
+    delete globalThis.DXT_BUILD;
+    ok('商店版跳过 GitHub 更新检查');
+  }
+
+  /* 自托管版：同样的调用必须真的去查 GitHub（证明开关有效） */
+  {
+    const before = fetchCalls.length;
+    globalThis.DXT_BUILD = { store: false, storeUrl: '' };
+    delete localStore['dxt_update_v1'];
+    const r = await T.checkUpdate(true);
+    assert.strictEqual(r.store, undefined, '自托管版不应带 store 标记');
+    assert.ok(fetchCalls.length > before, '自托管版应发起更新请求');
+    assert.strictEqual(r.latest, '9.9.9', '自托管版应解析到最新版本');
+    delete globalThis.DXT_BUILD;
+    delete localStore['dxt_update_v1'];
+    ok('自托管版仍正常检查更新');
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })().catch((e) => {
   console.error('✗ 测试失败：', e);
