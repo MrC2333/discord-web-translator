@@ -5,7 +5,7 @@
 Automatically detects foreign-language messages in **Discord**, **Telegram Web** and **Fluxer** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.8-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.9-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
 > Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`), and Fluxer (`fluxer.app` / `fluxer.com`). Desktop clients are not supported.
@@ -273,7 +273,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-For a release, zip the repository root as `discord-translator-1.6.8.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
+For a release, zip the repository root as `discord-translator-1.6.9.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
 
 ---
 

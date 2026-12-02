@@ -631,7 +631,14 @@ check('面板输入框透明（能看到角色背景）', () => {
   // 用自定义控件后，不能再创建 <select>
   must(!/el\('select'/.test(content), '仍在创建原生 <select>，无法做出圆润透明的下拉');
 
-  return '输入框透明 + 下拉浮层圆润半透明';
+  // 浮层内部滚动必须放行，否则长列表一滚就关（曾经的 bug）
+  must(/addEventListener\('scroll',\s*onScroll,\s*true\)/.test(content), '滚动监听没有走 onScroll 过滤');
+  const onScroll = (content.match(/const onScroll = \(ev\) => \{[\s\S]*?\};/) || [''])[0];
+  must(!!onScroll, '缺少 onScroll 处理函数');
+  must(/t === menu/.test(onScroll) || /menu\.contains\(t\)/.test(onScroll), 'onScroll 没有放行浮层自身的滚动');
+  must(/closeMenu\(\)/.test(onScroll), 'onScroll 没有在外部滚动时收起浮层');
+
+  return '输入框透明 + 下拉浮层圆润半透明 + 内部可滚动';
 });
 
 check('面板开关是圆形（空心 / 实心紫）', () => {

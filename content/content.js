@@ -2086,8 +2086,17 @@
       menu.remove();
       document.removeEventListener('mousedown', onOutside, true);
       window.removeEventListener('resize', closeMenu);
-      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('scroll', onScroll, true);
       if (panelMenuCloser === closeMenu) panelMenuCloser = null;
+    };
+
+    // 外部滚动时列表位置会错，直接收起；
+    // 但浮层自己内部的滚动必须放行，否则长列表根本滚不动（一滚就关）
+    const onScroll = (ev) => {
+      const t = ev.target;
+      if (t === menu) return;
+      if (t && t.nodeType === 1 && typeof menu.contains === 'function' && menu.contains(t)) return;
+      closeMenu();
     };
 
     const onOutside = (ev) => {
@@ -2106,8 +2115,8 @@
       positionMenu();
       document.addEventListener('mousedown', onOutside, true);
       window.addEventListener('resize', closeMenu);
-      // 面板内部滚动时列表位置会错，直接收起
-      window.addEventListener('scroll', closeMenu, true);
+      // 外部滚动时收起；浮层自身的滚动由 onScroll 放行
+      window.addEventListener('scroll', onScroll, true);
     };
 
     btn.addEventListener('click', (ev) => {

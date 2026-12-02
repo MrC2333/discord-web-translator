@@ -231,6 +231,37 @@ class CDP {
     record(!!(dd && dd.menuGone), '选完后下拉自动收起');
     record(!!(dd && dd.panelOpen), '点选下拉不会误关面板');
 
+    // 3c) 下拉浮层内部必须能滚动，不能被「滚动即关闭」误伤
+    const scrollTest = await cdp.eval(`(async () => {
+      const btn = Array.from(document.querySelectorAll('.dxt-p-select'))
+        .find((b) => b.dataset.k === 'target');
+      if (!btn) return { ok: false, reason: 'no select' };
+      btn.click();
+      await new Promise((r) => setTimeout(r, 400));
+      const menu = document.querySelector('.dxt-p-menu');
+      if (!menu) return { ok: false, reason: 'no menu' };
+      const before = menu.scrollTop;
+      const canScroll = menu.scrollHeight > menu.clientHeight + 4;
+      // 模拟用户滚动浮层内部
+      menu.scrollTop = 120;
+      menu.dispatchEvent(new Event('scroll', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 200));
+      const stillOpen = !!document.querySelector('.dxt-p-menu');
+      const after = menu.scrollTop;
+      // 再模拟外部滚动，应当收起
+      document.querySelector('.dxt-p-body').dispatchEvent(new Event('scroll', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 200));
+      const closedByOutside = !document.querySelector('.dxt-p-menu');
+      return { ok: true, canScroll, before, after, stillOpen, closedByOutside };
+    })()`);
+    record(!!(scrollTest && scrollTest.ok && scrollTest.canScroll), '下拉内容超长时可滚动', scrollTest ? `可滚动=${scrollTest.canScroll}` : '无');
+    record(
+      !!(scrollTest && scrollTest.after > 0 && scrollTest.stillOpen),
+      '滚动浮层内部不会关闭它',
+      scrollTest ? `scrollTop=${scrollTest.after} open=${scrollTest.stillOpen}` : '无'
+    );
+    record(!!(scrollTest && scrollTest.closedByOutside), '外部滚动时浮层才收起');
+
     // 4) 诊断内容里带版本号与站点信息
     const info = await cdp.eval(`(() => {
       const d = window.__DXT_DIAG__ || null;
