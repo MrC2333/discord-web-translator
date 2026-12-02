@@ -2253,6 +2253,35 @@
     }
   }
 
+  /** 面板跟着悬浮按钮走：优先贴在按钮下方，放不下就翻到上方，左右自动夹回可视区 */
+  function positionPanel() {
+    if (!panelRoot || !fab) return;
+    const fr = fab.getBoundingClientRect();
+    const pw = panelRoot.offsetWidth || 340;
+    const ph = panelRoot.offsetHeight || 420;
+    const gap = 8;
+    const margin = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // 水平：面板左边对齐按钮，超出右边界就往左推
+    let left = fr.right - pw;
+    if (left < margin) left = margin;
+    if (left + pw > vw - margin) left = Math.max(margin, vw - margin - pw);
+
+    // 垂直：按钮下方放得下就放下方，否则放上方，都不行就贴边
+    let top = fr.bottom + gap;
+    if (top + ph > vh - margin) {
+      const above = fr.top - gap - ph;
+      top = above >= margin ? above : Math.max(margin, vh - margin - ph);
+    }
+
+    panelRoot.style.left = Math.round(left) + 'px';
+    panelRoot.style.top = Math.round(top) + 'px';
+    panelRoot.style.right = 'auto';
+    panelRoot.style.bottom = 'auto';
+  }
+
   async function togglePanel(force) {
     const want = force === undefined ? !(panelRoot && !panelRoot.hidden) : !!force;
     if (!want) {
@@ -2268,10 +2297,205 @@
     const root = buildPanel();
     root.hidden = false;
     root.classList.toggle('dxt-light', isLightPage());
+    positionPanel();
     panelStatus('');
   }
 
   /* ---------------- 悬浮开关 / 提示 ---------------- */
+
+  /* ---------------- 悬浮开关：拖动 + 位置记忆 ---------------- */
+
+  const FAB_POS_KEY = 'dxt_fab_pos';
+  const FAB_SIZE = 38; // 与 content.css 里的 .dxt-fab 宽高一致
+  const FAB_MARGIN = 8; // 距离窗口边缘至少留这么多
+  let fabDrag = null;
+  let fabSuppressClick = false;
+  // 拖动监听挂在 window 上（而不是按钮自己）：
+  // 某些浏览器 / CDP 注入的鼠标事件里 setPointerCapture 不生效，
+  // 挂 window 才能保证拖动过程中一直收到 pointermove
+  let fabDragListening = false;
+
+  /** 把坐标夹在可视区域内（窗口缩小后也不会跑到屏幕外） */
+  function clampFabPos(x, y) {
+    const maxX = Math.max(FAB_MARGIN, window.innerWidth - FAB_SIZE - FAB_MARGIN);
+    const maxY = Math.max(FAB_MARGIN, window.innerHeight - FAB_SIZE - FAB_MARGIN);
+    return {
+      x: Math.min(Math.max(FAB_MARGIN, x), maxX),
+      y: Math.min(Math.max(FAB_MARGIN, y), maxY),
+    };
+  }
+
+  /** 应用位置：有记录就用 left/top，没有就用默认的右上角 */
+  function applyFabPos(pos) {
+    if (!fab) return;
+    if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') {
+      fab.style.left = '';
+      fab.style.top = '';
+      fab.style.right = '';
+      fab.dataset.dxtPos = '';
+      return;
+    }
+    const p = clampFabPos(pos.x, pos.y);
+    fab.style.left = p.x + 'px';
+    fab.style.top = p.y + 'px';
+    fab.style.right = 'auto';
+    fab.dataset.dxtPos = '1';
+  }
+
+  async function loadFabPos() {
+    // 优先 sync（跨设备、跨页面稳定），再退到 local，最后是 sessionStorage 兜底
+    try {
+      const r = await chrome.storage.sync.get(FAB_POS_KEY);
+      if (r[FAB_POS_KEY]) return r[FAB_POS_KEY];
+    } catch {
+      /* ignore */
+    }
+    try {
+      const r = await chrome.storage.local.get(FAB_POS_KEY);
+      if (r[FAB_POS_KEY]) return r[FAB_POS_KEY];
+    } catch {
+      /* ignore */
+    }
+    try {
+      const raw = sessionStorage.getItem(FAB_POS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+
+  function saveFabPos(pos) {
+    // 三处都写：sync 跨设备，local 兜住刷新，sessionStorage 兜住扩展重载
+    try {
+      chrome.storage.sync.set({ [FAB_POS_KEY]: pos });
+    } catch {
+      /* ignore */
+    }
+    try {
+      chrome.storage.local.set({ [FAB_POS_KEY]: pos });
+    } catch {
+      /* ignore */
+    }
+    try {
+      sessionStorage.setItem(FAB_POS_KEY, JSON.stringify(pos));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function fabPointerDown(e) {
+    if (e.button !== 0) return;
+    const rect = fab.getBoundingClientRect();
+    fabDrag = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+    fab.classList.add('dxt-dragging');
+    // 捕获指针：鼠标移出按钮也能继续收到事件（部分环境不生效，下面还有兜底）
+    try {
+      fab.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (!fabDragListening) {
+      fabDragListening = true;
+      window.addEventListener('pointermove', fabPointerMove, true);
+      window.addEventListener('pointerup', fabPointerUp, true);
+      window.addEventListener('pointercancel', fabPointerUp, true);
+      window.addEventListener('mousemove', fabMouseMove, true);
+      window.addEventListener('mouseup', fabMouseUp, true);
+    }
+  }
+
+  function fabStopListening() {
+    if (!fabDragListening) return;
+    fabDragListening = false;
+    window.removeEventListener('pointermove', fabPointerMove, true);
+    window.removeEventListener('pointerup', fabPointerUp, true);
+    window.removeEventListener('pointercancel', fabPointerUp, true);
+    window.removeEventListener('mousemove', fabMouseMove, true);
+    window.removeEventListener('mouseup', fabMouseUp, true);
+  }
+
+  function fabPointerMove(e) {
+    if (!fabDrag) return;
+    const dx = e.clientX - fabDrag.startX;
+    const dy = e.clientY - fabDrag.startY;
+    if (!fabDrag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    if (!fabDrag.moved) {
+      fabDrag.moved = true;
+      // 拖起来时顺手把面板收掉，免得挡视线
+      togglePanel(false);
+    }
+    const p = clampFabPos(fabDrag.originX + dx, fabDrag.originY + dy);
+    fab.style.left = p.x + 'px';
+    fab.style.top = p.y + 'px';
+    fab.style.right = 'auto';
+    if (e.cancelable) e.preventDefault();
+  }
+
+  /** 兼容只发 mouse 事件的环境（没有 pointer 事件时走这条） */
+  function fabMouseMove(e) {
+    if (!fabDrag) return;
+    fabPointerMove(e);
+  }
+
+  function fabPointerUp(e) {
+    if (!fabDrag) return;
+    const wasDrag = fabDrag.moved;
+    fabDrag = null;
+    fab.classList.remove('dxt-dragging');
+    fabStopListening();
+    try {
+      if (e && e.pointerId !== undefined) fab.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (!wasDrag) return; // 没移动：交给 click 处理
+
+    const rect = fab.getBoundingClientRect();
+    // 吸附：离左右哪边近就贴哪边
+    const cx = rect.left + rect.width / 2;
+    const snapX = cx < window.innerWidth / 2 ? FAB_MARGIN : window.innerWidth - FAB_SIZE - FAB_MARGIN;
+    const pos = clampFabPos(snapX, rect.top);
+    applyFabPos(pos);
+    saveFabPos(pos);
+
+    // 拖动结束后的那次 click 不要触发面板
+    fabSuppressClick = true;
+    setTimeout(() => {
+      fabSuppressClick = false;
+    }, 80);
+  }
+
+  function fabMouseUp(e) {
+    if (!fabDrag) return;
+    fabPointerUp(e);
+  }
+
+  /** 绑定拖动：超过 3px 才算拖动，松手后吸附到边缘 */
+  function bindFabDrag() {
+    fab.addEventListener('pointerdown', fabPointerDown);
+    fab.addEventListener('mousedown', (e) => {
+      // 有 pointer 事件时不必再走一遍 mouse 分支
+      if (typeof window.PointerEvent === 'function') return;
+      fabPointerDown(e);
+    });
+
+    // 窗口尺寸变化时把按钮拉回可视区
+    window.addEventListener('resize', () => {
+      if (fab && fab.dataset.dxtPos) {
+        const rect = fab.getBoundingClientRect();
+        const p = clampFabPos(rect.left, rect.top);
+        applyFabPos(p);
+      }
+      if (panelRoot && !panelRoot.hidden) positionPanel();
+    });
+  }
 
   function ensureFab() {
     if (fab) return;
@@ -2280,6 +2504,11 @@
     fab.className = 'dxt-fab';
     fab.textContent = '译';
     fab.addEventListener('click', (e) => {
+      // 刚拖完的那次 click 忽略掉
+      if (fabSuppressClick) {
+        fabSuppressClick = false;
+        return;
+      }
       // 按住 Shift 点击 / 右键：仍然快速切换开关（保留原有肌肉记忆）
       if (e.shiftKey) {
         quickToggle();
@@ -2306,6 +2535,11 @@
       quickToggle();
     });
     (document.body || document.documentElement).appendChild(fab);
+    bindFabDrag();
+    // 恢复上一次拖动后的位置（没有记录就保持默认的右上角）
+    loadFabPos().then((pos) => {
+      if (pos && fab && fab.isConnected) applyFabPos(pos);
+    });
     updateFab();
   }
 
@@ -2805,6 +3039,8 @@
         }
         if (!changed) return;
         if (changes.showFab) updateFab();
+        // 悬浮按钮位置：别的标签页拖动过，这里也跟着动
+        if ('dxt_fab_pos' in changes && fab) applyFabPos(changes.dxt_fab_pos.newValue);
         // 面板开着时，外部（弹窗/设置页）改了设置也要跟着刷新控件；
         // 面板自己写入的改动不回灌，否则会重建控件、丢输入焦点
         if (panelRoot && !panelRoot.hidden && !panelSelfSave) {
