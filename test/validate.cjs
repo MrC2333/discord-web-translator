@@ -648,6 +648,40 @@ check('面板开关是圆形（空心 / 实心紫）', () => {
   return '圆形开关：空心 → 实心紫';
 });
 
+check('面板头像（角色图）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  const logoPath = path.join(ROOT, 'icons/panel-logo.png');
+  must(fs.existsSync(logoPath), '缺少面板头像 icons/panel-logo.png');
+  const buf = fs.readFileSync(logoPath);
+  must(buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'panel-logo.png 不是有效 PNG');
+  const lw = buf.readUInt32BE(16);
+  const lh = buf.readUInt32BE(20);
+  must(lw === lh, `panel-logo.png 应为正方形，实际 ${lw}x${lh}`);
+  must(lw >= 96, `panel-logo.png 宽度 ${lw} 太小，2x 屏会糊`);
+
+  // 圆形头像 + 用 CSS 变量拿绝对地址
+  const logoRule = (cssNoComments.match(/\.dxt-p-logo\s*\{[\s\S]*?\}/) || [''])[0];
+  must(/var\(--dxt-panel-logo/.test(logoRule), '.dxt-p-logo 没有用 --dxt-panel-logo 变量');
+  must(/border-radius:\s*50%/.test(logoRule), '面板头像不是圆形');
+  must(
+    !/url\(\s*['"]?\.\.\/icons\/panel-logo\.png/.test(cssNoComments),
+    'content.css 用相对路径引用 panel-logo.png，注入后会 404'
+  );
+  must(/getURL\('icons\/panel-logo\.png'\)/.test(content), 'content.js 没有用 getURL 算出头像绝对地址');
+
+  // 不能再往头像里塞文字
+  must(!/dxt-p-logo', text:/.test(content), '头像元素里仍写入了「译」文字');
+
+  const war = (manifest.web_accessible_resources || []).flatMap((w) => w.resources || []);
+  must(war.includes('icons/panel-logo.png'), 'web_accessible_resources 没有放行 icons/panel-logo.png');
+
+  return `头像 ${lw}x${lh}，圆形，已放行`;
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

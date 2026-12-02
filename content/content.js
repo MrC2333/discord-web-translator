@@ -2056,11 +2056,12 @@
     if (panelRoot) return panelRoot;
     const root = el('div', { cls: 'dxt-panel', id: PANEL_ID });
     root.hidden = true;
-    // 角色背景图：注入的 CSS 里相对路径会按页面地址解析（404），
+    // 角色背景图与头像：注入的 CSS 里相对路径会按页面地址解析（404），
     // 所以这里用 getURL 算出绝对地址，交给 CSS 变量
     try {
       if (chrome.runtime && typeof chrome.runtime.getURL === 'function') {
         root.style.setProperty('--dxt-panel-bg', `url("${chrome.runtime.getURL('icons/panel-bg.png')}")`);
+        root.style.setProperty('--dxt-panel-logo', `url("${chrome.runtime.getURL('icons/panel-logo.png')}")`);
       }
     } catch {
       /* 取不到就只显示纯色面板 */
@@ -2068,7 +2069,7 @@
 
     /* 头部 */
     const head = el('div', { cls: 'dxt-p-head' });
-    const logo = el('div', { cls: 'dxt-p-logo', text: '译' });
+    const logo = el('div', { cls: 'dxt-p-logo' });
     const titleBox = el('div', { cls: 'dxt-p-titlebox' });
     titleBox.appendChild(el('strong', { text: '翻译器设置' }));
     titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: '改完立即生效，不用刷新页面' }));

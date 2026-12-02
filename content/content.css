@@ -517,18 +517,21 @@
   flex: 0 0 auto;
 }
 
+/* 面板左上角头像：用角色图（icons/panel-logo.png），
+ * 地址同样由 JS 用 getURL 注入，注入的 CSS 里相对路径会 404 */
 .dxt-p-logo {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #5865f2, #8b5cf6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  color: #fff;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  background-color: #e8efff;
+  background-image: var(--dxt-panel-logo, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  /* 细描边，避免浅色头像和白色面板糊在一起 */
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
 }
 
 .dxt-p-titlebox {

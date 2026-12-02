@@ -63,7 +63,8 @@
     {
       "resources": [
         "icons/fab.png",
-        "icons/panel-bg.png"
+        "icons/panel-bg.png",
+        "icons/panel-logo.png"
       ],
       "matches": [
         "https://*.discord.com/*",
