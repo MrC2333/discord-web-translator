@@ -1007,6 +1007,19 @@ async function handleTranslate(msg) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 构建标记（store 版由 tools/pack-store.cjs 改写 shared/build.js）      */
+/* ------------------------------------------------------------------ */
+
+// Service Worker 用 importScripts 读同一份标记；读不到时按自托管版处理
+try {
+  if (typeof DXT_BUILD === 'undefined' && typeof importScripts === 'function') {
+    importScripts('/shared/build.js');
+  }
+} catch {
+  /* 单元测试环境没有 importScripts，忽略 */
+}
+
+/* ------------------------------------------------------------------ */
 /* 更新检查：读取 GitHub 最新 Release                                   */
 /* ------------------------------------------------------------------ */
 
@@ -1109,6 +1122,11 @@ function isNewer(latest, current) {
 }
 
 async function checkUpdate(force = false) {
+  // 商店版：更新由 Edge 加载项商店负责，不再请求 GitHub
+  if (typeof DXT_BUILD !== 'undefined' && DXT_BUILD.store) {
+    return { ok: false, store: true, error: '商店版由 Microsoft Edge 加载项商店自动更新', hasUpdate: false };
+  }
+
   let current = '';
   try {
     current = chrome.runtime.getManifest().version;
@@ -1206,7 +1224,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.6.5' });
+    sendResponse({ ok: true, version: '1.6.6' });
     return;
   }
   if (msg.type === 'check-update') {
