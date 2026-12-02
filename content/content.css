@@ -826,9 +826,27 @@
 
 .dxt-panel.dxt-light .dxt-p-select,
 .dxt-panel.dxt-light .dxt-p-input {
-  background: #f7f8fa;
+  /* 透明底：让面板的角色水印透出来 */
+  background: transparent;
   color: #1f2023;
-  border-color: #d6d9de;
+  border-color: #c9ccd2;
+}
+
+/* 输入框获得焦点时给一点淡淡的底，避免光标和文字混在背景里 */
+.dxt-panel.dxt-light .dxt-p-select:focus,
+.dxt-panel.dxt-light .dxt-p-input:focus {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: #5865f2;
+}
+
+/* 下拉框展开后的选项列表仍用不透明底色，否则会和页面内容叠在一起看不清 */
+.dxt-panel.dxt-light .dxt-p-select option {
+  background: #ffffff;
+  color: #1f2023;
+}
+
+.dxt-panel.dxt-light .dxt-p-input::placeholder {
+  color: #9aa0a8;
 }
 
 .dxt-panel.dxt-light .dxt-p-details,

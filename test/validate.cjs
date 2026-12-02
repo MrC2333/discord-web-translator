@@ -600,6 +600,33 @@ check('面板固定浅色 + 角色水印居中偏上', () => {
   return '面板白底 + 角色居中';
 });
 
+check('面板输入框透明（能看到角色背景）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // 浅色面板下输入框/下拉框必须是透明底
+  const rule = (
+    cssNoComments.match(/\.dxt-panel\.dxt-light \.dxt-p-select,\s*\n?\.dxt-panel\.dxt-light \.dxt-p-input\s*\{[\s\S]*?\}/) || ['']
+  )[0];
+  must(!!rule, '找不到浅色面板下输入框/下拉框的样式规则');
+  must(/background:\s*transparent/.test(rule), '输入框/下拉框不是透明底，会挡住角色背景');
+  must(!/background:\s*#f[0-9a-f]{5}/i.test(rule), '输入框/下拉框仍用不透明浅灰底');
+
+  // 聚焦时要有可见底色，否则光标和文字会和背景混在一起
+  must(
+    /\.dxt-panel\.dxt-light \.dxt-p-select:focus[\s\S]{0,200}?background:\s*rgba\(/.test(cssNoComments),
+    '输入框聚焦时没有半透明底色'
+  );
+
+  // 下拉列表本身要是不透明的，不然展开后看不清
+  must(
+    /\.dxt-panel\.dxt-light \.dxt-p-select option\s*\{[\s\S]*?background:\s*#ffffff/.test(cssNoComments),
+    '下拉选项列表没有不透明底色'
+  );
+
+  return '输入框透明 + 聚焦半透明 + 选项列表不透明';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));
