@@ -5,7 +5,7 @@
 自动识别 **Discord**、**Telegram 网页版**与 **Fluxer** 里的外语消息，并在消息下方追加译文。面向中文用户设计，默认翻译成简体中文，也可切换目标语言。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.5-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.6-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
 > 支持 Chrome / Edge 等 Chromium 内核浏览器（Manifest V3）。支持 Discord 网页版、Telegram Web K（`web.telegram.org/k`）与 Web A（`web.telegram.org/a`）、Fluxer（`fluxer.app` / `fluxer.com`），不适用于桌面客户端。
@@ -40,16 +40,20 @@
 - **离线兜底**：所有网络翻译源都不可用时，点一次「下载内置翻译包」即可用浏览器自带翻译离线工作（Chrome/Edge 138+）
 - **自动切换**：某个源失败、限流或语种不支持时自动换下一个；已配置的 DeepL / 有道 / LibreTranslate / 大模型会自动加入切换队列
 - **原文保留**：译文以「译」块追加，不覆盖原文；点击「译」可收起/展开
-- **悬浮开关**：页面右下角「译」按钮一键开关自动翻译
+- **页内设置面板**：点右下角「译」按钮直接弹出设置面板，包含「设置」和可折叠的「更多设置」（划词、发送前翻译、各类 API Key、测试翻译源、清缓存），改完立即生效，**不用跳转到扩展页**；按住 Shift 点击或右键则快速开关自动翻译
 - **缓存**：相同文本只请求一次，翻页/滚动/切换频道不重复消耗额度
 - **编辑跟随**：消息被编辑后自动重新翻译
 - **诊断工具**：弹窗内置「复制诊断信息」，方便排查个别消息不翻译的问题
 
 ### 截图
 
-| 划词翻译 | 设置页 |
+| 页内设置面板 | 设置页 |
 | --- | --- |
-| ![划词翻译](docs/select-demo.png) | ![设置页](docs/options.png) |
+| ![页内设置面板](docs/panel.png) | ![设置页](docs/options.png) |
+
+| 划词翻译 | 浅色主题下的面板 |
+| --- | --- |
+| ![划词翻译](docs/select-demo.png) | ![浅色主题面板](docs/panel-light.png) |
 
 ![Telegram 网页版效果](docs/telegram-demo.png)
 
@@ -75,6 +79,9 @@
 3. 打开右上角「开发者模式」
 4. 点击「加载已解压的扩展程序」，选择解压后的 **discord-translator** 文件夹（含 `manifest.json` 的那一层）
 5. 打开或刷新 <https://discord.com>，右下角出现蓝色「译」按钮即安装成功
+
+> 已经上架 Microsoft Edge 加载项商店，商店版会由浏览器自动更新，不需要手动覆盖文件。
+> 上架进度与打包方式见 [SUBMIT-EDGE.md](SUBMIT-EDGE.md)。
 
 ### 方式二：从源码安装
 
@@ -186,11 +193,18 @@ npm test
 
 # 真实浏览器端到端测试（需要本机安装 Edge）
 npm run test:e2e
+
+# 商店包冒烟测试：先打包，再把产物装进 Edge 跑一遍
+npm run test:store
+
+# 生成商店素材（图标、磁贴、1280x800 截图）
+npm run assets
 ```
 
-- `test/validate.cjs`：manifest、文件引用、脚本语法、UTF-8 编码、权限域名
+- `test/validate.cjs`：manifest、文件引用、脚本语法、UTF-8 编码、权限域名、商店素材尺寸
 - `test/background.test.cjs`：翻译源解析、回退、熔断、缓存等（mock fetch）
 - `test/e2e-extension.mjs`：真实 Edge 加载扩展，验证 Service Worker、设置页、discord.com 注入、引用/已编辑消息、划词翻译与 Telegram
+- `test/store-e2e.mjs`：加载 `dist-store/` 里打好的商店包，验证 `store=true` 生效、不请求 GitHub、无 `downloads` 权限
 - 端到端默认无头运行；需要验证真实翻译源时用 `set E2E_HEADFUL=1`（无头浏览器会被 Bing 等站点风控返回 401）
 - `test/mock-discord.html`：模拟 Discord DOM 的交互测试页（自带 chrome API 桩，直接用浏览器打开）
 - `test/mock-telegram-k.html` / `test/mock-telegram-a.html`：模拟 Telegram Web K / A 的消息结构
@@ -209,13 +223,17 @@ discord-translator/
 │   └── content.css             # 译文块 / 划词卡片样式
 ├── popup/                      # 工具栏弹窗
 ├── options/                    # 设置页
-├── shared/langs.js             # 公用语言与翻译源列表
+├── shared/
+│   ├── langs.js                # 公用语言与翻译源列表
+│   └── build.js                # 构建标记（store 版由打包脚本改写）
 ├── icons/                      # 图标（tools/make-icons.py 生成）
+├── store/                      # 商店素材与上架文案（listing-zh/en.md）
 ├── test/                       # 单元测试、静态校验、E2E、模拟页面
-├── tools/                      # 图标与预览生成脚本
-├── docs/                       # README 截图
-├── .github/workflows/ci.yml    # GitHub Actions：npm test
+├── tools/                      # 图标、预览、商店打包与截图脚本
+├── docs/                       # README 截图 + 隐私政策页
+├── .github/workflows/ci.yml    # GitHub Actions：npm test + 商店包可构建
 ├── package.json
+├── SUBMIT-EDGE.md              # 上架 Microsoft Edge 加载项的操作手册
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 └── LICENSE
@@ -244,7 +262,18 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-打 Release 时，把仓库根目录打包为 `discord-translator-1.6.5.zip`（包含 `manifest.json` 及其引用文件即可）上传到 Releases。CI 会在 push/PR 时自动运行 `npm test`。
+打 Release 时，把仓库根目录打包为 `discord-translator-1.6.6.zip`（包含 `manifest.json` 及其引用文件即可）上传到 Releases。CI 会在 push/PR 时自动运行 `npm test`。
+
+### 两条发布通道
+
+| | 自托管版（GitHub Release） | 商店版（Microsoft Edge 加载项） |
+| --- | --- | --- |
+| 更新方式 | `install-autoupdate.bat` 开机自动覆盖 | 浏览器自动更新 |
+| 扩展内更新提示 | 有 | 无（`DXT_BUILD.store` 为 true 时关闭） |
+| `downloads` 权限 | 需要 | 不需要，打包时移除 |
+| 打包命令 | 全量目录 | `node tools/pack-store.cjs` |
+
+商店版的上架流程见 [SUBMIT-EDGE.md](SUBMIT-EDGE.md)。
 
 ---
 
