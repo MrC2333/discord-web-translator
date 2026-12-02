@@ -309,11 +309,12 @@
   z-index: 2147483000;
   width: 300px;
   padding: 12px 14px;
-  border-radius: 12px;
-  background: #1e1f22;
-  color: #e6e8ea;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  border-radius: 14px;
+  color-scheme: light;
+  background: #ffffff;
+  color: #1f2023;
+  border: 1px solid #d6d9de;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
   font: 13px/1.5 'Segoe UI', 'Microsoft YaHei', sans-serif;
 }
 #dxt-builtin-prompt .dxt-bp-tip { margin-bottom: 10px; }
@@ -338,11 +339,13 @@
   z-index: 2147483000;
   width: 320px;
   padding: 12px 14px;
-  border-radius: 12px;
-  background: #1e1f22;
-  color: #e6e8ea;
-  border: 1px solid rgba(88, 101, 242, 0.6);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  border-radius: 14px;
+  /* 与设置面板统一：白底 + 深色文字 + 淡描边 */
+  color-scheme: light;
+  background: #ffffff;
+  color: #1f2023;
+  border: 1px solid rgba(88, 101, 242, 0.35);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
   font: 13px/1.5 'Segoe UI', 'Microsoft YaHei', sans-serif;
 }
 
@@ -358,7 +361,7 @@
 }
 
 #dxt-update-bar .dxt-ub-text span {
-  color: #b5bac1;
+  color: #6b7280;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -371,10 +374,10 @@
 #dxt-update-bar .dxt-ub-btn {
   flex: 1;
   padding: 7px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: transparent;
-  color: #e6e8ea;
+  border-radius: 9px;
+  border: 1px solid #d6d9de;
+  background: #f7f8fa;
+  color: #1f2023;
   font-size: 12.5px;
   cursor: pointer;
 }
@@ -382,11 +385,16 @@
 #dxt-update-bar .dxt-ub-btn.primary {
   background: #5865f2;
   border-color: #5865f2;
+  color: #ffffff;
   font-weight: 600;
 }
 
+#dxt-update-bar .dxt-ub-btn.primary:hover {
+  background: #4752c4;
+}
+
 #dxt-update-bar .dxt-ub-btn:hover {
-  filter: brightness(1.1);
+  background: #eef0f4;
 }
 
 /* 浅色主题：引用与卡片译文同样换成深色文字 */

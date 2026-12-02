@@ -544,6 +544,37 @@ check('四处版本号与 manifest 一致', () => {
   return 'manifest / 弹窗 / SW / 测试桩 均为 ' + manifest.version;
 });
 
+check('更新提示条与面板同风格（白底）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  const bar = (cssNoComments.match(/#dxt-update-bar\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!bar, '找不到 #dxt-update-bar 样式');
+  must(/background:\s*#ffffff/.test(bar), '更新提示条不是白底');
+  must(/color:\s*#1f2023/.test(bar), '更新提示条文字不是深色');
+  must(/color-scheme:\s*light/.test(bar), '更新提示条没有设置 color-scheme: light');
+  must(/border-radius:\s*1[0-9]px/.test(bar), '更新提示条圆角不足 10px');
+
+  // 按钮也要跟着换成浅色
+  const btn = (cssNoComments.match(/#dxt-update-bar \.dxt-ub-btn\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!btn, '找不到提示条按钮样式');
+  must(!/rgba\(255,\s*255,\s*255,\s*0?\.\d+\)/.test(btn), '提示条按钮边框仍是白色半透明（深色主题遗留）');
+  must(/color:\s*#1f2023/.test(btn), '提示条按钮文字不是深色');
+
+  // 主按钮要保持紫底白字
+  const primary = (cssNoComments.match(/#dxt-update-bar \.dxt-ub-btn\.primary\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!primary, '缺少主按钮样式');
+  must(/background:\s*#5865f2/.test(primary), '主按钮不是紫色');
+  must(/color:\s*#ffffff/.test(primary), '主按钮文字不是白色');
+
+  // 内置翻译包提示也统一成白底
+  const bp = (cssNoComments.match(/#dxt-builtin-prompt\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!bp, '找不到内置翻译包提示样式');
+  must(/background:\s*#ffffff/.test(bp), '内置翻译包提示不是白底');
+
+  return '提示条白底 + 按钮浅色 + 主按钮紫底';
+});
+
 check('面板滚动条美化（细 + 半透明）', () => {
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
   const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
