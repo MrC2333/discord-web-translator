@@ -40,20 +40,24 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 - **Automatic failover**: if a provider fails, gets rate-limited or does not support a language pair, the next one is tried automatically; configured DeepL / Youdao / LibreTranslate / LLM endpoints join the rotation automatically
 - **Original preserved**: translations are appended in a “译” block; click it to collapse/expand
 - **Draggable floating button**: the character icon in the top-right corner (top-right by default) can be dragged anywhere with the mouse; it snaps to the nearest left/right edge on release (snapping can be turned off in settings) and remembers its position, synced across tabs
-- **In-page settings panel**: click the “译” button to open a settings panel right on the page — a “Settings” section plus a collapsible “More settings” section (selection translation, pre-send translation, API keys, provider test, cache clearing). Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
+- **In-page settings panel**: click the character icon to open a settings panel right on the page — every setting visible at once (Settings / Selection & sending / Network / LLM / other providers), plus “copy diagnostics”, “check for updates” and the version number at the bottom. Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
 - **Cache**: identical text is requested only once — scrolling, paging and channel switching cost nothing extra
 - **Edit tracking**: edited messages are re-translated automatically
 - **Diagnostics**: the popup can copy a diagnostic report to help debug messages that were not translated
 
 ### Screenshots
 
-| In-page settings panel | Settings page |
+| In-page settings panel | Panel bottom (diagnostics / update / version) |
 | --- | --- |
-| ![In-page settings panel](docs/panel.png) | ![Settings](docs/options.png) |
+| ![In-page settings panel](docs/panel.png) | ![Panel bottom](docs/panel-bottom.png) |
 
-| Selection translation | Panel in light theme |
+| Selection translation | Settings page |
 | --- | --- |
-| ![Selection translation](docs/select-demo.png) | ![Panel in light theme](docs/panel-light.png) |
+| ![Selection translation](docs/select-demo.png) | ![Settings](docs/options.png) |
+
+| Panel in light theme |
+| --- |
+| ![Panel in light theme](docs/panel-light.png) |
 
 ![Telegram Web](docs/telegram-demo.png)
 

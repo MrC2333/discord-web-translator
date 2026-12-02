@@ -169,6 +169,16 @@ class CDP {
     await sleep(300);
     await cdp.shot(OUT.replace(/\.png$/, '-basic.png'));
     console.log('已保存', path.relative(ROOT, OUT.replace(/\.png$/, '-basic.png')));
+
+    // 滚到面板底部，展示「复制诊断 / 检查更新 / 版本号」
+    await cdp.eval(`(() => {
+      const b = document.querySelector('.dxt-p-body');
+      if (b) b.scrollTop = b.scrollHeight;
+      return true;
+    })()`);
+    await sleep(400);
+    await cdp.shot(OUT.replace(/\.png$/, '-bottom.png'));
+    console.log('已保存', path.relative(ROOT, OUT.replace(/\.png$/, '-bottom.png')));
   } finally {
     try {
       cdp?.ws.close();

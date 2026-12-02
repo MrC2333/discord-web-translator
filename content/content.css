@@ -730,3 +730,39 @@
   border-color: #5865f2;
   color: #fff;
 }
+
+/* 面板页脚：版本号 */
+.dxt-p-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #2b2d31;
+  font-size: 11px;
+  color: #949ba4;
+  user-select: text;
+}
+
+.dxt-p-ver {
+  font-weight: 600;
+  color: #c7cbd1;
+  letter-spacing: 0.02em;
+}
+
+.dxt-p-ver-note {
+  color: #949ba4;
+}
+
+.dxt-panel.dxt-light .dxt-p-foot {
+  border-top-color: #e6e8eb;
+}
+
+.dxt-panel.dxt-light .dxt-p-ver {
+  color: #3d4149;
+}
+
+.dxt-panel.dxt-light .dxt-p-ver-note {
+  color: #6b7280;
+}

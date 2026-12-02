@@ -134,6 +134,9 @@
       // 模拟 chrome.runtime.getURL：把扩展内路径映射到仓库里的真实文件，
       // 这样悬浮按钮的角色图在 mock 页里也能显示（用于截图与视觉检查）
       getURL: (p) => new URL('../' + p, document.baseURI).href,
+      // 模拟 chrome.runtime.getManifest。版本号由 tools/sync-harness-version.cjs
+      // 与 manifest.json 保持同步（validate.cjs 会校验两者一致）
+      getManifest: () => ({ version: '1.6.7', manifest_version: 3, name: 'mock' }),
       onMessage: {
         addListener: (fn) => {
           chromeShim._onMessage = fn;

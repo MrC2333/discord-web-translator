@@ -380,6 +380,14 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
     must(content.includes(`panelSection('${sec}')`), '面板缺少分区 ' + sec);
   }
 
+  // 面板必须带诊断、检查更新和版本号
+  must(content.includes("text: '复制诊断信息'"), '面板缺少「复制诊断信息」按钮');
+  must(content.includes('collectDiagnostics()'), '面板没有调用 collectDiagnostics');
+  must(content.includes("text: '检查更新'"), '面板缺少「检查更新」按钮');
+  must(/type:\s*'check-update'/.test(content), '面板没有发起 check-update 请求');
+  must(content.includes('chrome.runtime.getManifest().version'), '面板没有读取版本号');
+  must(css.includes('.dxt-p-foot'), 'content.css 缺少面板页脚样式');
+
   // 关键设置项都要能在面板里改
   for (const k of ['enabled', 'target', 'provider', 'channelTranslate', 'outgoingEnabled', 'llmKey']) {
     must(content.includes(`'${k}'`), '面板缺少设置项 ' + k);
@@ -480,6 +488,25 @@ check('悬浮按钮图标（自定义图片）', () => {
   }
 
   return `图标 ${w}x${h}，已放行到 ${matches.length} 个站点`;
+});
+
+check('四处版本号与 manifest 一致', () => {
+  const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
+  const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
+  must(!!hm, 'test/harness.js 的 getManifest 缺少 version 字段');
+  must(hm[1] === manifest.version, `test/harness.js 版本 ${hm[1]} 与 manifest 的 ${manifest.version} 不一致`);
+
+  const popup = fs.readFileSync(path.join(ROOT, 'popup/popup.html'), 'utf8');
+  const pv = popup.match(/class="ver">v([\d.]+)</);
+  must(!!pv, '弹窗页脚缺少版本号');
+  must(pv[1] === manifest.version, `popup.html 版本 ${pv[1]} 与 manifest 的 ${manifest.version} 不一致`);
+
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  const sv = sw.match(/type === 'ping'\)[\s\S]{0,140}?version:\s*'([\d.]+)'/);
+  must(!!sv, 'service worker 的 ping 响应缺少版本号');
+  must(sv[1] === manifest.version, `service-worker ping 版本 ${sv[1]} 与 manifest 的 ${manifest.version} 不一致`);
+
+  return 'manifest / 弹窗 / SW / 测试桩 均为 ' + manifest.version;
 });
 
 console.log('');

@@ -2200,8 +2200,128 @@
     );
     body.appendChild(acts);
 
+    /* —— 维护：诊断 + 更新 —— */
+    const acts2 = el('div', { cls: 'dxt-p-actions' });
+    acts2.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn',
+        type: 'button',
+        text: '复制诊断信息',
+        onClick: async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          try {
+            const info = collectDiagnostics();
+            const text = JSON.stringify(info, null, 2);
+            let copied = false;
+            try {
+              await navigator.clipboard.writeText(text);
+              copied = true;
+            } catch {
+              /* 页面可能禁止剪贴板，退回 execCommand */
+            }
+            if (!copied) {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+              (document.body || document.documentElement).appendChild(ta);
+              ta.select();
+              try {
+                document.execCommand('copy');
+                copied = true;
+              } catch {
+                /* ignore */
+              }
+              ta.remove();
+            }
+            panelStatus(
+              copied ? '诊断信息已复制，可直接粘贴给开发者' : '复制失败，请手动从控制台查看',
+              copied ? 'ok' : 'err'
+            );
+          } catch (err) {
+            panelStatus('诊断失败：' + ((err && err.message) || err), 'err');
+          } finally {
+            btn.disabled = false;
+          }
+        },
+      })
+    );
+    acts2.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn',
+        type: 'button',
+        text: '检查更新',
+        onClick: async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          // 商店版由浏览器负责更新，这里只提示
+          if (typeof DXT_BUILD !== 'undefined' && DXT_BUILD.store) {
+            panelStatus('商店版由 Microsoft Edge 加载项商店自动更新，无需手动检查。', 'ok');
+            btn.disabled = false;
+            return;
+          }
+          panelStatus('检查中…');
+          try {
+            const info = await new Promise((resolve) => {
+              try {
+                chrome.runtime.sendMessage({ type: 'check-update', force: true }, (r) => {
+                  if (chrome.runtime.lastError) resolve(null);
+                  else resolve(r || null);
+                });
+              } catch {
+                resolve(null);
+              }
+            });
+            if (!info) {
+              panelStatus('检查更新失败：后台无响应，请刷新页面后重试。', 'err');
+            } else if (!info.ok) {
+              panelStatus('检查更新失败：' + (info.error || '网络错误'), 'err');
+            } else if (!info.hasUpdate) {
+              panelStatus('已是最新版本 v' + (info.current || ''), 'ok');
+            } else {
+              const url = info.download || info.url || '';
+              panelStatus('发现新版本 v' + info.latest + '（当前 v' + info.current + '），点击「前往下载」', 'ok');
+              // 换成「前往下载」按钮，避免用户还要去别处找
+              btn.textContent = '前往下载';
+              btn.classList.add('primary');
+              btn.onclick = null;
+              btn.addEventListener('click', () => {
+                if (url) window.open(url, '_blank', 'noopener');
+                panelStatus('已打开下载页面');
+              });
+              btn.disabled = false;
+              return;
+            }
+          } catch (err) {
+            panelStatus('检查更新失败：' + ((err && err.message) || err), 'err');
+          } finally {
+            btn.disabled = false;
+          }
+        },
+      })
+    );
+    body.appendChild(acts2);
+
     const status = el('p', { cls: 'dxt-p-status' });
     body.appendChild(status);
+
+    /* —— 页脚：版本号 —— */
+    const foot = el('div', { cls: 'dxt-p-foot' });
+    let version = '';
+    try {
+      version = chrome.runtime.getManifest().version || '';
+    } catch {
+      version = '';
+    }
+    const isStore = typeof DXT_BUILD !== 'undefined' && DXT_BUILD.store;
+    foot.appendChild(el('span', { cls: 'dxt-p-ver', text: 'v' + (version || '?') }));
+    foot.appendChild(
+      el('span', {
+        cls: 'dxt-p-ver-note',
+        text: isStore ? '商店版 · 自动更新' : '自托管版 · 可手动检查更新',
+      })
+    );
+    body.appendChild(foot);
 
     root.appendChild(body);
     (document.body || document.documentElement).appendChild(root);
