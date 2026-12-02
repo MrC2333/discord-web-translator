@@ -72,7 +72,7 @@ node tools/pack-store.cjs
 产物：
 
 ```
-dist-store/discord-translator-store-1.6.6.zip
+dist-store/discord-translator-store-1.6.9.zip
 store/logo-300.png
 store/tile-440x280.png
 store/tile-1400x560.png
@@ -104,7 +104,7 @@ node tools/pack-store.cjs --keep
 ## 4. 提交
 
 1. Partner Center → **Edge** → **创建新扩展**
-2. 上传 `dist-store/discord-translator-store-1.6.6.zip`
+2. 上传 `dist-store/discord-translator-store-1.6.9.zip`
    - 上传后页面会显示包校验结果，报错就按提示改（通常是文件缺失或 manifest 字段问题）
 3. **可用性**：可见性选 `Public`，市场保持「所有市场」
 4. **属性**：
@@ -147,7 +147,7 @@ node tools/pack-store.cjs --store-url "https://microsoftedge.microsoft.com/addon
 `--store-url` 会写进 `shared/build.js` 的 `storeUrl`，商店版弹窗里点「检查更新」就直接打开这个页面。
 
 > 已经上架的版本不需要重新提交就能自动更新，但**回填 storeUrl 这个动作需要重新提一次包**才会生效。
-> 所以更省事的做法是：第一次上架时先不填，等拿到 URL 再发 1.6.7。
+> 所以更省事的做法是：第一次上架时先不填，等拿到 URL 再发 1.7.0。
 
 ---
 
@@ -170,13 +170,13 @@ node tools/pack-store.cjs --store-url "https://microsoftedge.microsoft.com/addon
 npm test
 
 # 3) GitHub 自托管版
-node tools/update-github.cjs --dir . --repo discord-web-translator --tag v1.6.7 \
-  --zip discord-translator-1.6.7.zip --name "v1.6.7 ..." \
-  --notes tools/release-notes-v1.6.7.md --message "release: v1.6.7"
+node tools/update-github.cjs --dir . --repo discord-web-translator --tag v1.6.10 \
+  --zip discord-translator-1.6.10.zip --name "v1.6.10 ..." \
+  --notes tools/release-notes-v1.6.10.md --message "release: v1.6.10"
 
 # 4) 商店版
 node tools/pack-store.cjs
-# → 到 Partner Center 上传 dist-store/discord-translator-store-1.6.7.zip
+# → 到 Partner Center 上传 dist-store/discord-translator-store-1.6.9.zip
 ```
 
 > **重要**：manifest 里的 `version` 只能升不能降。商店会拒绝同版本号重复提交，

@@ -326,6 +326,7 @@ check('商店素材与文案齐全', () => {
     ['store/shot-3-fluxer.png', 1280, 800],
     ['store/shot-4-options.png', 1280, 800],
     ['store/shot-5-panel.png', 1280, 800],
+    ['store/shot-6-menu.png', 1280, 800],
   ];
   for (const [rel, w, h] of need) {
     const abs = path.join(ROOT, rel);

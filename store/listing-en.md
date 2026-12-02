@@ -1,7 +1,7 @@
 # Edge Add-ons · Store listing copy (English)
 
 > Paste-ready text for the Partner Center form. The bracketed notes are for you, not for the form.
-> Matches extension version 1.6.6.
+> Matches extension version 1.6.9.
 
 ---
 
@@ -168,6 +168,7 @@ translate, chat translation, Discord, Telegram, Fluxer, 翻译, 网页翻译
 | Screenshot 3 | `store/shot-3-fluxer.png` | 1280×800 |
 | Screenshot 4 | `store/shot-5-panel.png` | 1280×800 |
 | Screenshot 5 | `store/shot-4-options.png` | 1280×800 |
+| Screenshot 6 | `store/shot-6-menu.png` | 1280×800 |
 
 ---
 

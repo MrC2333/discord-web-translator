@@ -1,7 +1,7 @@
 # Edge 加载项商店 · 上架文案（直接复制粘贴）
 
 > 这一份是给 Partner Center 表单用的。方括号 `【】` 里的说明不要复制进去。
-> 文案对应扩展版本 1.6.6。
+> 文案对应扩展版本 1.6.9。
 
 ---
 
@@ -190,8 +190,9 @@ https://mrc2333.github.io/discord-web-translator/docs/privacy.html
 | 截图 3 | `store/shot-3-fluxer.png` | 1280×800 |
 | 截图 4 | `store/shot-5-panel.png` | 1280×800 |
 | 截图 5 | `store/shot-4-options.png` | 1280×800 |
+| 截图 6 | `store/shot-6-menu.png` | 1280×800 |
 
-截图顺序建议就按 1→5 上传：Discord 效果 → Telegram 效果 → Fluxer 效果 → 页内设置面板 → 设置页。
+截图顺序建议就按 1→6 上传：Discord 效果 → Telegram 效果 → Fluxer 效果 → 页内设置面板 → 设置页 → 下拉浮层。
 
 ---
 
