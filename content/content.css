@@ -387,3 +387,306 @@
 :root[data-dxt-theme='light'] .dxt-channel-trans {
   color: #1f2023;
 }
+
+/* ---------- 页内设置面板（点悬浮按钮打开） ---------- */
+.dxt-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 60px;
+  z-index: 2147483004;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  max-height: min(78vh, 640px);
+  display: flex;
+  flex-direction: column;
+  background: #1e1f22;
+  color: #f2f3f5;
+  border: 1px solid #3f4147;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  font: 13px/1.5 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.dxt-panel[hidden] {
+  display: none !important;
+}
+
+.dxt-p-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid #2b2d31;
+  flex: 0 0 auto;
+}
+
+.dxt-p-logo {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #5865f2, #8b5cf6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.dxt-p-titlebox {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.dxt-p-titlebox strong {
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.dxt-p-sub {
+  font-size: 11px;
+  color: #949ba4;
+  line-height: 1.3;
+}
+
+.dxt-p-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: #2b2d31;
+  color: #dbdee1;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dxt-p-close:hover {
+  background: #404249;
+}
+
+.dxt-p-body {
+  padding: 4px 12px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+}
+
+.dxt-p-section {
+  padding-top: 8px;
+}
+
+.dxt-p-h3 {
+  margin: 8px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #949ba4;
+}
+
+.dxt-p-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.dxt-p-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  color: #dbdee1;
+}
+
+.dxt-p-check {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  accent-color: #5865f2;
+  cursor: pointer;
+}
+
+.dxt-p-select,
+.dxt-p-input {
+  flex: 0 0 auto;
+  max-width: 175px;
+  padding: 5px 8px;
+  border: 1px solid #3f4147;
+  border-radius: 6px;
+  background: #2b2d31;
+  color: #f2f3f5;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.dxt-p-input {
+  width: 175px;
+  min-width: 0;
+}
+
+.dxt-p-select:focus,
+.dxt-p-input:focus {
+  border-color: #5865f2;
+}
+
+.dxt-p-field {
+  padding-bottom: 2px;
+}
+
+.dxt-p-hint {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #949ba4;
+}
+
+.dxt-p-details {
+  margin-top: 10px;
+  border-top: 1px solid #2b2d31;
+  padding-top: 6px;
+}
+
+.dxt-p-summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #c7cbd1;
+  user-select: none;
+  list-style: none;
+}
+
+.dxt-p-summary::-webkit-details-marker {
+  display: none;
+}
+
+.dxt-p-summary::before {
+  content: '▸ ';
+  color: #949ba4;
+}
+
+.dxt-p-details[open] > .dxt-p-summary::before {
+  content: '▾ ';
+}
+
+.dxt-p-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #2b2d31;
+}
+
+.dxt-p-btn {
+  flex: 1;
+  padding: 7px 8px;
+  border: 1px solid #3f4147;
+  border-radius: 7px;
+  background: #2b2d31;
+  color: #e6e8ea;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dxt-p-btn:hover {
+  background: #404249;
+}
+
+.dxt-p-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dxt-p-btn.primary {
+  background: #5865f2;
+  border-color: #5865f2;
+  color: #fff;
+  font-weight: 600;
+}
+
+.dxt-p-btn.primary:hover {
+  filter: brightness(1.08);
+}
+
+.dxt-p-status {
+  margin: 8px 0 0;
+  min-height: 16px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #949ba4;
+  word-break: break-word;
+}
+
+.dxt-p-status.ok {
+  color: #3ba55d;
+}
+
+.dxt-p-status.err {
+  color: #f23f43;
+}
+
+/* 浅色主题 */
+.dxt-panel.dxt-light {
+  background: #ffffff;
+  color: #1f2023;
+  border-color: #d6d9de;
+}
+
+.dxt-panel.dxt-light .dxt-p-head {
+  border-bottom-color: #e6e8eb;
+}
+
+.dxt-panel.dxt-light .dxt-p-label {
+  color: #2e3138;
+}
+
+.dxt-panel.dxt-light .dxt-p-sub,
+.dxt-panel.dxt-light .dxt-p-h3,
+.dxt-panel.dxt-light .dxt-p-hint,
+.dxt-panel.dxt-light .dxt-p-status {
+  color: #6b7280;
+}
+
+.dxt-panel.dxt-light .dxt-p-close,
+.dxt-panel.dxt-light .dxt-p-btn {
+  background: #f2f3f5;
+  color: #1f2023;
+  border-color: #d6d9de;
+}
+
+.dxt-panel.dxt-light .dxt-p-close:hover,
+.dxt-panel.dxt-light .dxt-p-btn:hover {
+  background: #e6e8eb;
+}
+
+.dxt-panel.dxt-light .dxt-p-select,
+.dxt-panel.dxt-light .dxt-p-input {
+  background: #f7f8fa;
+  color: #1f2023;
+  border-color: #d6d9de;
+}
+
+.dxt-panel.dxt-light .dxt-p-details,
+.dxt-panel.dxt-light .dxt-p-actions {
+  border-color: #e6e8eb;
+}
+
+.dxt-panel.dxt-light .dxt-p-summary {
+  color: #3d4149;
+}
+
+.dxt-panel.dxt-light .dxt-p-btn.primary {
+  background: #5865f2;
+  border-color: #5865f2;
+  color: #fff;
+}
