@@ -66,6 +66,7 @@
     outgoingTarget: 'en',
     outgoingKeepOriginal: false,
     channelTranslate: false,
+    fabSnap: true,
   };
 
   let settings = { ...DEFAULTS };
@@ -1911,6 +1912,7 @@
     outgoingTarget: 'en',
     outgoingKeepOriginal: false,
     channelTranslate: false,
+    fabSnap: true,
     googleUrl: '',
     llmBase: 'https://api.deepseek.com/v1',
     llmKey: '',
@@ -2077,19 +2079,16 @@
     const body = el('div', { cls: 'dxt-p-body' });
 
     /* —— 设置 —— */
+    /* —— 设置（全部展开，不再折叠） —— */
     const basic = panelSection('设置');
     basic.appendChild(panelToggle('自动翻译', 'enabled'));
     basic.appendChild(panelSelect('目标语言', 'target', window.DXT_LANGS || [], false));
     basic.appendChild(panelSelect('翻译源', 'provider', window.DXT_PROVIDERS || [], true));
     basic.appendChild(panelToggle('显示页面悬浮按钮', 'showFab'));
+    basic.appendChild(panelToggle('拖动后吸附到边缘', 'fabSnap'));
     basic.appendChild(panelToggle('跳过已是目标语言的消息', 'skipSameLang'));
     basic.appendChild(panelToggle('翻译左侧频道列表', 'channelTranslate'));
     body.appendChild(basic);
-
-    /* —— 更多设置（可折叠） —— */
-    const more = el('details', { cls: 'dxt-p-details' });
-    const sum = el('summary', { cls: 'dxt-p-summary', text: '更多设置' });
-    more.appendChild(sum);
 
     const sel = panelSection('划词与发送');
     sel.appendChild(panelToggle('选中文字后显示翻译按钮', 'selectionTranslate'));
@@ -2097,7 +2096,7 @@
     sel.appendChild(panelToggle('开启发送前翻译', 'outgoingEnabled'));
     sel.appendChild(panelSelect('发送目标语言', 'outgoingTarget', window.DXT_LANGS || [], false));
     sel.appendChild(panelToggle('译文下方附带原文', 'outgoingKeepOriginal'));
-    more.appendChild(sel);
+    body.appendChild(sel);
 
     const net = panelSection('网络与接口');
     net.appendChild(
@@ -2109,13 +2108,13 @@
         '能访问 Google 但被验证码拦截时填这里，留空用官方接口。'
       )
     );
-    more.appendChild(net);
+    body.appendChild(net);
 
     const llm = panelSection('大模型（OpenAI 兼容）');
     llm.appendChild(panelInput('Base URL', 'llmBase', 'https://api.deepseek.com/v1', 'url'));
     llm.appendChild(panelInput('API Key', 'llmKey', 'sk-...', 'password'));
     llm.appendChild(panelInput('模型名称', 'llmModel', 'deepseek-chat', 'text'));
-    more.appendChild(llm);
+    body.appendChild(llm);
 
     const other = panelSection('其它翻译源');
     other.appendChild(panelInput('腾讯混元 Key', 'hunyuanKey', 'sk-...', 'password'));
@@ -2131,9 +2130,7 @@
         text: '自定义接口地址首次使用需要在扩展图标弹窗里点「更多设置」授权一次访问权限，其余项目在这里改完即生效。',
       })
     );
-    more.appendChild(other);
-
-    body.appendChild(more);
+    body.appendChild(other);
 
     /* —— 操作 —— */
     const acts = el('div', { cls: 'dxt-p-actions' });
@@ -2217,7 +2214,6 @@
     if (!panelRoot) return;
     const scrollTop = panelRoot.querySelector('.dxt-p-body')?.scrollTop || 0;
     const wasOpen = !panelRoot.hidden;
-    const detailsOpen = !!panelRoot.querySelector('.dxt-p-details[open]');
     const activeKey = document.activeElement?.dataset?.k || '';
     panelRoot.remove();
     panelRoot = null;
@@ -2225,8 +2221,6 @@
     root.hidden = !wasOpen;
     const body = root.querySelector('.dxt-p-body');
     if (body) body.scrollTop = scrollTop;
-    const det = root.querySelector('.dxt-p-details');
-    if (det) det.open = detailsOpen;
     // 重建后把焦点还给刚才编辑的输入框，否则输入会被打断
     if (activeKey) {
       const again = root.querySelector('[data-k="' + activeKey + '"]');
@@ -2458,9 +2452,10 @@
     if (!wasDrag) return; // 没移动：交给 click 处理
 
     const rect = fab.getBoundingClientRect();
-    // 吸附：离左右哪边近就贴哪边
+    // 吸附：离左右哪边近就贴哪边（可在设置里关掉，关掉后停在松手位置）
     const cx = rect.left + rect.width / 2;
-    const snapX = cx < window.innerWidth / 2 ? FAB_MARGIN : window.innerWidth - FAB_SIZE - FAB_MARGIN;
+    // 「拖动后吸附到边缘」可以在设置里关掉；关掉后就停在松手的位置
+    const snapX = settings.fabSnap === false ? rect.left : cx < window.innerWidth / 2 ? FAB_MARGIN : window.innerWidth - FAB_SIZE - FAB_MARGIN;
     const pos = clampFabPos(snapX, rect.top);
     applyFabPos(pos);
     saveFabPos(pos);
