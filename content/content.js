@@ -1896,6 +1896,381 @@
     );
   }
 
+  /* ---------------- 页内设置面板 ---------------- */
+
+  const PANEL_ID = 'dxt-panel';
+  const PANEL_DEFAULTS = {
+    enabled: true,
+    target: 'zh-CN',
+    provider: 'auto',
+    showFab: true,
+    skipSameLang: true,
+    selectionTranslate: true,
+    selectionAuto: false,
+    outgoingEnabled: false,
+    outgoingTarget: 'en',
+    outgoingKeepOriginal: false,
+    channelTranslate: false,
+    googleUrl: '',
+    llmBase: 'https://api.deepseek.com/v1',
+    llmKey: '',
+    llmModel: 'deepseek-chat',
+    hunyuanKey: '',
+    hunyuanModel: 'hunyuan-lite',
+    deeplKey: '',
+    youdaoAppKey: '',
+    youdaoAppSecret: '',
+    libreUrl: '',
+    libreKey: '',
+  };
+
+  let panelRoot = null;
+  let panelVals = { ...PANEL_DEFAULTS };
+  let panelStatusTimer = null;
+  // 面板自己写设置时置位，避免 storage.onChanged 回灌导致控件被重建、输入焦点丢失
+  let panelSelfSave = false;
+
+  function el(tag, opts = {}) {
+    const n = document.createElement(tag);
+    if (opts.cls) n.className = opts.cls;
+    if (opts.text !== undefined) n.textContent = opts.text;
+    if (opts.type) n.type = opts.type;
+    if (opts.id) n.id = opts.id;
+    if (opts.placeholder) n.placeholder = opts.placeholder;
+    if (opts.value !== undefined) n.value = opts.value;
+    if (opts.checked !== undefined) n.checked = !!opts.checked;
+    if (opts.attrs) {
+      for (const [k, v] of Object.entries(opts.attrs)) n.setAttribute(k, v);
+    }
+    if (opts.onClick) n.addEventListener('click', opts.onClick);
+    if (opts.onChange) n.addEventListener('change', opts.onChange);
+    if (opts.onInput) n.addEventListener('input', opts.onInput);
+    return n;
+  }
+
+  function panelStatus(msg, kind) {
+    const s = panelRoot && panelRoot.querySelector('.dxt-p-status');
+    if (!s) return;
+    s.textContent = msg || '';
+    s.className = 'dxt-p-status' + (kind ? ' ' + kind : '');
+    clearTimeout(panelStatusTimer);
+    if (msg) {
+      panelStatusTimer = setTimeout(() => {
+        s.textContent = '';
+        s.className = 'dxt-p-status';
+      }, 5000);
+    }
+  }
+
+  /** 立即写入一个设置项（内容脚本的 onChanged 会接着处理重译等联动） */
+  async function panelSave(key, value) {
+    panelVals[key] = value;
+    panelSelfSave = true;
+    try {
+      await chrome.storage.sync.set({ [key]: value });
+      panelStatus('已保存');
+    } catch (e) {
+      panelStatus('保存失败：' + ((e && e.message) || e), 'err');
+    } finally {
+      // 给 onChanged 一点时间派发完再复位
+      setTimeout(() => {
+        panelSelfSave = false;
+      }, 300);
+    }
+  }
+
+  function panelToggle(labelText, key, hintText) {
+    const row = el('label', { cls: 'dxt-p-row' });
+    const span = el('span', { cls: 'dxt-p-label', text: labelText });
+    const cb = el('input', {
+      cls: 'dxt-p-check',
+      type: 'checkbox',
+      checked: !!panelVals[key],
+      onChange: (e) => panelSave(key, e.target.checked),
+    });
+    cb.dataset.k = key;
+    row.appendChild(span);
+    row.appendChild(cb);
+    if (!hintText) return row;
+    const wrap = el('div', { cls: 'dxt-p-field' });
+    wrap.appendChild(row);
+    wrap.appendChild(el('p', { cls: 'dxt-p-hint', text: hintText }));
+    return wrap;
+  }
+
+  function panelSelect(labelText, key, items, useValue) {
+    const row = el('label', { cls: 'dxt-p-row' });
+    row.appendChild(el('span', { cls: 'dxt-p-label', text: labelText }));
+    const sel = el('select', { cls: 'dxt-p-select' });
+    sel.dataset.k = key;
+    for (const it of items) {
+      const o = el('option', { text: it.label });
+      o.value = useValue ? it.value : it.code;
+      sel.appendChild(o);
+    }
+    sel.value = panelVals[key];
+    sel.addEventListener('change', (e) => panelSave(key, e.target.value));
+    row.appendChild(sel);
+    return row;
+  }
+
+  function panelInput(labelText, key, placeholder, type, hintText) {
+    const wrap = el('div', { cls: 'dxt-p-field' });
+    const row = el('label', { cls: 'dxt-p-row' });
+    row.appendChild(el('span', { cls: 'dxt-p-label', text: labelText }));
+    const input = el('input', {
+      cls: 'dxt-p-input',
+      type: type || 'text',
+      placeholder: placeholder || '',
+      value: panelVals[key] || '',
+    });
+    input.dataset.k = key;
+    if (type === 'password') input.setAttribute('autocomplete', 'off');
+    // 文本输入：停止输入 500ms 后保存，避免每敲一个字就写一次存储
+    let t = null;
+    const commit = () => {
+      const v = input.value.trim();
+      if (v === (panelVals[key] || '')) return;
+      panelSave(key, v);
+    };
+    input.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(commit, 500);
+    });
+    input.addEventListener('change', commit);
+    row.appendChild(input);
+    wrap.appendChild(row);
+    if (hintText) wrap.appendChild(el('p', { cls: 'dxt-p-hint', text: hintText }));
+    return wrap;
+  }
+
+  function panelSection(title) {
+    const sec = el('section', { cls: 'dxt-p-section' });
+    sec.appendChild(el('h3', { cls: 'dxt-p-h3', text: title }));
+    return sec;
+  }
+
+  function buildPanel() {
+    if (panelRoot) return panelRoot;
+    const root = el('div', { cls: 'dxt-panel', id: PANEL_ID });
+    root.hidden = true;
+
+    /* 头部 */
+    const head = el('div', { cls: 'dxt-p-head' });
+    const logo = el('div', { cls: 'dxt-p-logo', text: '译' });
+    const titleBox = el('div', { cls: 'dxt-p-titlebox' });
+    titleBox.appendChild(el('strong', { text: '翻译器设置' }));
+    titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: '改完立即生效，不用刷新页面' }));
+    const close = el('button', {
+      cls: 'dxt-p-close',
+      type: 'button',
+      text: '✕',
+      attrs: { title: '关闭' },
+      onClick: () => togglePanel(false),
+    });
+    head.appendChild(logo);
+    head.appendChild(titleBox);
+    head.appendChild(close);
+    root.appendChild(head);
+
+    /* 滚动区 */
+    const body = el('div', { cls: 'dxt-p-body' });
+
+    /* —— 设置 —— */
+    const basic = panelSection('设置');
+    basic.appendChild(panelToggle('自动翻译', 'enabled'));
+    basic.appendChild(panelSelect('目标语言', 'target', window.DXT_LANGS || [], false));
+    basic.appendChild(panelSelect('翻译源', 'provider', window.DXT_PROVIDERS || [], true));
+    basic.appendChild(panelToggle('显示页面悬浮按钮', 'showFab'));
+    basic.appendChild(panelToggle('跳过已是目标语言的消息', 'skipSameLang'));
+    basic.appendChild(panelToggle('翻译左侧频道列表', 'channelTranslate'));
+    body.appendChild(basic);
+
+    /* —— 更多设置（可折叠） —— */
+    const more = el('details', { cls: 'dxt-p-details' });
+    const sum = el('summary', { cls: 'dxt-p-summary', text: '更多设置' });
+    more.appendChild(sum);
+
+    const sel = panelSection('划词与发送');
+    sel.appendChild(panelToggle('选中文字后显示翻译按钮', 'selectionTranslate'));
+    sel.appendChild(panelToggle('选中后立即翻译（不点按钮）', 'selectionAuto'));
+    sel.appendChild(panelToggle('开启发送前翻译', 'outgoingEnabled'));
+    sel.appendChild(panelSelect('发送目标语言', 'outgoingTarget', window.DXT_LANGS || [], false));
+    sel.appendChild(panelToggle('译文下方附带原文', 'outgoingKeepOriginal'));
+    more.appendChild(sel);
+
+    const net = panelSection('网络与接口');
+    net.appendChild(
+      panelInput(
+        'Google 镜像地址',
+        'googleUrl',
+        'https://你的-worker.workers.dev',
+        'url',
+        '能访问 Google 但被验证码拦截时填这里，留空用官方接口。'
+      )
+    );
+    more.appendChild(net);
+
+    const llm = panelSection('大模型（OpenAI 兼容）');
+    llm.appendChild(panelInput('Base URL', 'llmBase', 'https://api.deepseek.com/v1', 'url'));
+    llm.appendChild(panelInput('API Key', 'llmKey', 'sk-...', 'password'));
+    llm.appendChild(panelInput('模型名称', 'llmModel', 'deepseek-chat', 'text'));
+    more.appendChild(llm);
+
+    const other = panelSection('其它翻译源');
+    other.appendChild(panelInput('腾讯混元 Key', 'hunyuanKey', 'sk-...', 'password'));
+    other.appendChild(panelInput('混元模型', 'hunyuanModel', 'hunyuan-lite', 'text'));
+    other.appendChild(panelInput('DeepL Key', 'deeplKey', 'xxxxxxxx-xxxx...:fx', 'password'));
+    other.appendChild(panelInput('有道 appKey', 'youdaoAppKey', '有道智云应用 ID', 'text'));
+    other.appendChild(panelInput('有道 appSecret', 'youdaoAppSecret', '有道智云应用密钥', 'password'));
+    other.appendChild(panelInput('LibreTranslate 地址', 'libreUrl', 'https://你的实例地址', 'url'));
+    other.appendChild(panelInput('LibreTranslate Key', 'libreKey', '如实例需要', 'password'));
+    other.appendChild(
+      el('p', {
+        cls: 'dxt-p-hint',
+        text: '自定义接口地址首次使用需要在扩展图标弹窗里点「更多设置」授权一次访问权限，其余项目在这里改完即生效。',
+      })
+    );
+    more.appendChild(other);
+
+    body.appendChild(more);
+
+    /* —— 操作 —— */
+    const acts = el('div', { cls: 'dxt-p-actions' });
+    acts.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn primary',
+        type: 'button',
+        text: '翻译当前页',
+        onClick: () => {
+          try {
+            chrome.runtime.sendMessage({ type: 'reset-health' });
+          } catch {
+            /* ignore */
+          }
+          recoverFailedMessages();
+          scanAll(true);
+          panelStatus('已开始翻译当前页');
+        },
+      })
+    );
+    acts.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn',
+        type: 'button',
+        text: '测试翻译源',
+        onClick: async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          panelStatus('测试中…');
+          try {
+            const res = await new Promise((resolve) => {
+              chrome.runtime.sendMessage(
+                {
+                  type: 'translate',
+                  text: 'Hello, welcome to Discord! This is a translation test.',
+                  provider: panelVals.provider,
+                  target: panelVals.target,
+                },
+                (r) => resolve(r || null)
+              );
+            });
+            if (res && res.ok) panelStatus('✓ ' + res.text, 'ok');
+            else panelStatus('✗ ' + ((res && res.error) || '失败'), 'err');
+          } catch (err) {
+            panelStatus('✗ ' + ((err && err.message) || err), 'err');
+          } finally {
+            btn.disabled = false;
+          }
+        },
+      })
+    );
+    acts.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn',
+        type: 'button',
+        text: '清除缓存',
+        onClick: async () => {
+          try {
+            await chrome.storage.local.remove('dxt_cache_v1');
+            cache.clear();
+            panelStatus('缓存已清除');
+          } catch (err) {
+            panelStatus('清除失败：' + ((err && err.message) || err), 'err');
+          }
+        },
+      })
+    );
+    body.appendChild(acts);
+
+    const status = el('p', { cls: 'dxt-p-status' });
+    body.appendChild(status);
+
+    root.appendChild(body);
+    (document.body || document.documentElement).appendChild(root);
+    panelRoot = root;
+    return root;
+  }
+
+  /** 把最新设置同步进面板控件：直接按 panelVals 重建（控件很少，简单可靠） */
+  function syncPanel() {
+    if (!panelRoot) return;
+    const scrollTop = panelRoot.querySelector('.dxt-p-body')?.scrollTop || 0;
+    const wasOpen = !panelRoot.hidden;
+    const detailsOpen = !!panelRoot.querySelector('.dxt-p-details[open]');
+    const activeKey = document.activeElement?.dataset?.k || '';
+    panelRoot.remove();
+    panelRoot = null;
+    const root = buildPanel();
+    root.hidden = !wasOpen;
+    const body = root.querySelector('.dxt-p-body');
+    if (body) body.scrollTop = scrollTop;
+    const det = root.querySelector('.dxt-p-details');
+    if (det) det.open = detailsOpen;
+    // 重建后把焦点还给刚才编辑的输入框，否则输入会被打断
+    if (activeKey) {
+      const again = root.querySelector('[data-k="' + activeKey + '"]');
+      if (again) {
+        again.focus();
+        if (again.setSelectionRange && typeof again.value === 'string') {
+          try {
+            again.setSelectionRange(again.value.length, again.value.length);
+          } catch {
+            /* 某些 input 类型不支持 */
+          }
+        }
+      }
+    }
+    root.classList.toggle('dxt-light', isLightPage());
+  }
+
+  async function loadPanelVals() {
+    try {
+      const s = await chrome.storage.sync.get(PANEL_DEFAULTS);
+      panelVals = { ...PANEL_DEFAULTS, ...s };
+    } catch {
+      panelVals = { ...PANEL_DEFAULTS };
+    }
+  }
+
+  async function togglePanel(force) {
+    const want = force === undefined ? !(panelRoot && !panelRoot.hidden) : !!force;
+    if (!want) {
+      if (panelRoot) panelRoot.hidden = true;
+      return;
+    }
+    await loadPanelVals();
+    // 每次打开都按最新设置重建，保证控件显示的是当前值
+    if (panelRoot) {
+      panelRoot.remove();
+      panelRoot = null;
+    }
+    const root = buildPanel();
+    root.hidden = false;
+    root.classList.toggle('dxt-light', isLightPage());
+    panelStatus('');
+  }
+
   /* ---------------- 悬浮开关 / 提示 ---------------- */
 
   function ensureFab() {
@@ -1904,7 +2279,12 @@
     fab.type = 'button';
     fab.className = 'dxt-fab';
     fab.textContent = '译';
-    fab.addEventListener('click', () => {
+    fab.addEventListener('click', (e) => {
+      // 按住 Shift 点击 / 右键：仍然快速切换开关（保留原有肌肉记忆）
+      if (e.shiftKey) {
+        quickToggle();
+        return;
+      }
       // 处于错误状态时，点击优先重试失败消息
       if (consecutiveFailures >= 3) {
         consecutiveFailures = 0;
@@ -1919,10 +2299,20 @@
         updateFab();
         return;
       }
-      setEnabled(!settings.enabled);
+      togglePanel();
+    });
+    fab.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      quickToggle();
     });
     (document.body || document.documentElement).appendChild(fab);
     updateFab();
+  }
+
+  /** 快速开关自动翻译（Shift+点击 / 右键悬浮按钮） */
+  function quickToggle() {
+    setEnabled(!settings.enabled);
+    toast(settings.enabled ? '自动翻译已开启' : '自动翻译已关闭');
   }
 
   function updateFab() {
@@ -1934,8 +2324,8 @@
       fab.title = '翻译失败：点击重试';
     } else {
       fab.title = settings.enabled
-        ? 'Discord 翻译：自动翻译已开启（点击关闭）'
-        : 'Discord 翻译：自动翻译已关闭（点击开启）';
+        ? '翻译器：点击打开设置（Shift+点击快速关闭）'
+        : '翻译器：点击打开设置（Shift+点击快速开启）';
     }
   }
 
@@ -2033,6 +2423,8 @@
 
   /** 页面常驻（SPA）时定期复查，并在切回标签页时再查一次 */
   function scheduleUpdateChecks() {
+    // 商店版由 Edge 加载项商店负责更新，页面里不再弹自更新提示
+    if (typeof DXT_BUILD !== 'undefined' && DXT_BUILD.store) return;
     const run = () => {
       if (document.visibilityState === 'visible') checkForUpdate();
     };
@@ -2336,14 +2728,15 @@
     window.addEventListener(
       'mouseup',
       (e) => {
-        if (e.target && e.target.closest && e.target.closest('.dxt-sel-pill, .dxt-sel-card')) return;
+        if (e.target && e.target.closest && e.target.closest('.dxt-sel-pill, .dxt-sel-card, .dxt-panel')) return;
         handleSelection();
       },
       true
     );
     document.addEventListener('mousedown', (e) => {
       const t = e.target;
-      if (t && t.closest && (t.closest('.dxt-sel-pill') || t.closest('.dxt-sel-card'))) return;
+      if (t && t.closest && (t.closest('.dxt-sel-pill') || t.closest('.dxt-sel-card') || t.closest('.dxt-panel')))
+        return;
       lastSel = null;
       removePill();
       removeCard();
@@ -2352,7 +2745,18 @@
       if (e.key === 'Escape') {
         removePill();
         removeCard();
+        if (panelRoot && !panelRoot.hidden) {
+          togglePanel(false);
+          e.stopPropagation();
+        }
       }
+    });
+    // 点击面板外部时收起（面板内部点击不处理）
+    document.addEventListener('mousedown', (e) => {
+      if (!panelRoot || panelRoot.hidden) return;
+      if (panelRoot.contains(e.target)) return;
+      if (fab && fab.contains(e.target)) return;
+      togglePanel(false);
     });
     window.addEventListener('scroll', () => removePill(), true);
     window.addEventListener('resize', () => {
@@ -2401,6 +2805,11 @@
         }
         if (!changed) return;
         if (changes.showFab) updateFab();
+        // 面板开着时，外部（弹窗/设置页）改了设置也要跟着刷新控件；
+        // 面板自己写入的改动不回灌，否则会重建控件、丢输入焦点
+        if (panelRoot && !panelRoot.hidden && !panelSelfSave) {
+          loadPanelVals().then(() => syncPanel());
+        }
         // 频道列表翻译开关：关闭时清掉，开启时立即翻译
         if ('channelTranslate' in changes) {
           if (settings.channelTranslate) {
