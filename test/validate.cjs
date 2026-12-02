@@ -358,8 +358,12 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
   must(css.includes('.dxt-panel'), 'content.css 缺少 .dxt-panel 样式');
 
   // 悬浮按钮点击要打开面板，而不是跳转到设置页
-  must(/fab\.addEventListener\('click'[\s\S]{0,600}?togglePanel\(\)/.test(content), '点击悬浮按钮没有打开面板');
-  must(!/fab\.addEventListener\('click'[\s\S]{0,600}?openOptionsPage/.test(content), '点击悬浮按钮仍会跳到设置页');
+  const clickSeg = (() => {
+    const i = content.indexOf("fab.addEventListener('click'");
+    return i >= 0 ? content.slice(i, i + 1600) : '';
+  })();
+  must(clickSeg.includes('togglePanel()'), '点击悬浮按钮没有打开面板');
+  must(!clickSeg.includes('openOptionsPage'), '点击悬浮按钮仍会跳到设置页');
 
   // 面板必须包含「设置」与「更多设置」两块
   must(content.includes("panelSection('设置')"), '面板缺少「设置」分区');
@@ -383,6 +387,42 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
   );
 
   return '页内面板已接入（设置 + 更多设置）';
+});
+
+check('悬浮按钮可拖动 + 默认右上角', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+
+  // 默认位置：右上角（top + right，不能用 left:auto —— Chrome 会当成 0）
+  const fabRule = (css.match(/\.dxt-fab\s*\{[\s\S]*?\}/) || [''])[0];
+  must(/right:\s*16px/.test(fabRule), '悬浮按钮默认不在右侧');
+  must(/top:\s*62px/.test(fabRule), '悬浮按钮默认不在顶部');
+  must(!/left:\s*auto/.test(fabRule), '悬浮按钮用了 left:auto，Chrome 会算成 0');
+
+  // 拖动逻辑
+  for (const fn of ['fabPointerDown', 'fabPointerMove', 'fabPointerUp', 'bindFabDrag', 'clampFabPos', 'applyFabPos']) {
+    must(content.includes('function ' + fn + '('), '缺少拖动函数 ' + fn);
+  }
+  must(content.includes('pointerdown'), '没有监听 pointerdown');
+  must(content.includes("addEventListener('pointermove'"), '没有在 window 上监听 pointermove（拖出按钮会断）');
+  must(content.includes('setPointerCapture'), '没有捕获指针');
+  must(content.includes("addEventListener('mousemove'"), '缺少 mouse 事件兜底');
+
+  // 位置持久化
+  must(content.includes("const FAB_POS_KEY = 'dxt_fab_pos'"), '缺少位置存储键');
+  must(content.includes('chrome.storage.sync.set'), '位置没有写入 storage');
+  must(content.includes("'dxt_fab_pos' in changes"), '其他标签页拖动后没有同步位置');
+
+  // 拖动不应误触面板；吸附到边缘
+  must(/fabSuppressClick/.test(content), '缺少拖动后抑制 click 的逻辑');
+  must(/snapX/.test(content), '松手后没有吸附到边缘');
+
+  // 面板跟随按钮
+  must(content.includes('function positionPanel('), '缺少 positionPanel（面板没有跟随按钮）');
+
+  // 拖动测试脚本
+  must(fs.existsSync(path.join(ROOT, 'tools/test-fab-drag.cjs')), '缺少 tools/test-fab-drag.cjs');
+  return '拖动 + 位置记忆 + 右上角默认位置已接入';
 });
 
 console.log('');
