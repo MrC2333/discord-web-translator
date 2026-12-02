@@ -2072,7 +2072,7 @@
     const logo = el('div', { cls: 'dxt-p-logo' });
     const titleBox = el('div', { cls: 'dxt-p-titlebox' });
     titleBox.appendChild(el('strong', { text: '翻译器设置' }));
-    titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: '改完立即生效，不用刷新页面' }));
+    titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: '我是爱吃大白米饭的大肥鱼' }));
     const close = el('button', {
       cls: 'dxt-p-close',
       type: 'button',
