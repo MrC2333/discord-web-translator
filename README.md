@@ -52,6 +52,10 @@
 | --- | --- |
 | ![页内设置面板](docs/panel.png) | ![面板底部](docs/panel-bottom.png) |
 
+| 下拉浮层（圆润 + 半透明） |
+| --- |
+| ![下拉浮层](docs/panel-menu.png) |
+
 | 划词翻译 | 设置页 |
 | --- | --- |
 | ![划词翻译](docs/select-demo.png) | ![设置页](docs/options.png) |

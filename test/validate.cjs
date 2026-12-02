@@ -602,6 +602,7 @@ check('面板固定浅色 + 角色水印居中偏上', () => {
 
 check('面板输入框透明（能看到角色背景）', () => {
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
   const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
   // 浅色面板下输入框/下拉框必须是透明底
@@ -618,13 +619,19 @@ check('面板输入框透明（能看到角色背景）', () => {
     '输入框聚焦时没有半透明底色'
   );
 
-  // 下拉列表本身要是不透明的，不然展开后看不清
-  must(
-    /\.dxt-panel\.dxt-light \.dxt-p-select option\s*\{[\s\S]*?background:\s*#ffffff/.test(cssNoComments),
-    '下拉选项列表没有不透明底色'
-  );
+  // 下拉改成自定义浮层：圆角 + 半透明毛玻璃
+  const menu = (cssNoComments.match(/\.dxt-p-menu\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!menu, '缺少自定义下拉浮层 .dxt-p-menu');
+  must(/border-radius:\s*1[0-9]px/.test(menu), '下拉浮层不够圆润（border-radius 应 ≥ 10px）');
+  must(/background:\s*rgba\(/.test(menu), '下拉浮层不是半透明底');
+  must(/backdrop-filter/.test(menu), '下拉浮层没有毛玻璃效果');
+  must(/\.dxt-p-opt/.test(cssNoComments), '缺少下拉选项样式 .dxt-p-opt');
+  // 原生 select 的展开列表改不了样式，所以不能再有 option 规则
+  must(!/\.dxt-p-select option\s*\{/.test(cssNoComments), '仍在给原生 option 写样式（改不了圆角）');
+  // 用自定义控件后，不能再创建 <select>
+  must(!/el\('select'/.test(content), '仍在创建原生 <select>，无法做出圆润透明的下拉');
 
-  return '输入框透明 + 聚焦半透明 + 选项列表不透明';
+  return '输入框透明 + 下拉浮层圆润半透明';
 });
 
 check('面板开关是圆形（空心 / 实心紫）', () => {

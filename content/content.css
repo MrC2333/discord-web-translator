@@ -687,6 +687,7 @@
   box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.28);
 }
 
+/* 自定义下拉：按钮 + 浮层（原生 select 的展开列表由系统绘制，改不了圆角和透明） */
 .dxt-p-select,
 .dxt-p-input {
   flex: 0 0 auto;
@@ -699,6 +700,98 @@
   font: inherit;
   font-size: 12.5px;
   outline: none;
+}
+
+.dxt-p-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 150px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.dxt-p-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.dxt-p-caret {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.55;
+  transition: transform 0.15s ease;
+}
+
+.dxt-p-select[aria-expanded='true'] .dxt-p-caret {
+  transform: rotate(180deg);
+}
+
+/* 展开的选项浮层：圆润 + 半透明毛玻璃，能透出面板背景 */
+.dxt-p-menu {
+  position: fixed;
+  z-index: 2147483007;
+  padding: 6px;
+  border-radius: 14px;
+  /* 半透明 + 毛玻璃：能透出面板角色图，又不至于看不清文字 */
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.2);
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font: 12.5px/1.4 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  color: #1f2023;
+}
+
+.dxt-p-menu[hidden] {
+  display: none !important;
+}
+
+.dxt-p-opt {
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.12s ease;
+}
+
+.dxt-p-opt:hover {
+  background: rgba(88, 101, 242, 0.12);
+}
+
+.dxt-p-opt[aria-selected='true'] {
+  background: rgba(88, 101, 242, 0.18);
+  font-weight: 600;
+}
+
+/* 浮层自己的滚动条也做细一点 */
+.dxt-p-menu::-webkit-scrollbar {
+  width: 5px;
+}
+
+.dxt-p-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dxt-p-menu::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 999px;
+}
+
+.dxt-p-menu::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .dxt-p-input {
@@ -860,17 +953,11 @@
   border-color: #c9ccd2;
 }
 
-/* 输入框获得焦点时给一点淡淡的底，避免光标和文字混在背景里 */
+/* 输入框/下拉按钮获得焦点时给一点淡淡的底，避免光标和文字混在背景里 */
 .dxt-panel.dxt-light .dxt-p-select:focus,
 .dxt-panel.dxt-light .dxt-p-input:focus {
   background: rgba(255, 255, 255, 0.72);
   border-color: #5865f2;
-}
-
-/* 下拉框展开后的选项列表仍用不透明底色，否则会和页面内容叠在一起看不清 */
-.dxt-panel.dxt-light .dxt-p-select option {
-  background: #ffffff;
-  color: #1f2023;
 }
 
 .dxt-panel.dxt-light .dxt-p-input::placeholder {

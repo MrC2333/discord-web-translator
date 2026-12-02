@@ -1931,6 +1931,8 @@
   let panelStatusTimer = null;
   // 面板自己写设置时置位，避免 storage.onChanged 回灌导致控件被重建、输入焦点丢失
   let panelSelfSave = false;
+  // 当前打开的下拉浮层的关闭函数（面板重建/收起时要先把它关掉，否则浮层会留在页面上）
+  let panelMenuCloser = null;
 
   function el(tag, opts = {}) {
     const n = document.createElement(tag);
@@ -2000,19 +2002,128 @@
     return wrap;
   }
 
+  /** 自定义下拉：原生 <select> 的展开列表是系统绘制的，改不了圆角和透明，
+   *  所以自己用按钮 + 浮层实现，才能做出圆润的半透明面板 */
   function panelSelect(labelText, key, items, useValue) {
     const row = el('label', { cls: 'dxt-p-row' });
     row.appendChild(el('span', { cls: 'dxt-p-label', text: labelText }));
-    const sel = el('select', { cls: 'dxt-p-select' });
-    sel.dataset.k = key;
-    for (const it of items) {
-      const o = el('option', { text: it.label });
-      o.value = useValue ? it.value : it.code;
-      sel.appendChild(o);
-    }
-    sel.value = panelVals[key];
-    sel.addEventListener('change', (e) => panelSave(key, e.target.value));
-    row.appendChild(sel);
+
+    const opts = items.map((it) => ({
+      value: useValue ? it.value : it.code,
+      label: it.label,
+    }));
+    const cur = () => {
+      const v = panelVals[key];
+      const hit = opts.find((o) => o.value === v);
+      return hit || opts[0] || { value: v, label: String(v || '') };
+    };
+
+    const btn = el('button', {
+      cls: 'dxt-p-select',
+      type: 'button',
+      attrs: {
+        'aria-haspopup': 'listbox',
+        'aria-expanded': 'false',
+      },
+    });
+    btn.dataset.k = key;
+    btn.appendChild(el('span', { cls: 'dxt-p-select-label', text: cur().label }));
+    btn.appendChild(el('span', { cls: 'dxt-p-caret', text: '▾' }));
+
+    const menu = el('div', {
+      cls: 'dxt-p-menu',
+      attrs: { role: 'listbox', tabindex: '-1' },
+    });
+    menu.hidden = true;
+
+    const renderOptions = () => {
+      menu.innerHTML = '';
+      const active = panelVals[key];
+      for (const o of opts) {
+        const item = el('div', {
+          cls: 'dxt-p-opt',
+          text: o.label,
+          attrs: {
+            role: 'option',
+            'aria-selected': o.value === active ? 'true' : 'false',
+          },
+        });
+        item.dataset.v = o.value;
+        item.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          panelVals[key] = o.value;
+          btn.querySelector('.dxt-p-select-label').textContent = o.label;
+          panelSave(key, o.value);
+          closeMenu();
+        });
+        menu.appendChild(item);
+      }
+    };
+
+    const positionMenu = () => {
+      const r = btn.getBoundingClientRect();
+      menu.style.minWidth = Math.round(r.width) + 'px';
+      // 先挪到屏幕外量尺寸，避免用户看到跳动
+      menu.style.left = '-9999px';
+      menu.style.top = '-9999px';
+      const mw = menu.offsetWidth;
+      const mh = menu.offsetHeight;
+      // 水平：右对齐按钮（面板贴在右侧），再夹回可视区
+      let left = r.right - mw;
+      if (left + mw > window.innerWidth - 8) left = window.innerWidth - 8 - mw;
+      if (left < 8) left = 8;
+      // 垂直：下方放不下就往上翻
+      const below = r.bottom + 6;
+      const top = below + mh > window.innerHeight - 8 ? Math.max(8, r.top - 6 - mh) : below;
+      menu.style.left = Math.round(left) + 'px';
+      menu.style.top = Math.round(top) + 'px';
+    };
+
+    const closeMenu = () => {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      menu.remove();
+      document.removeEventListener('mousedown', onOutside, true);
+      window.removeEventListener('resize', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+      if (panelMenuCloser === closeMenu) panelMenuCloser = null;
+    };
+
+    const onOutside = (ev) => {
+      if (menu.contains(ev.target) || btn.contains(ev.target)) return;
+      closeMenu();
+    };
+
+    const openMenu = () => {
+      // 同时只允许开一个
+      if (panelMenuCloser && panelMenuCloser !== closeMenu) panelMenuCloser();
+      panelMenuCloser = closeMenu;
+      renderOptions();
+      (document.body || document.documentElement).appendChild(menu);
+      menu.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      positionMenu();
+      document.addEventListener('mousedown', onOutside, true);
+      window.addEventListener('resize', closeMenu);
+      // 面板内部滚动时列表位置会错，直接收起
+      window.addEventListener('scroll', closeMenu, true);
+    };
+
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (menu.hidden) openMenu();
+      else closeMenu();
+    });
+
+    btn.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        closeMenu();
+        ev.stopPropagation();
+      }
+    });
+
+    row.appendChild(btn);
     return row;
   }
 
@@ -2342,6 +2453,8 @@
   /** 把最新设置同步进面板控件：直接按 panelVals 重建（控件很少，简单可靠） */
   function syncPanel() {
     if (!panelRoot) return;
+    // 重建前先关掉下拉浮层，否则旧浮层会留在 body 上
+    if (panelMenuCloser) panelMenuCloser();
     const scrollTop = panelRoot.querySelector('.dxt-p-body')?.scrollTop || 0;
     const wasOpen = !panelRoot.hidden;
     const activeKey = document.activeElement?.dataset?.k || '';
@@ -2410,6 +2523,8 @@
   async function togglePanel(force) {
     const want = force === undefined ? !(panelRoot && !panelRoot.hidden) : !!force;
     if (!want) {
+      // 收起面板前先关掉可能打开的下拉浮层（它挂在 body 上，不会跟着消失）
+      if (panelMenuCloser) panelMenuCloser();
       if (panelRoot) panelRoot.hidden = true;
       return;
     }
@@ -3101,7 +3216,7 @@
     window.addEventListener(
       'mouseup',
       (e) => {
-        if (e.target && e.target.closest && e.target.closest('.dxt-sel-pill, .dxt-sel-card, .dxt-panel')) return;
+        if (e.target && e.target.closest && e.target.closest('.dxt-sel-pill, .dxt-sel-card, .dxt-panel, .dxt-p-menu')) return;
         handleSelection();
       },
       true
@@ -3124,11 +3239,12 @@
         }
       }
     });
-    // 点击面板外部时收起（面板内部点击不处理）
+    // 点击面板外部时收起（面板内部点击不处理；下拉浮层挂在 body 上，要单独排除）
     document.addEventListener('mousedown', (e) => {
       if (!panelRoot || panelRoot.hidden) return;
       if (panelRoot.contains(e.target)) return;
       if (fab && fab.contains(e.target)) return;
+      if (e.target && e.target.closest && e.target.closest('.dxt-p-menu')) return;
       togglePanel(false);
     });
     window.addEventListener('scroll', () => removePill(), true);

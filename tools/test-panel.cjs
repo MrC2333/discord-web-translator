@@ -202,6 +202,35 @@ class CDP {
     );
     record(!!(upd && upd.hasDownloadBtn), '检查到新版本后出现「前往下载」');
 
+    // 3b) 自定义下拉：展开 → 选项可见 → 点选生效 → 自动收起
+    const dd = await cdp.eval(`(async () => {
+      const btn = Array.from(document.querySelectorAll('.dxt-p-select'))
+        .find((b) => b.dataset.k === 'target');
+      if (!btn) return { ok: false, reason: 'no select' };
+      btn.click();
+      await new Promise((r) => setTimeout(r, 400));
+      const menu = document.querySelector('.dxt-p-menu');
+      const opts = menu ? Array.from(menu.querySelectorAll('.dxt-p-opt')) : [];
+      const before = btn.querySelector('.dxt-p-select-label').textContent;
+      // 选一个和当前不同的
+      const pick = opts.find((o) => o.getAttribute('aria-selected') !== 'true');
+      if (pick) pick.click();
+      await new Promise((r) => setTimeout(r, 500));
+      const after = btn.querySelector('.dxt-p-select-label').textContent;
+      const saved = (await chrome.storage.sync.get('target')).target;
+      const panelOpen = !document.getElementById('dxt-panel').hidden;
+      const menuGone = !document.querySelector('.dxt-p-menu');
+      return { ok: true, optCount: opts.length, before, after, saved, panelOpen, menuGone, picked: pick ? pick.dataset.v : '' };
+    })()`);
+    record(!!(dd && dd.ok && dd.optCount > 5), '下拉展开后选项可见', dd ? dd.optCount + ' 个选项' : '无');
+    record(
+      !!(dd && dd.after && dd.after !== dd.before && dd.saved === dd.picked),
+      '点选选项后生效并写入存储',
+      dd ? `${dd.before} → ${dd.after} (saved=${dd.saved})` : '无'
+    );
+    record(!!(dd && dd.menuGone), '选完后下拉自动收起');
+    record(!!(dd && dd.panelOpen), '点选下拉不会误关面板');
+
     // 4) 诊断内容里带版本号与站点信息
     const info = await cdp.eval(`(() => {
       const d = window.__DXT_DIAG__ || null;

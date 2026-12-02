@@ -51,6 +51,10 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 | --- | --- |
 | ![In-page settings panel](docs/panel.png) | ![Panel bottom](docs/panel-bottom.png) |
 
+| Dropdown popover (rounded + translucent) |
+| --- |
+| ![Dropdown popover](docs/panel-menu.png) |
+
 | Selection translation | Settings page |
 | --- | --- |
 | ![Selection translation](docs/select-demo.png) | ![Settings](docs/options.png) |
