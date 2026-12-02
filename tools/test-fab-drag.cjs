@@ -219,7 +219,46 @@ class CDP {
     );
     record(panelOpen === true, '单击仍能打开设置面板');
 
-    // 6) 位置不会跑到视口外：把窗口缩到很小
+    // 6) 关掉吸附后，松手停在中途而不是贴边
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await cdp.eval(`(async () => { await chrome.storage.sync.set({ fabSnap: false }); return true; })()`);
+    const before = await open();
+    await cdp.eval(`(async () => { await chrome.storage.sync.set({ fabSnap: false }); return true; })()`);
+    await sleep(400);
+    const f2 = await cdp.eval(`(() => {
+      const f = document.querySelector('.dxt-fab');
+      const r = f.getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    })()`);
+    const sx = f2.x + f2.w / 2;
+    const sy = f2.y + f2.h / 2;
+    await cdp.mouse('mouseMoved', sx, sy);
+    await cdp.mouse('mousePressed', sx, sy);
+    for (let i = 1; i <= 10; i++) {
+      await cdp.mouse('mouseMoved', sx + (600 - sx) * (i / 10), sy + (380 - sy) * (i / 10));
+      await sleep(24);
+    }
+    await cdp.mouse('mouseReleased', 600, 380);
+    await sleep(500);
+    const noSnap = await cdp.eval(`(() => {
+      const f = document.querySelector('.dxt-fab');
+      const r = f.getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top) };
+    })()`);
+    record(
+      Math.abs(noSnap.x - 600) < 60,
+      '关闭吸附后停在松手位置（不贴边）',
+      JSON.stringify(noSnap)
+    );
+    // 恢复默认
+    await cdp.eval(`(async () => { await chrome.storage.sync.set({ fabSnap: true }); return true; })()`);
+
+    // 7) 位置不会跑到视口外：把窗口缩到很小
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 420,
       height: 340,
