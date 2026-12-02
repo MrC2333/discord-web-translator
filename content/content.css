@@ -308,7 +308,8 @@
 #dxt-update-bar {
   position: fixed;
   right: 20px;
-  bottom: 20px; /* 按钮已移到右上角，这里贴近底部即可 */
+  /* 悬浮按钮默认在右上角，提示条放底部右侧，避免和按钮/面板打架 */
+  bottom: 20px;
   z-index: 2147483000;
   width: 320px;
   padding: 12px 14px;
