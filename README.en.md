@@ -5,7 +5,7 @@
 Automatically detects foreign-language messages in **Discord**, **Telegram Web** and **Fluxer** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.5-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.6-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
 > Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`), and Fluxer (`fluxer.app` / `fluxer.com`). Desktop clients are not supported.
@@ -39,16 +39,20 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 - **Offline fallback**: when every network provider is down, click “Download built-in translation pack” once and the browser’s own translator works offline (Chrome/Edge 138+)
 - **Automatic failover**: if a provider fails, gets rate-limited or does not support a language pair, the next one is tried automatically; configured DeepL / Youdao / LibreTranslate / LLM endpoints join the rotation automatically
 - **Original preserved**: translations are appended in a “译” block; click it to collapse/expand
-- **Floating toggle**: the “译” button in the bottom-right corner toggles automatic translation
+- **In-page settings panel**: click the “译” button in the bottom-right corner to open a settings panel right on the page — a “Settings” section plus a collapsible “More settings” section (selection translation, pre-send translation, API keys, provider test, cache clearing). Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
 - **Cache**: identical text is requested only once — scrolling, paging and channel switching cost nothing extra
 - **Edit tracking**: edited messages are re-translated automatically
 - **Diagnostics**: the popup can copy a diagnostic report to help debug messages that were not translated
 
 ### Screenshots
 
-| Selection translation | Settings |
+| In-page settings panel | Settings page |
 | --- | --- |
-| ![Selection translation](docs/select-demo.png) | ![Settings](docs/options.png) |
+| ![In-page settings panel](docs/panel.png) | ![Settings](docs/options.png) |
+
+| Selection translation | Panel in light theme |
+| --- | --- |
+| ![Selection translation](docs/select-demo.png) | ![Panel in light theme](docs/panel-light.png) |
 
 ![Telegram Web](docs/telegram-demo.png)
 
@@ -74,6 +78,9 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 3. Enable “Developer mode” in the top-right corner
 4. Click “Load unpacked” and select the unzipped **discord-translator** folder (the one containing `manifest.json`)
 5. Open or refresh <https://discord.com> — a blue “译” button in the bottom-right corner means it is working
+
+> Also published on the Microsoft Edge Add-ons store; the store build updates itself through the browser,
+> with no manual file copying. See [SUBMIT-EDGE.md](SUBMIT-EDGE.md) for the packaging flow.
 
 ### Option 2: From source
 
@@ -185,11 +192,18 @@ npm test
 
 # Real-browser end-to-end tests (requires Edge installed)
 npm run test:e2e
+
+# Store-build smoke test: package, then load the artifact in Edge
+npm run test:store
+
+# Regenerate store assets (logo, tiles, 1280x800 screenshots)
+npm run assets
 ```
 
-- `test/validate.cjs`: manifest, file references, script syntax, UTF-8 encoding, permission domains
+- `test/validate.cjs`: manifest, file references, script syntax, UTF-8 encoding, permission domains, store asset dimensions
 - `test/background.test.cjs`: provider parsing, fallback, circuit breaking, caching, etc. (mocked fetch)
 - `test/e2e-extension.mjs`: loads the extension in real Edge and verifies the service worker, options page, discord.com injection, replies/edited messages, selection translation and Telegram
+- `test/store-e2e.mjs`: loads the packaged store build from `dist-store/` and verifies `store=true` takes effect, GitHub is never contacted, and `downloads` is absent
 - End-to-end runs headless by default; use `set E2E_HEADFUL=1` to verify real providers (headless browsers are blocked by Bing and others with HTTP 401)
 - `test/mock-discord.html`: interactive Discord-DOM mock (ships a chrome API shim; open it directly in a browser)
 - `test/mock-telegram-k.html` / `test/mock-telegram-a.html`: Telegram Web K / A message-structure mocks
@@ -243,7 +257,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-For a release, zip the repository root as `discord-translator-1.6.5.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
+For a release, zip the repository root as `discord-translator-1.6.6.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
 
 ---
 
