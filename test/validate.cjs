@@ -627,6 +627,27 @@ check('面板输入框透明（能看到角色背景）', () => {
   return '输入框透明 + 聚焦半透明 + 选项列表不透明';
 });
 
+check('面板开关是圆形（空心 / 实心紫）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  const base = (cssNoComments.match(/\.dxt-p-check\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!base, '找不到 .dxt-p-check 样式');
+  must(/appearance:\s*none/.test(base), '开关没有去掉原生外观（appearance: none）');
+  must(/border-radius:\s*50%/.test(base), '开关不是圆形');
+  must(/background:\s*transparent/.test(base), '未开启状态不是空心（应有透明底 + 描边）');
+  must(/border:\s*2px solid/.test(base), '未开启状态缺少描边');
+  must(!/accent-color/.test(base), '仍在用 accent-color（只能出方块，做不出圆形）');
+
+  const checked = (cssNoComments.match(/\.dxt-p-check:checked\s*\{[\s\S]*?\}/) || [''])[0];
+  must(!!checked, '缺少 .dxt-p-check:checked 样式');
+  must(/background:\s*#5865f2/.test(checked), '开启状态不是实心紫色');
+
+  must(/\.dxt-p-check:focus-visible/.test(cssNoComments), '缺少键盘聚焦样式');
+
+  return '圆形开关：空心 → 实心紫';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

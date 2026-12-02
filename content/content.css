@@ -651,12 +651,37 @@
   color: #dbdee1;
 }
 
+/* 开关做成圆形：未开启是空心圆，开启是实心紫圆 */
 .dxt-p-check {
   flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  accent-color: #5865f2;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  /* 去掉原生方块外观，自己画圆 */
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 50%;
+  border: 2px solid #c9ccd2;
+  background: transparent;
   cursor: pointer;
+  position: relative;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dxt-p-check:hover {
+  border-color: #5865f2;
+}
+
+.dxt-p-check:checked {
+  background: #5865f2;
+  border-color: #5865f2;
+}
+
+/* 键盘聚焦时给一圈光晕，鼠标点击不显示 */
+.dxt-p-check:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.28);
 }
 
 .dxt-p-select,
