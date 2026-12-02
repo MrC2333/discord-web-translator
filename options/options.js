@@ -17,6 +17,7 @@ const DEFAULTS = {
   libreKey: '',
   googleUrl: '',
   showFab: true,
+  fabSnap: true,
   skipSameLang: true,
   selectionTranslate: true,
   selectionAuto: false,
@@ -68,6 +69,7 @@ function readForm() {
     libreKey: $('libreKey').value.trim(),
     googleUrl: $('googleUrl').value.trim(),
     showFab: $('showFab').checked,
+    fabSnap: $('fabSnap').checked,
     skipSameLang: $('skipSameLang').checked,
     selectionTranslate: $('selectionTranslate').checked,
     selectionAuto: $('selectionAuto').checked,
@@ -151,6 +153,7 @@ async function init() {
   fillSelect($('provider'), window.DXT_PROVIDERS, settings.provider);
   $('enabled').checked = settings.enabled !== false;
   $('showFab').checked = settings.showFab !== false;
+  $('fabSnap').checked = settings.fabSnap !== false;
   $('skipSameLang').checked = settings.skipSameLang !== false;
   $('selectionTranslate').checked = settings.selectionTranslate !== false;
   $('selectionAuto').checked = settings.selectionAuto === true;
