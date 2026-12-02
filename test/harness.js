@@ -78,6 +78,12 @@
       '```\nconst answer = 42; // 这段代码不应该被翻译破坏\n```',
       'en',
     ],
+    ['nah , fluxer has it in the settings', '不，Fluxer 在设置里有这个选项', 'en'],
+    [
+      'The fps in this channel may be 20',
+      '这个频道的帧率可能只有 20',
+      'en',
+    ],
   ];
 
   function fakeTranslate(text) {
