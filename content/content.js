@@ -2300,7 +2300,7 @@
   /* ---------------- 悬浮开关：拖动 + 位置记忆 ---------------- */
 
   const FAB_POS_KEY = 'dxt_fab_pos';
-  const FAB_SIZE = 38; // 与 content.css 里的 .dxt-fab 宽高一致
+  const FAB_SIZE = 50; // 与 content.css 里的 .dxt-fab 宽高一致
   const FAB_MARGIN = 8; // 距离窗口边缘至少留这么多
   let fabDrag = null;
   let fabSuppressClick = false;
@@ -2497,7 +2497,10 @@
     fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'dxt-fab';
-    fab.textContent = '译';
+    // 图标由 CSS 的 background-image 提供（icons/fab.png），这里不放文字，
+    // 只保留无障碍标签
+    fab.setAttribute('aria-label', '翻译器设置');
+    fab.setAttribute('role', 'button');
     fab.addEventListener('click', (e) => {
       // 刚拖完的那次 click 忽略掉
       if (fabSuppressClick) {

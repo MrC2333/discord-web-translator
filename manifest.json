@@ -59,6 +59,21 @@
   "background": {
     "service_worker": "background/service-worker.js"
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/fab.png"
+      ],
+      "matches": [
+        "https://*.discord.com/*",
+        "https://web.telegram.org/*",
+        "https://fluxer.app/*",
+        "https://*.fluxer.app/*",
+        "https://fluxer.com/*",
+        "https://*.fluxer.com/*"
+      ]
+    }
+  ],
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "Discord / Telegram / Fluxer 翻译器"

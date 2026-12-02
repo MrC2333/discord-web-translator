@@ -35,7 +35,7 @@ This extension puts the translation right where the message is: it detects conte
 · Pre-send translation: type in your native language, press Enter, and the message is translated into the target language before sending
 · Channel list translation for Discord and Fluxer sidebars
 · Adapts to light and dark themes, with readable contrast in both
-· In-page settings panel: the draggable "译" button in the top-right corner (drag it anywhere, the position is remembered) opens the full settings right on the page, including a collapsible "More settings" section; changes apply immediately with no trip to the extension page. Shift-click or right-click to quickly toggle translation instead
+· In-page settings panel: the draggable character-icon button in the top-right corner (drag it anywhere, the position is remembered) opens the full settings right on the page — a Settings section plus Selection & sending, Network, LLM and other provider groups, all visible without extra clicks; changes apply immediately with no trip to the extension page. Shift-click or right-click to quickly toggle translation instead
 · One-click diagnostics when something looks wrong
 
 ■ Translation providers

@@ -438,6 +438,43 @@ check('悬浮按钮可拖动 + 默认右上角', () => {
     : '拖动 + 位置记忆 + 右上角默认位置已接入';
 });
 
+check('悬浮按钮图标（自定义图片）', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 图片存在且是有效的正方形 PNG
+  const iconPath = path.join(ROOT, 'icons/fab.png');
+  must(fs.existsSync(iconPath), '缺少悬浮按钮图标 icons/fab.png');
+  const buf = fs.readFileSync(iconPath);
+  must(buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'fab.png 不是有效 PNG');
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  must(w === h && w >= 96, `fab.png 应为正方形且不小于 96px，实际 ${w}x${h}`);
+  must(buf[25] === 6, 'fab.png 应带 alpha 通道（RGBA）');
+
+  // CSS 必须引用它，且不再用纯色底 + 文字
+  must(/url\('\.\.\/icons\/fab\.png'\)/.test(css), 'content.css 没有引用 icons/fab.png');
+  const fabRule = (css.match(/\.dxt-fab\s*\{[\s\S]*?\}/) || [''])[0];
+  must(/border-radius:\s*50%/.test(fabRule), '悬浮按钮应为圆形');
+  must(/width:\s*50px/.test(fabRule), '悬浮按钮宽度应为 50px');
+
+  // JS 不再往按钮里塞文字
+  must(!/fab\.textContent\s*=\s*'译'/.test(content), '悬浮按钮仍在写入「译」文字');
+  must(/aria-label/.test(content), '悬浮按钮缺少无障碍标签');
+
+  // 内容脚本注入的页面要能加载扩展内图片
+  const war = manifest.web_accessible_resources || [];
+  const all = war.flatMap((w) => w.resources || []);
+  must(all.includes('icons/fab.png'), 'manifest 的 web_accessible_resources 没有放行 icons/fab.png');
+  const matches = war.flatMap((w) => w.matches || []);
+  for (const site of ['discord', 'telegram', 'fluxer']) {
+    must(matches.some((m) => m.includes(site)), `web_accessible_resources 没有覆盖 ${site}`);
+  }
+
+  return `图标 ${w}x${h}，已放行到 ${matches.length} 个站点`;
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

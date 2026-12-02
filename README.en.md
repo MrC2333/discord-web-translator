@@ -39,7 +39,7 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 - **Offline fallback**: when every network provider is down, click “Download built-in translation pack” once and the browser’s own translator works offline (Chrome/Edge 138+)
 - **Automatic failover**: if a provider fails, gets rate-limited or does not support a language pair, the next one is tried automatically; configured DeepL / Youdao / LibreTranslate / LLM endpoints join the rotation automatically
 - **Original preserved**: translations are appended in a “译” block; click it to collapse/expand
-- **Draggable floating button**: the “译” button (top-right by default) can be dragged anywhere with the mouse; it snaps to the nearest left/right edge on release (snapping can be turned off in settings) and remembers its position, synced across tabs
+- **Draggable floating button**: the character icon in the top-right corner (top-right by default) can be dragged anywhere with the mouse; it snaps to the nearest left/right edge on release (snapping can be turned off in settings) and remembers its position, synced across tabs
 - **In-page settings panel**: click the “译” button to open a settings panel right on the page — a “Settings” section plus a collapsible “More settings” section (selection translation, pre-send translation, API keys, provider test, cache clearing). Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
 - **Cache**: identical text is requested only once — scrolling, paging and channel switching cost nothing extra
 - **Edit tracking**: edited messages are re-translated automatically
