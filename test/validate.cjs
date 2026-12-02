@@ -576,6 +576,30 @@ check('面板滚动条美化（细 + 半透明）', () => {
   return `滚动条 ${wm[1]}px，半透明圆角，无箭头`;
 });
 
+check('面板固定浅色 + 角色水印居中偏上', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // 面板底色固定白色，不跟随页面深浅色
+  const panelRule = (cssNoComments.match(/\.dxt-panel\s*\{[\s\S]*?\}/) || [''])[0];
+  must(/color-scheme:\s*light/.test(panelRule), '面板没有设置 color-scheme: light（复选框会变黑块）');
+  must(/background:\s*#ffffff/.test(panelRule), '面板底色不是白色');
+  must(/color:\s*#1f2023/.test(panelRule), '面板文字色不是深色');
+
+  // JS 必须无条件加 dxt-light，而不是按页面主题切换
+  must(/classList\.add\('dxt-light'\)/.test(content), '面板没有固定加 dxt-light');
+  must(!/toggle\('dxt-light', isLightPage\(\)\)/.test(content), '面板仍跟随页面深浅色');
+
+  // 角色水印：用 top + translate 居中，不能贴底
+  const before = (cssNoComments.match(/\.dxt-panel::before\s*\{[\s\S]*?\}/) || [''])[0];
+  must(/top:\s*50%/.test(before), '角色水印没有用 top: 50% 居中');
+  must(/translate\(-50%,\s*-50%\)/.test(before), '角色水印没有做居中位移');
+  must(!/bottom:\s*-?\d+px/.test(before), '角色水印仍用 bottom 像素定位（会贴到底部）');
+
+  return '面板白底 + 角色居中';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));

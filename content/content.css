@@ -430,8 +430,9 @@
 /* ---------- 页内设置面板（点悬浮按钮打开） ---------- */
 .dxt-panel {
   position: fixed;
-  /* 面板底色（底部遮罩也用它，所以单独抽成变量） */
-  --dxt-panel-solid: #1e1f22;
+  /* 面板底色（底部遮罩也用它，所以单独抽成变量）。
+     面板固定浅色，不跟随页面深浅色 */
+  --dxt-panel-solid: #ffffff;
   /* 打开时定位在悬浮按钮正下方（JS 会写入 left/top / right/top） */
   right: 16px;
   top: 62px;
@@ -441,11 +442,12 @@
   max-height: min(78vh, 640px);
   display: flex;
   flex-direction: column;
-  background: #1e1f22;
-  color: #f2f3f5;
-  border: 1px solid #3f4147;
+  color-scheme: light;
+  background: #ffffff;
+  color: #1f2023;
+  border: 1px solid #d6d9de;
   border-radius: 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
   font: 13px/1.5 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
   overflow: hidden;
 }
@@ -460,20 +462,29 @@
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -4px;
+  /* 用 top + translate 居中，比写 bottom 更可控：
+     角色大致落在面板中部，不会被底部裁掉 */
+  top: 50%;
+  bottom: auto;
   width: 88%;
-  height: 76%;
-  transform: translateX(-50%);
+  height: 64%;
+  transform: translate(-50%, -50%);
   background-image: var(--dxt-panel-bg, none);
   background-repeat: no-repeat;
-  background-position: bottom center;
+  background-position: center;
   background-size: contain;
-  opacity: 0.17;
+  opacity: 0.2;
   pointer-events: none;
   z-index: 0;
-  /* 往上淡出，避免水印盖到密集的设置项上影响阅读 */
-  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 62%, transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, #000 62%, transparent 100%);
+  /* 上下都淡出，避免水印盖到密集的设置项上影响阅读 */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 18%,
+    #000 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 72%, transparent 100%);
 }
 
 /* 面板内容压在背景之上 */
@@ -578,17 +589,17 @@
 }
 
 .dxt-p-body::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(0, 0, 0, 0.26);
   border-radius: 999px;
   transition: background-color 0.15s ease;
 }
 
 .dxt-p-body::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.45);
+  background-color: rgba(0, 0, 0, 0.44);
 }
 
 .dxt-p-body::-webkit-scrollbar-thumb:active {
-  background-color: rgba(255, 255, 255, 0.6);
+  background-color: rgba(0, 0, 0, 0.6);
 }
 
 /* 去掉上下箭头按钮 */
@@ -769,17 +780,21 @@
   color: #f23f43;
 }
 
-/* 浅色主题 */
+/* 浅色主题（面板固定用它，不跟随页面深浅色） */
 .dxt-panel.dxt-light {
   --dxt-panel-solid: #ffffff;
+  /* 让原生表单控件（复选框、下拉框）也走浅色渲染，
+     否则会继承页面的深色 color-scheme，未选中的复选框会变成黑块 */
+  color-scheme: light;
   background: #ffffff;
   color: #1f2023;
   border-color: #d6d9de;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
 }
 
-/* 浅色主题下水印稍淡一点，避免蓝底压过黑字 */
+/* 白底上水印可以稍明显一点，蓝线才看得清 */
 .dxt-panel.dxt-light::before {
-  opacity: 0.14;
+  opacity: 0.22;
 }
 
 .dxt-panel.dxt-light .dxt-p-head {

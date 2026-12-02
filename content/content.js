@@ -2364,7 +2364,8 @@
         }
       }
     }
-    root.classList.toggle('dxt-light', isLightPage());
+    // 面板固定用浅色主题（不受页面深浅色影响，白底更清爽）
+    root.classList.add('dxt-light');
   }
 
   async function loadPanelVals() {
@@ -2419,7 +2420,8 @@
     }
     const root = buildPanel();
     root.hidden = false;
-    root.classList.toggle('dxt-light', isLightPage());
+    // 面板固定用浅色主题（不受页面深浅色影响，白底更清爽）
+    root.classList.add('dxt-light');
     positionPanel();
     panelStatus('');
   }
