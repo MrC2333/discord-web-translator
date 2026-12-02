@@ -263,6 +263,128 @@ check('全自动更新（启动项 + 覆盖脚本）', () => {
   return '全自动更新已接入';
 });
 
+check('商店版构建标记（自托管版默认关闭）', () => {
+  const build = fs.readFileSync(path.join(ROOT, 'shared/build.js'), 'utf8');
+  must(/store:\s*false/.test(build), 'shared/build.js 的 store 默认值不是 false');
+  must(build.includes('@dxt-store-flag'), 'shared/build.js 缺少 @dxt-store-flag 标记（打包脚本依赖它）');
+  must(/storeUrl:\s*''/.test(build), 'shared/build.js 的 storeUrl 默认值应为空串');
+
+  // 内容脚本必须最先加载构建标记
+  const cs = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
+  must(cs.js[0] === 'shared/build.js', '内容脚本没有把 shared/build.js 放在第一位');
+
+  // 三个入口都要能读到标记
+  for (const f of ['popup/popup.html', 'options/options.html']) {
+    const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    must(html.includes('../shared/build.js'), f + ' 没有引入 shared/build.js');
+  }
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  must(sw.includes("importScripts('/shared/build.js')"), 'service worker 没有加载构建标记');
+  return '构建标记已接入 4 个入口';
+});
+
+check('商店版关闭自更新（不查 GitHub、不下载 zip）', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  must(
+    /DXT_BUILD\.store\)\s*\{[\s\S]{0,240}?return \{ ok: false, store: true/.test(sw),
+    'checkUpdate 没有在商店版提前返回'
+  );
+
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  must(
+    /function scheduleUpdateChecks\(\)\s*\{[\s\S]{0,240}?DXT_BUILD\.store\)\s*return/.test(content),
+    '内容脚本没有在商店版跳过更新检查'
+  );
+
+  const popup = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+  must(/const IS_STORE = /.test(popup), '弹窗没有识别商店版');
+  must(/if \(IS_STORE\)[\s\S]{0,240}?return;/.test(popup), '弹窗没有在商店版跳过更新检查');
+  must(/if \(!IS_STORE\) runUpdateCheck\(false\)/.test(popup), '弹窗打开时仍会无条件检查更新');
+  return '商店版已隔离自更新链路';
+});
+
+check('商店打包脚本可用', () => {
+  const p = path.join(ROOT, 'tools/pack-store.cjs');
+  must(fs.existsSync(p), '缺少 tools/pack-store.cjs');
+  const src = fs.readFileSync(p, 'utf8');
+  must(src.includes("'downloads'"), '打包脚本没有移除 downloads 权限');
+  must(src.includes('host_permissions'), '打包脚本没有清理 host_permissions');
+  must(src.includes('@dxt-store-flag'), '打包脚本没有改写构建标记');
+  must(src.includes('new Function'), '打包脚本缺少远程代码自检');
+  // 语法自检
+  new Function(src.replace(/^#!.*\n/, ''));
+  return '打包脚本就绪';
+});
+
+check('商店素材与文案齐全', () => {
+  const need = [
+    ['store/logo-300.png', 300, 300],
+    ['store/tile-440x280.png', 440, 280],
+    ['store/tile-1400x560.png', 1400, 560],
+    ['store/shot-1-discord.png', 1280, 800],
+    ['store/shot-2-telegram.png', 1280, 800],
+    ['store/shot-3-fluxer.png', 1280, 800],
+    ['store/shot-4-options.png', 1280, 800],
+    ['store/shot-5-panel.png', 1280, 800],
+  ];
+  for (const [rel, w, h] of need) {
+    const abs = path.join(ROOT, rel);
+    must(fs.existsSync(abs), '缺少素材 ' + rel);
+    // PNG IHDR: 宽高在字节 16..24
+    const buf = fs.readFileSync(abs);
+    const gw = buf.readUInt32BE(16);
+    const gh = buf.readUInt32BE(20);
+    must(gw === w && gh === h, `${rel} 尺寸是 ${gw}x${gh}，应为 ${w}x${h}`);
+  }
+  must(fs.existsSync(path.join(ROOT, 'store/listing-zh.md')), '缺少 store/listing-zh.md');
+  must(fs.existsSync(path.join(ROOT, 'store/listing-en.md')), '缺少 store/listing-en.md');
+  must(fs.existsSync(path.join(ROOT, 'docs/privacy.html')), '缺少隐私政策页 docs/privacy.html');
+  must(fs.existsSync(path.join(ROOT, 'SUBMIT-EDGE.md')), '缺少上架指南 SUBMIT-EDGE.md');
+
+  const privacy = fs.readFileSync(path.join(ROOT, 'docs/privacy.html'), 'utf8');
+  must(privacy.includes('隐私政策'), '隐私政策页缺少标题');
+  must(!/<script/i.test(privacy), '隐私政策页不应包含脚本（商店审核更省事）');
+  return '素材 + 文案 + 隐私政策齐全';
+});
+
+check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+
+  // 面板本体
+  must(content.includes("const PANEL_ID = 'dxt-panel'"), '缺少页内面板 dxt-panel');
+  must(content.includes('function buildPanel('), '缺少 buildPanel');
+  must(content.includes('function togglePanel('), '缺少 togglePanel');
+  must(css.includes('.dxt-panel'), 'content.css 缺少 .dxt-panel 样式');
+
+  // 悬浮按钮点击要打开面板，而不是跳转到设置页
+  must(/fab\.addEventListener\('click'[\s\S]{0,600}?togglePanel\(\)/.test(content), '点击悬浮按钮没有打开面板');
+  must(!/fab\.addEventListener\('click'[\s\S]{0,600}?openOptionsPage/.test(content), '点击悬浮按钮仍会跳到设置页');
+
+  // 面板必须包含「设置」与「更多设置」两块
+  must(content.includes("panelSection('设置')"), '面板缺少「设置」分区');
+  must(content.includes("'更多设置'"), '面板缺少「更多设置」分区');
+  must(content.includes('dxt-p-details'), '「更多设置」不是可折叠分区');
+
+  // 关键设置项都要能在面板里改
+  for (const k of ['enabled', 'target', 'provider', 'channelTranslate', 'outgoingEnabled', 'llmKey']) {
+    must(content.includes(`'${k}'`), '面板缺少设置项 ' + k);
+  }
+
+  // 面板写入设置走 storage.sync（与设置页同一份数据，改完立即生效）
+  must(/chrome\.storage\.sync\.set\(\{ \[key\]: value \}\)/.test(content), '面板没有通过 storage.sync 保存设置');
+
+  // 内容脚本需要语言/翻译源列表
+  const cs = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
+  must(cs.js.includes('shared/langs.js'), '内容脚本没有加载 shared/langs.js（面板下拉框会空）');
+  must(
+    cs.js.indexOf('shared/langs.js') < cs.js.indexOf('content/content.js'),
+    'shared/langs.js 必须排在 content.js 之前'
+  );
+
+  return '页内面板已接入（设置 + 更多设置）';
+});
+
 console.log('');
 for (const c of checks) {
   console.log((c.ok ? '✓ ' : '✗ ') + c.name + (c.detail ? ' — ' + c.detail : ''));
