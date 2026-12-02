@@ -5,7 +5,7 @@
 Automatically detects foreign-language messages in **Discord**, **Telegram Web** and **Fluxer** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.7-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 
 > Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`), and Fluxer (`fluxer.app` / `fluxer.com`). Desktop clients are not supported.
@@ -39,7 +39,8 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 - **Offline fallback**: when every network provider is down, click “Download built-in translation pack” once and the browser’s own translator works offline (Chrome/Edge 138+)
 - **Automatic failover**: if a provider fails, gets rate-limited or does not support a language pair, the next one is tried automatically; configured DeepL / Youdao / LibreTranslate / LLM endpoints join the rotation automatically
 - **Original preserved**: translations are appended in a “译” block; click it to collapse/expand
-- **In-page settings panel**: click the “译” button in the bottom-right corner to open a settings panel right on the page — a “Settings” section plus a collapsible “More settings” section (selection translation, pre-send translation, API keys, provider test, cache clearing). Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
+- **Draggable floating button**: the “译” button can be dragged anywhere with the mouse; it snaps to the nearest left/right edge on release and remembers its position (synced across tabs). Defaults to the **top-right corner**
+- **In-page settings panel**: click the “译” button to open a settings panel right on the page — a “Settings” section plus a collapsible “More settings” section (selection translation, pre-send translation, API keys, provider test, cache clearing). Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
 - **Cache**: identical text is requested only once — scrolling, paging and channel switching cost nothing extra
 - **Edit tracking**: edited messages are re-translated automatically
 - **Diagnostics**: the popup can copy a diagnostic report to help debug messages that were not translated
@@ -180,6 +181,13 @@ You need to be logged in and inside a channel. Fluxer support relies on `data-fl
 **Why are Telegram quoted messages not translated?**
 On Telegram only message bodies and media captions are translated; quotes and link cards are not supported yet.
 
+**What does the auto updater (`install-autoupdate.bat`) do?**
+Run it once and, at every logon (plus an optional scheduled task), it checks the latest GitHub release and copies the new
+files over the extension folder. It only replaces files — **it cannot click "Reload" for you**, because the extensions
+page does not accept automation. After an update, click Reload on `chrome://extensions` or `edge://extensions` and refresh
+the chat page. Logs live in `%LOCALAPPDATA%\dxt-updater\update.log`. If you get an access-denied error, right-click the bat
+and run it as administrator, or call `tools/install-autoupdate.ps1` from PowerShell directly.
+
 ---
 
 ## Development
@@ -257,7 +265,7 @@ git remote add origin https://github.com/<your-name>/discord-web-translator.git
 git push -u origin main
 ```
 
-For a release, zip the repository root as `discord-translator-1.6.6.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
+For a release, zip the repository root as `discord-translator-1.6.7.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
 
 ---
 
