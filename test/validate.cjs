@@ -643,8 +643,12 @@ check('面板开关是圆形（空心 / 实心紫）', () => {
   must(/appearance:\s*none/.test(base), '开关没有去掉原生外观（appearance: none）');
   must(/border-radius:\s*50%/.test(base), '开关不是圆形');
   must(/background:\s*transparent/.test(base), '未开启状态不是空心（应有透明底 + 描边）');
-  must(/border:\s*2px solid/.test(base), '未开启状态缺少描边');
+  must(/border:\s*[\d.]+px solid/.test(base), '未开启状态缺少描边');
   must(!/accent-color/.test(base), '仍在用 accent-color（只能出方块，做不出圆形）');
+  // 尺寸要小巧，别喧宾夺主
+  const wm = base.match(/width:\s*(\d+)px/);
+  must(!!wm, '开关没有设置宽度');
+  must(Number(wm[1]) <= 16, `开关宽度 ${wm[1]}px 偏大，应 ≤ 16px`);
 
   const checked = (cssNoComments.match(/\.dxt-p-check:checked\s*\{[\s\S]*?\}/) || [''])[0];
   must(!!checked, '缺少 .dxt-p-check:checked 样式');

@@ -657,15 +657,15 @@
 /* 开关做成圆形：未开启是空心圆，开启是实心紫圆 */
 .dxt-p-check {
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   margin: 0;
   padding: 0;
   /* 去掉原生方块外观，自己画圆 */
   -webkit-appearance: none;
   appearance: none;
   border-radius: 50%;
-  border: 2px solid #c9ccd2;
+  border: 1.5px solid #c9ccd2;
   background: transparent;
   cursor: pointer;
   position: relative;
