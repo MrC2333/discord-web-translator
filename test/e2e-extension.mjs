@@ -474,7 +474,32 @@ async function httpJson(url) {
       record(false, 'Telegram Web K 翻译注入', '内容脚本未注入（页面可能未加载或被拦截）');
     }
 
-    // 6) 控制台错误收集（提前开启太麻烦，这里看扩展页面自身是否干净）
+    // 7) 构建标记：自托管版（本仓库源码）必须是 store=false，且弹窗入口能读到
+    //    注意：这一步在扩展页里执行，不能在普通网页上下文用 chrome.tabs
+    {
+      const targets = await httpJson(`http://127.0.0.1:${PORT}/json/list`);
+      const pt = targets.find((t) => /popup\/popup\.html/.test(t.url || ''));
+      if (pt?.webSocketDebuggerUrl) {
+        const pcdp = await CDP.connect(pt.webSocketDebuggerUrl).catch(() => null);
+        if (pcdp) {
+          const flag = await pcdp.eval(
+            `({ hasBuild: typeof DXT_BUILD === 'object' && DXT_BUILD !== null, store: !!(window.DXT_BUILD && window.DXT_BUILD.store) })`
+          );
+          record(
+            !!(flag && flag.hasBuild && flag.store === false),
+            '构建标记（自托管版 store=false）',
+            JSON.stringify(flag)
+          );
+          pcdp.ws.close();
+        } else {
+          record(false, '构建标记（自托管版 store=false）', '无法连接弹窗页');
+        }
+      } else {
+        record(false, '构建标记（自托管版 store=false）', '没有可用的弹窗页目标');
+      }
+    }
+
+    // 8) 控制台错误收集（提前开启太麻烦，这里看扩展页面自身是否干净）
     const errors = cdp.events.filter(
       (e) =>
         e.method === 'Runtime.exceptionThrown' ||
