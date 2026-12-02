@@ -77,6 +77,10 @@ async function init() {
 
   /* ---------- 更新检查 ---------- */
 
+  // 商店版由 Microsoft Edge 加载项商店负责更新：不查 GitHub、不下载 zip
+  const IS_STORE = typeof DXT_BUILD !== 'undefined' && !!DXT_BUILD.store;
+  const STORE_URL = (typeof DXT_BUILD !== 'undefined' && DXT_BUILD.storeUrl) || '';
+
   const DISMISS_KEY = 'dxt_update_dismiss';
   let updateInfo = null;
 
@@ -89,6 +93,11 @@ async function init() {
   }
 
   async function runUpdateCheck(force) {
+    if (IS_STORE) {
+      // 商店版：版本更新由浏览器在后台完成，这里只提示去看商店页
+      if (force) setStatus('商店版由 Microsoft Edge 加载项商店自动更新，无需手动下载。', 'ok');
+      return;
+    }
     let info = null;
     try {
       info = await chrome.runtime.sendMessage({ type: 'check-update', force: !!force });
@@ -156,6 +165,11 @@ async function init() {
   });
   $('checkUpdate').addEventListener('click', (e) => {
     e.preventDefault();
+    if (IS_STORE) {
+      if (STORE_URL) chrome.tabs.create({ url: STORE_URL });
+      else setStatus('商店版由 Microsoft Edge 加载项商店自动更新，无需手动检查。', 'ok');
+      return;
+    }
     $('checkUpdate').textContent = '检查中…';
     runUpdateCheck(true).finally(() => {
       $('checkUpdate').textContent = '检查更新';
@@ -163,7 +177,7 @@ async function init() {
   });
 
   // 打开弹窗时静默检查一次（有缓存，不会每次都请求）
-  runUpdateCheck(false);
+  if (!IS_STORE) runUpdateCheck(false);
 
   const tab = await activeDiscordTab();
   if (!tab) {
