@@ -2,6 +2,45 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.6] - 2026-12-02
+
+### 新增
+- **页内设置面板**：点右下角「译」按钮直接弹出设置面板，不用再跳到扩展的设置页
+  - 「设置」区：自动翻译开关、目标语言、翻译源、显示悬浮按钮、跳过目标语言、频道列表翻译
+  - 「更多设置」区（可折叠）：划词翻译开关、发送前翻译与目标语言、译文附带原文、Google 镜像地址、大模型（Base URL / API Key / 模型名）、腾讯混元、DeepL、有道、LibreTranslate
+  - 底部操作：翻译当前页、测试翻译源、清除缓存
+  - 所有改动直接写入 `chrome.storage.sync`，与设置页共用同一份数据，**改完立即生效**，内容脚本会自己重译
+  - 跟随页面深浅色主题；按 `Esc` 或点击面板外部收起
+- **快速开关保留**：按住 `Shift` 点击悬浮按钮、或在按钮上右键，仍然是原来的「一键开关自动翻译」
+- **Microsoft Edge 加载项商店上架准备**
+  - `tools/pack-store.cjs`：产出纯运行时的商店包 `dist-store/discord-translator-store-<ver>.zip`
+    - 只打 `manifest.json`、`background/`、`content/`、`popup/`、`options/`、`shared/`、`icons/`，不带测试、脚本、文档
+    - 自动移除 `downloads` 权限与 GitHub 域名（商店版用不到）
+    - 自检 MV3、无 `eval` / `new Function` / 远程脚本，任一不通过直接失败
+    - `--store-url` 可回填商店详情页地址
+  - `shared/build.js`：新增构建标记，`store=true` 时关闭扩展内的自更新链路
+    - 内容脚本不再排期检查更新
+    - `checkUpdate` 直接返回 `{ ok: false, store: true }`，不请求 GitHub
+    - 弹窗不显示「下载更新包」卡片，点「检查更新」改为提示由商店负责
+  - `tools/make-store-assets.py`：生成 300×300 徽标、440×280 与 1400×560 促销磁贴
+  - `tools/gen-store-shots.cjs`：用真实 Edge 渲染 1280×800 商店截图（Discord / Telegram / Fluxer / 面板 / 设置页）
+  - `tools/shot-panel.cjs`：单独渲染页内面板截图（深色 / 浅色）
+  - `docs/privacy.html`：可直接发布的隐私政策页（GitHub Pages 可用）
+  - `store/listing-zh.md` / `store/listing-en.md`：Partner Center 表单文案，逐字段可复制
+  - `SUBMIT-EDGE.md`：从注册开发者账号到提交审核的操作手册
+- `test/store-e2e.mjs`：把打好的商店包装进 Edge 跑一遍，验证 `store=true` 生效、不访问 GitHub、无 `downloads` 权限
+
+### 变更
+- 悬浮按钮的提示文案改为「点击打开设置（Shift+点击快速关闭）」
+- `shared/build.js` 作为内容脚本的第一个文件加载，弹窗与设置页也先引入它
+- 内容脚本新增依赖 `shared/langs.js`（面板的下拉框需要语言与翻译源列表）
+- 划词翻译的选区处理会忽略面板内部的鼠标事件，在面板里选文字不会触发划词翻译
+- CI 增加「商店包可构建」一步
+
+### 测试
+- `test/validate.cjs`：17 → 22 项（构建标记、商店版隔离、打包脚本、素材尺寸、页内面板）
+- `test/background.test.cjs`：33 → 35 项（商店版跳过更新、自托管版仍正常检查）
+
 ## [1.6.5] - 2026-12-01
 
 ### 修复
