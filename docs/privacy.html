@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>隐私政策 — Discord / Telegram / Fluxer 外语翻译器</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0 auto; max-width: 780px; padding: 40px 22px 80px;
+    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+    line-height: 1.75; color: #1f2023; background: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e3e5e8; background: #1e1f22; }
+    a { color: #7c9cff; }
+    code { background: #2b2d31; }
+    th { background: #2b2d31; }
+    td, th { border-color: #3f4147; }
+  }
+  h1 { font-size: 1.7em; margin-bottom: .2em; }
+  h2 { font-size: 1.2em; margin-top: 2em; border-bottom: 1px solid #8883; padding-bottom: .3em; }
+  .meta { color: #888; font-size: .9em; margin-top: 0; }
+  code { background: #f2f3f5; padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .95em; }
+  td, th { border: 1px solid #ddd; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f7f8fa; }
+  ul { padding-left: 1.4em; }
+  .note { border-left: 3px solid #5865f2; background: #5865f214; padding: 10px 14px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<h1>隐私政策</h1>
+<p class="meta">
+  适用于浏览器扩展「Discord / Telegram / Fluxer 外语翻译器」（扩展 ID 见商店详情页）<br />
+  最后更新：2026-12-02
+</p>
+
+<p class="note">
+  一句话版本：这个扩展不收集你的消息、不上传你的账号信息、不加载任何远程代码。
+  它只把「需要翻译的那段文字」发给你自己选择的翻译服务，然后把译文显示回页面。
+</p>
+
+<h2>1. 扩展做什么</h2>
+<p>
+  扩展在 Discord、Telegram Web（K / A 版）与 Fluxer 的网页里，识别出非目标语言的消息文本，
+  调用你选择的翻译服务把它翻译成目标语言，再以「译」标记的区块显示在原消息下方。
+  除此之外没有别的功能。
+</p>
+
+<h2>2. 扩展会处理哪些数据</h2>
+<table>
+  <tr><th>数据</th><th>用途</th><th>是否离开你的设备</th></tr>
+  <tr>
+    <td>页面上待翻译的消息文本（以及你在输入框里选择「发送前翻译」时输入的文本）</td>
+    <td>发给翻译服务以取得译文</td>
+    <td>是 —— 只发给你选定的翻译服务，见第 3 节</td>
+  </tr>
+  <tr>
+    <td>你的设置项（目标语言、翻译源、开关状态、你自行填写的 API Key）</td>
+    <td>记住你的偏好</td>
+    <td>否 —— 保存在浏览器本地 <code>chrome.storage</code></td>
+  </tr>
+  <tr>
+    <td>翻译结果缓存（原文与译文的短时缓存）</td>
+    <td>避免同一句话重复请求，节省你的翻译额度</td>
+    <td>否 —— 只在本机内存/本地存储中，随缓存过期清理</td>
+  </tr>
+</table>
+
+<p><strong>扩展不会</strong>读取或上传：你的账号密码、Cookie、私信列表以外的页面内容、浏览历史、剪贴板、
+设备标识符、位置信息。扩展不含任何统计 SDK、埋点、广告或用户画像代码。</p>
+
+<h2>3. 数据会发给谁</h2>
+<p>
+  译文由第三方翻译服务生成。扩展默认使用「自动」模式，会按可用性在下列服务之间切换；
+  你也可以在设置里固定某一个。消息文本只会发给<strong>实际被调用的那一个</strong>服务。
+</p>
+<ul>
+  <li>Google 翻译（<code>translate.googleapis.com</code>）</li>
+  <li>腾讯交互翻译 Transmart（<code>transmart.qq.com</code>）</li>
+  <li>Microsoft Bing 翻译（<code>cn.bing.com</code> / <code>www.bing.com</code>）</li>
+  <li>MyMemory（<code>api.mymemory.translated.net</code>）</li>
+  <li>DeepL（<code>api-free.deepl.com</code> / <code>api.deepl.com</code>，需要你自己的 API Key）</li>
+  <li>有道智云（<code>openapi.youdao.com</code>，需要你自己的 App Key）</li>
+  <li>腾讯混元（<code>api.hunyuan.cloud.tencent.com</code>，需要你自己的 API Key）</li>
+  <li>任意 OpenAI 兼容大模型接口（需要你自己填写地址与 Key）</li>
+  <li>你自行搭建的 LibreTranslate 实例（需要你自己填写地址）</li>
+  <li>浏览器内置翻译（Chrome / Edge 138+ 的 <code>Translator</code> API，在本地完成，不联网）</li>
+</ul>
+<p>
+  这些服务由各自的运营方独立提供，它们对数据的处理遵循各自的隐私政策，本扩展无法控制。
+  如果你对某句话的敏感性有顾虑，请改用「浏览器内置翻译」或「LibreTranslate 自建实例」，
+  这两条路径不会把文本发给任何第三方。
+</p>
+
+<h2>4. 权限说明</h2>
+<table>
+  <tr><th>权限</th><th>为什么需要</th></tr>
+  <tr>
+    <td><code>storage</code></td>
+    <td>保存你的设置与译文缓存。</td>
+  </tr>
+  <tr>
+    <td>站点访问权限（discord.com / web.telegram.org / fluxer.app / fluxer.com）</td>
+    <td>只有在这三个网站里注入内容脚本，才能读到消息文本并把译文插回去。扩展不在其他任何网站上运行。</td>
+  </tr>
+  <tr>
+    <td>翻译接口域名</td>
+    <td>让后台 Service Worker 能直接请求翻译服务；否则会被网页的 CORS / CSP 拦住。</td>
+  </tr>
+  <tr>
+    <td>可选权限（你在设置里填自定义接口地址时才会请求）</td>
+    <td>你填了自己的大模型 / LibreTranslate / Google 镜像地址时，扩展需要访问该地址才能调用它。不填就不会请求。</td>
+  </tr>
+</table>
+<p>商店版不申请 <code>downloads</code> 权限，也不访问 GitHub —— 版本更新由浏览器商店负责。</p>
+
+<h2>5. 远程代码</h2>
+<p>
+  扩展不加载、不执行任何远程代码。所有 JavaScript 都随扩展包一起分发，符合 Manifest V3 的要求。
+</p>
+
+<h2>6. 数据保留与删除</h2>
+<p>
+  扩展不设服务器，没有账号体系，也不保存任何可供我们查询的记录。你的设置与缓存都在你自己的浏览器里：
+</p>
+<ul>
+  <li>想清空缓存：在扩展弹窗里点「更多设置」，或直接卸载扩展。</li>
+  <li>卸载扩展时，浏览器会一并删除它写入的 <code>chrome.storage</code> 数据。</li>
+</ul>
+
+<h2>7. 儿童</h2>
+<p>本扩展不面向 13 岁以下儿童，也不会有意收集任何人的个人信息。</p>
+
+<h2>8. 政策变更</h2>
+<p>
+  如果本政策有实质变化，会更新本页顶部的日期，并在扩展的版本说明里注明。
+  继续使用即表示你接受更新后的政策。
+</p>
+
+<h2>9. 联系方式</h2>
+<p>
+  问题、疑问或数据相关的请求，请到
+  <a href="https://github.com/MrC2333/discord-web-translator/issues">GitHub Issues</a> 提出。
+</p>
+
+</body>
+</html>
