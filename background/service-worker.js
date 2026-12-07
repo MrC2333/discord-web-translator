@@ -1576,7 +1576,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.7.0' });
+    sendResponse({ ok: true, version: '1.7.1' });
     return;
   }
   if (msg.type === 'check-update') {
