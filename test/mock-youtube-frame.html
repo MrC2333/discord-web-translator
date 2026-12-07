@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="youtube" />
+  <title>Mock YouTube — 聊天在 iframe 里</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; background: #fff; color: #0f0f0f; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    iframe { border: 1px solid #d3d3d3; width: 420px; height: 320px; }
+  </style>
+</head>
+<body>
+  <h3>模拟「聊天在 iframe 里」的 YouTube 布局</h3>
+  <p>顶层帧看不到聊天输入框，诊断需要靠子框架回传。</p>
+  <iframe src="mock-youtube-send.html"></iframe>
+
+  <script src="harness.js"></script>
+  <script src="../shared/langs.js"></script>
+  <script src="../content/content.js"></script>
+</body>
+</html>

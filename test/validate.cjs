@@ -844,6 +844,32 @@ check('发送前翻译的写回策略（DOM 与内部模型同步）', () => {
   return 'insertText 优先 + input 补偿 + 发送兜底';
 });
 
+check('诊断包含发送框与子框架状态', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 发送框诊断
+  must(/function outgoingDiagnostics\(/.test(content), '缺少 outgoingDiagnostics');
+  must(/strategy: isDiscordLike\(\)/.test(content), '诊断没有报出写回策略顺序');
+  must(/editables = all\.slice/.test(content), '找不到输入框时没有列出 contenteditable 清单');
+  // 各站点都挂上
+  const attach = (content.match(/outgoing: outgoingDiagnostics\(\)/g) || []).length;
+  must(attach >= 4, 'outgoing 诊断覆盖的站点不足：' + attach);
+
+  // 子框架回传（YouTube 聊天在 iframe 里，顶层看不到输入框）
+  must(/function buildFrameState\(/.test(content), '缺少 buildFrameState');
+  must(/function reportFrameState\(/.test(content), '缺少 reportFrameState');
+  must(/__dxt: 'frame-state'/.test(content), '没有用 postMessage 回传子框架状态');
+  must(/function withFrames\(/.test(content), '缺少 withFrames 合并');
+  must(/startFrameReporting\(\);/.test(content), 'init 没有启动子框架上报');
+  // 同一子框架重复上报只保留最新
+  must(/frameStates\.findIndex/.test(content), '子框架状态没有去重');
+
+  // 回归用例
+  must(fs.existsSync(path.join(ROOT, 'test/mock-youtube-frame.html')), '缺少 iframe 布局的 mock');
+
+  return '发送框 + 子框架回传 + 去重';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

@@ -62,6 +62,13 @@
   - 原因：YouTube 的聊天在 iframe 里，manifest 对它是 `all_frames: true`，
     那个框架也执行了内容脚本，于是又长出一个悬浮按钮
   - 改为子框架只负责翻译、不注入任何界面元素（悬浮按钮、更新检查都不做）
+- **诊断信息新增「发送框」与「子框架」两块**
+  - `outgoing`：发送前翻译开关、目标语言、找到的输入框（标签/`id`/class/`data-a-target`）、
+    写回策略顺序、有没有发送按钮；找不到输入框时列出页面上所有 `contenteditable`
+  - `frames`：YouTube 的聊天在 iframe 里，顶层帧看不到输入框，
+    子框架会定期 `postMessage` 把自己的状态（含输入框信息）回传给顶层，诊断里一并汇总
+  - 同一个子框架反复上报只保留最新一份
+  - Discord / Fluxer / Twitch / YouTube 的诊断都带上了 `outgoing`
 - **诊断新增 data-flx 清单**：`复制诊断信息` 会带上页面上出现过的 `data-flx` 值（最多 40 条，
   含出现次数与文本样例），线上确认真实选择器时直接用这份清单
 - **每轮扫描预算**：`scanAll` 每轮最多新起 30 条翻译，可见的优先；
@@ -83,12 +90,13 @@
 ### 测试
 - `test/background.test.cjs`：35 → **43 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **43 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略）
+- `test/validate.cjs`：32 → **44 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
-- `tools/test-outgoing-yt-twitch.cjs` —— **6/6** 通过：输入框识别、发出译文而非原文、
+- `tools/test-outgoing-yt-twitch.cjs` —— **12/12** 通过：输入框识别、发出译文而非原文、
   悬浮按钮不重复，另加一条**反向验证**（只做模拟粘贴时，DOM 是译文而模型仍是原文 → 发出去是原文），
-  确保正例通过不是因为 mock 太宽松
+  确保正例通过不是因为 mock 太宽松；另有诊断用例（发送框信息、策略顺序、
+  iframe 布局下顶层能收到子框架回传的输入框信息）
 - 新增 `test/mock-youtube-send.html` / `test/mock-twitch-send.html`：带 paste 与 Enter 的发送 mock
 - 新增 `test/mock-youtube-light.html`：白底深字的浅色版，用于验证主题切换
 - 新增 `tools/test-youtube-chat.cjs`：普通消息、超级留言、带表情消息、中文跳过、诊断 —— **9/9** 通过

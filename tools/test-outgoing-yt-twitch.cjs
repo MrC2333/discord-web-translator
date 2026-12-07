@@ -212,6 +212,57 @@ class CDP {
       );
     }
 
+    // 诊断里要能看到发送框信息
+    {
+      await cdp.send('Page.navigate', {
+        url: 'file:///' + path.join(ROOT, 'test', 'mock-youtube-send.html').replace(/\\/g, '/'),
+      });
+      await sleep(2400);
+      const diag = await cdp.eval(`(() => {
+        const fn = chrome && chrome._onMessage;
+        if (typeof fn !== 'function') return { err: 'no listener' };
+        let out = null;
+        fn({ type: 'diagnose' }, {}, (r) => { out = r; });
+        return out;
+      })()`);
+      const og = diag && diag.outgoing;
+      record(!!og, '诊断包含发送框信息', og ? 'enabled=' + og.enabled : '无');
+      record(
+        !!(og && og.composer && /input/i.test(og.composer.id || '')),
+        '诊断能报出输入框',
+        og && og.composer ? og.composer.tag + '#' + og.composer.id : '未找到'
+      );
+      record(
+        !!(og && Array.isArray(og.strategy) && og.strategy[0] === 'insertText'),
+        '诊断报出写回策略顺序',
+        og && og.strategy ? og.strategy.join(' → ') : '无'
+      );
+    }
+
+    // 聊天在 iframe 里时，顶层诊断要能拿到子框架回传的输入框信息
+    {
+      await cdp.send('Page.navigate', {
+        url: 'file:///' + path.join(ROOT, 'test', 'mock-youtube-frame.html').replace(/\\/g, '/'),
+      });
+      await sleep(4200); // 等子框架上报（1.2 秒后首报）
+      const diag = await cdp.eval(`(() => {
+        const fn = chrome && chrome._onMessage;
+        if (typeof fn !== 'function') return { err: 'no listener' };
+        let out = null;
+        fn({ type: 'diagnose' }, {}, (r) => { out = r; });
+        return out;
+      })()`);
+      record(!!(diag && diag.inFrame === false), '顶层诊断标记 inFrame=false', diag ? String(diag.inFrame) : '无');
+      const frames = (diag && diag.frames) || [];
+      record(frames.length > 0, '顶层诊断收到子框架回传', frames.length + ' 份');
+      const fOg = frames[0] && frames[0].outgoing;
+      record(
+        !!(fOg && fOg.inFrame === true && fOg.composer),
+        '子框架回传里带着输入框信息',
+        fOg && fOg.composer ? fOg.composer.tag + '#' + fOg.composer.id : '无'
+      );
+    }
+
     // 悬浮按钮不应在子框架里重复出现：这里检查主页面只有 1 个
     await cdp.send('Page.navigate', {
       url: 'file:///' + path.join(ROOT, 'test', 'mock-youtube.html').replace(/\\/g, '/'),

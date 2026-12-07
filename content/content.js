@@ -2385,6 +2385,109 @@
     }));
     // 全站 data-flx 清单：线上确认真实命名用（最多 40 条，带出现次数与文本样例）
     d.flxTags = fluxerTagInventory(40);
+    d.outgoing = outgoingDiagnostics();
+    return d;
+  }
+
+  /* ---------------- 子框架状态回传 ---------------- */
+  // YouTube 的聊天在 iframe 里，顶层帧看不到那个输入框。
+  // 子框架定期把状态 postMessage 给顶层，顶层汇总进诊断信息。
+  const frameStates = [];
+  const FRAME_STATE_MAX = 4;
+  const FRAME_STATE_TTL = 15000;
+
+  function buildFrameState() {
+    try {
+      return {
+        at: Date.now(),
+        site: SITE,
+        url: location.href.slice(0, 100),
+        counts: {
+          rows: document.querySelectorAll(YOUTUBE_ROW + ',' + TWITCH_ROW).length,
+          translated: document.querySelectorAll('.' + TRANS_CLS).length,
+        },
+        outgoing: outgoingDiagnostics(),
+      };
+    } catch (e) {
+      return { at: Date.now(), error: String((e && e.message) || e) };
+    }
+  }
+
+  function reportFrameState() {
+    if (!IN_FRAME) return;
+    try {
+      window.top.postMessage({ __dxt: 'frame-state', state: buildFrameState() }, '*');
+    } catch {
+      /* 跨域拿不到 top 就放弃，不影响翻译 */
+    }
+  }
+
+  function startFrameReporting() {
+    if (!IN_FRAME) {
+      // 顶层：接收子框架回传
+      window.addEventListener('message', (ev) => {
+        const d = ev.data;
+        if (!d || d.__dxt !== 'frame-state' || !d.state) return;
+        // 同一个子框架反复上报时只保留最新一份，避免诊断里出现重复条目
+        const key = (d.state.site || '') + '|' + (d.state.url || '');
+        const idx = frameStates.findIndex((s) => (s.site || '') + '|' + (s.url || '') === key);
+        if (idx >= 0) frameStates.splice(idx, 1);
+        frameStates.push(d.state);
+        while (frameStates.length > FRAME_STATE_MAX) frameStates.shift();
+      });
+      return;
+    }
+    // 子框架：先报一次，之后每 4 秒刷一次
+    setTimeout(reportFrameState, 1200);
+    setInterval(reportFrameState, 4000);
+  }
+
+  /** 把子框架的状态合并进诊断结果 */
+  function withFrames(d) {
+    if (!d || typeof d !== 'object') return d;
+    d.inFrame = IN_FRAME;
+    const fresh = frameStates.filter((s) => s && Date.now() - (s.at || 0) < FRAME_STATE_TTL);
+    if (fresh.length) d.frames = fresh;
+    return d;
+  }
+
+  /** 发送前翻译的诊断：输入框找没找到、按什么顺序写、有没有发送按钮 */
+  function outgoingDiagnostics() {
+    const d = {
+      enabled: !!settings.outgoingEnabled,
+      target: settings.outgoingTarget || settings.target,
+      inFrame: IN_FRAME,
+      strategy: isDiscordLike() ? ['paste', 'insertText', 'dom'] : ['insertText', 'paste', 'dom'],
+    };
+    try {
+      const all = Array.from(document.querySelectorAll('[contenteditable]'));
+      const usable = all.filter((el) => el.getAttribute('contenteditable') === 'true' && el.getAttribute('role') !== 'searchbox');
+      d.editableCount = all.length;
+      d.composerCount = usable.length;
+      const el = usable[0];
+      if (el) {
+        d.composer = {
+          tag: (el.tagName || '').toLowerCase(),
+          id: el.id || '',
+          cls: String(el.className || '').slice(0, 60),
+          atarget: el.getAttribute('data-a-target') || '',
+          flx: el.getAttribute('data-flx') || '',
+          text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+        };
+        d.sendButton = !!findSendButton();
+      } else {
+        // 没找到输入框：把所有 contenteditable 列出来，帮助定位真实结构
+        d.editables = all.slice(0, 8).map((e) => ({
+          tag: (e.tagName || '').toLowerCase(),
+          id: e.id || '',
+          ce: e.getAttribute('contenteditable'),
+          role: e.getAttribute('role') || '',
+          atarget: e.getAttribute('data-a-target') || '',
+        }));
+      }
+    } catch (e) {
+      d.error = String((e && e.message) || e);
+    }
     return d;
   }
 
@@ -2433,6 +2536,7 @@
         text: extractTwitchText(r).slice(0, 60),
         trans: ((r.querySelector('.' + TRANS_CLS) || {}).textContent || '').slice(0, 60),
       })),
+      outgoing: outgoingDiagnostics(),
     };
     if (!rows.length) {
       // 选择器没命中：把真实存在的 data-a-target 列出来，便于修正
@@ -2492,6 +2596,11 @@
         text: extractYouTubeText(r).slice(0, 60),
         trans: ((r.querySelector('.' + TRANS_CLS) || {}).textContent || '').slice(0, 60),
       })),
+      outgoing: outgoingDiagnostics(),
+      // 聊天在 iframe 里时，本帧看不到输入框，需要看 frames 里那一份
+      chatFrames: Array.from(document.querySelectorAll('iframe')).filter((f) =>
+        /\/live_chat/.test(f.getAttribute('src') || '')
+      ).length,
     };
     if (!rows.length) {
       // 选择器没命中：把真实存在的 yt-* 标签与 id 列出来
@@ -2502,10 +2611,10 @@
   }
 
   function collectDiagnostics() {
-    if (isYouTube()) return collectYouTubeDiagnostics();
-    if (isTwitch()) return collectTwitchDiagnostics();
-    if (isTelegram()) return collectTelegramDiagnostics();
-    if (isFluxer()) return collectFluxerDiagnostics();
+    if (isYouTube()) return withFrames(collectYouTubeDiagnostics());
+    if (isTwitch()) return withFrames(collectTwitchDiagnostics());
+    if (isTelegram()) return withFrames(collectTelegramDiagnostics());
+    if (isFluxer()) return withFrames(collectFluxerDiagnostics());
     const all = Array.from(document.querySelectorAll(MSG_SEL)).map((li) => ({
       id: li.id,
       reply: !!li.querySelector(QUOTE_SEL),
@@ -2562,6 +2671,7 @@
       provider: settings.provider,
       target: settings.target,
       fab: !!document.querySelector('.dxt-fab'),
+      outgoing: outgoingDiagnostics(),
       counts: {
         rows: document.querySelectorAll(MSG_SEL).length,
         contents: document.querySelectorAll(CONTENT_SEL).length,
@@ -4177,6 +4287,7 @@
 
     // 子框架只负责翻译，不注入任何界面元素（否则 iframe 里会多出一个悬浮按钮）
     if (!IN_FRAME && settings.showFab !== false) ensureFab();
+    startFrameReporting();
     applyEnabled();
 
     // 打开页面后静默检查更新，并定期复查（SPA 常驻时也能发现新版本）
