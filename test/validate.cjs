@@ -602,20 +602,29 @@ check('Fluxer 论坛帖子列表翻译', () => {
   must(/function processFluxerPostCard\(/.test(content), '缺少 processFluxerPostCard');
   must(/fluxerPostScan\(force\);/.test(content), 'fluxerScan 没有调用 fluxerPostScan');
 
+  must(/FLUXER_POST_BODY/.test(content), '缺少纯摘要选择器（preview-text）');
+
+  // 选择器必须按线上真实命名（forum.forum-post-card.*），且不能只用 *="thread"
+  // （外层 threads.thread-split-view.split 会让所有卡片被误判为嵌套而全部跳过）
+  must(/post-card/.test(content), '卡片选择器没有覆盖 post-card');
+  must(!/\[data-flx\*="thread"\]/.test(content), '卡片选择器仍包含裸 thread 匹配（会命中 split view）');
+
   // 结构兜底：命名不匹配时也要能翻
   must(/结构兜底/.test(content), '缺少结构兜底逻辑');
   // 译文要插到目标元素后面（卡片有 line-clamp，塞进去会被裁掉）
   must(/insertBefore\(makeTransBlock/.test(content), '帖子译文没有插到目标元素之后');
-  // 作者名不能被翻译
-  must(/FLUXER_POST_SKIP/.test(content), '缺少跳过规则（作者名/时间/按钮）');
+  // 作者名不能被翻译，card-preview 里还要剥离作者前缀
+  must(/FLUXER_POST_SKIP/.test(content), '缺少跳过规则（作者名/时间/页脚/按钮）');
+  must(/startsWith\(author\)/.test(content), 'card-preview 没有剥离作者名前缀');
 
   // 诊断里要能拿到 data-flx 清单，便于线上定位真实命名
   must(/function fluxerTagInventory\(/.test(content), '缺少 data-flx 清单函数');
   must(/d\.flxTags = fluxerTagInventory/.test(content), '诊断没有输出 data-flx 清单');
 
   // mock 里要有帖子卡片，保证测试有对象
-  must(/forum-post-item\.title/.test(mock), 'mock-fluxer.html 缺少帖子标题');
-  must(/forum-post-item\.preview/.test(mock), 'mock-fluxer.html 缺少帖子摘要');
+  must(/forum\.forum-post-card\.card-title/.test(mock), 'mock-fluxer.html 缺少真实命名的帖子标题');
+  must(/forum\.forum-post-card\.preview-text/.test(mock), 'mock-fluxer.html 缺少真实命名的帖子摘要');
+  must(/forum\.forum-post-card\.card-author/.test(mock), 'mock-fluxer.html 缺少作者节点');
 
   return '帖子卡片 + 结构兜底 + data-flx 诊断';
 });

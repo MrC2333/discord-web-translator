@@ -44,12 +44,24 @@
   // 不是 [data-flx-message-id] 消息行，所以需要单独处理。
   // 真实构建的命名无法离线验证，这里先按 data-flx 里含 post / thread / topic 找卡片，
   // 找不到再用结构兜底（见 fluxerPostTargets）。
-  const FLUXER_POST_CARD = '[data-flx*="post"], [data-flx*="thread"], [data-flx*="topic"]';
-  const FLUXER_POST_TITLE = '[data-flx*="title"], [data-flx*="heading"]';
-  const FLUXER_POST_PREVIEW =
-    '[data-flx*="preview"], [data-flx*="snippet"], [data-flx*="excerpt"], [data-flx*="summary"], [data-flx*="body"]';
+  // 真实命名（来自线上诊断的 flxTags）：
+  //   forum.forum-post-card.card / card-body / card-main / card-text / card-header
+  //   forum.forum-post-card.card-title   帖子标题
+  //   forum.forum-post-card.card-preview 作者 + 摘要（含作者名，不能整段翻）
+  //   forum.forum-post-card.preview-text 纯摘要正文
+  //   forum.forum-post-card.card-author  作者名
+  //   forum.forum-post-card.card-footer  消息数 / 时间
+  // 注意不能只写 *="thread"：外层 split view 是 threads.thread-split-view.split，
+  // 会把所有卡片都当成「嵌套」而全部跳过。
+  const FLUXER_POST_CARD =
+    '[data-flx*="post-card"], [data-flx*="forum-post"], [data-flx*="thread-item"], [data-flx*="topic-item"]';
+  const FLUXER_POST_TITLE = '[data-flx*="card-title"], [data-flx*="post-title"], [data-flx*="card-heading"]';
+  // 纯正文优先；card-preview 是「作者 + 正文」，只在没有 preview-text 时兜底使用
+  const FLUXER_POST_BODY = '[data-flx*="preview-text"], [data-flx*="post-preview-text"]';
+  const FLUXER_POST_PREVIEW = '[data-flx*="card-preview"], [data-flx*="post-preview"]';
   // 结构兜底时排除这些：作者名、计数、时间、按钮、图标
-  const FLUXER_POST_SKIP = '[data-flx*="author"], [data-flx*="username"], time, button, a, svg, img';
+  const FLUXER_POST_SKIP =
+    '[data-flx*="author"], [data-flx*="username"], [data-flx*="footer"], [data-flx*="timestamp"], time, button, a, svg, img';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -1353,7 +1365,14 @@
       out.push(el);
     };
     card.querySelectorAll(FLUXER_POST_TITLE).forEach(push);
-    card.querySelectorAll(FLUXER_POST_PREVIEW).forEach(push);
+
+    // 摘要：优先纯正文节点；没有时退回「作者 + 正文」节点，并在翻译前剥掉作者名
+    const bodies = Array.from(card.querySelectorAll(FLUXER_POST_BODY));
+    if (bodies.length) {
+      bodies.forEach(push);
+    } else {
+      card.querySelectorAll(FLUXER_POST_PREVIEW).forEach(push);
+    }
 
     // 结构兜底：data-flx 没按预期命名时，取「叶子节点里的长文本」。
     // 作者名/计数/时间都很短，长度门槛能挡掉大部分误伤。
@@ -1385,7 +1404,13 @@
     try {
       for (const el of targets) {
         if (!el.isConnected) continue;
-        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        let text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        // card-preview 里作者名和正文在同一行：把开头的作者名去掉，避免译文混入人名
+        const authorEl = card.querySelector('[data-flx*="author"]');
+        const author = authorEl ? (authorEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        if (author && text.startsWith(author)) {
+          text = text.slice(author.length).replace(/^[\s:：\-–—]+/, '').trim();
+        }
         if (!text || !shouldTranslate(text)) continue;
         const res = await requestTranslation(text, true);
         if (!alive || !res || !res.ok) continue;

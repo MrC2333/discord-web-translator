@@ -152,34 +152,58 @@ class CDP {
     await sleep(2500);
 
     const state = await cdp.eval(`(() => {
-      const SEL = '#forum-list [data-flx*="post"], #forum-list [data-flx*="thread"]';
-      // 只取最外层卡片（标题/摘要元素本身也带 post 字样）
+      const SEL = '#forum-list [data-flx*="post-card"], #forum-list [data-flx*="forum-post"]';
       const cards = Array.from(document.querySelectorAll(SEL)).filter(
         (el) => !(el.parentElement && el.parentElement.closest(SEL))
       );
       const inCards = cards.map((c) => ({
         flx: c.getAttribute('data-flx'),
+        text: (c.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60),
         trans: Array.from(c.querySelectorAll('.dxt-trans')).map((t) => t.textContent.trim()),
       }));
-      const authorTrans = Array.from(document.querySelectorAll('[data-flx$="author"] .dxt-trans')).length;
-      return { cardCount: cards.length, inCards, authorTrans };
+      const authorTrans = Array.from(document.querySelectorAll('[data-flx*="author"] .dxt-trans')).length;
+      const footerTrans = Array.from(document.querySelectorAll('[data-flx*="footer"] .dxt-trans')).length;
+      return { cardCount: cards.length, inCards, authorTrans, footerTrans };
     })()`);
 
-    record(!!(state && state.cardCount >= 3), '识别到帖子卡片', state ? state.cardCount + ' 张' : '无');
+    record(!!(state && state.cardCount >= 4), '识别到帖子卡片', state ? state.cardCount + ' 张' : '无');
 
     const withTrans = (state?.inCards || []).filter((c) => c.trans.length > 0);
-    record(withTrans.length >= 3, '帖子卡片出现译文', withTrans.length + '/' + (state?.cardCount || 0));
+    record(
+      withTrans.length >= (state?.cardCount || 0),
+      '帖子卡片出现译文',
+      withTrans.length + '/' + (state?.cardCount || 0)
+    );
 
-    const titled = (state?.inCards || []).find((c) => c.flx.includes('forum-post-item') && c.trans.length >= 2);
+    const titled = (state?.inCards || []).find(
+      (c) => c.text.includes('Ultimate Edition') && c.trans.length >= 2
+    );
     record(!!titled, '标题与摘要分别翻译', titled ? titled.trans.length + ' 段译文' : '未找到');
 
-    // 命名不符合约定的那张（thread-item）应走结构兜底
-    const fallback = (state?.inCards || []).find((c) => c.flx.includes('thread-item'));
-    record(!!(fallback && fallback.trans.length > 0), '结构兜底生效（thread-item 卡片）', fallback ? fallback.trans.length + ' 段译文' : '无');
+    // 内层命名不规范的那张：标题/摘要选择器都命中不了，应走结构兜底
+    const fallback = (state?.inCards || []).find((c) => c.text.includes('DLSS booster'));
+    record(
+      !!(fallback && fallback.trans.length > 0),
+      '结构兜底生效（内层命名不规范的卡片）',
+      fallback ? fallback.trans.length + ' 段译文' : '未找到该卡片'
+    );
 
-    record(state?.authorTrans === 0, '作者名没有被翻译', String(state?.authorTrans ?? '?'));
+    // 作者名与页脚（消息数/时间）都不能被翻译
+    record(
+      state?.authorTrans === 0 && state?.footerTrans === 0,
+      '作者名与页脚没有被翻译',
+      `author=${state?.authorTrans ?? '?'} footer=${state?.footerTrans ?? '?'}`
+    );
 
-    // 诊断里要有 data-flx 清单
+    // 只有 card-preview（作者名和正文同一行）的卡片：译文里不能混入作者名
+    const mixed = (state?.inCards || []).find((c) => c.text.includes('PS5 game save'));
+    const leaked = mixed ? mixed.trans.some((t) => /TheAveragePr/i.test(t)) : true;
+    record(
+      !!(mixed && mixed.trans.length > 0 && !leaked),
+      'card-preview 兜底时译文不含作者名',
+      mixed ? mixed.trans.map((t) => t.slice(0, 40)).join(' | ') : '未找到该卡片'
+    );
+
     // mock 的 sendMessage 不实现 diagnose，直接调内容脚本注册的监听器
     const diag = await cdp.eval(`(() => {
       const fn = chrome && chrome._onMessage;

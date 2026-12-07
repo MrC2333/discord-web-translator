@@ -128,22 +128,68 @@
     </div>
   </div>
 
-  <!-- 论坛 / 帖子列表（卡片式，不是消息行）：用于验证帖子标题与摘要的翻译 -->
+  <!-- 论坛 / 帖子列表（卡片式）：data-flx 命名按线上诊断的真实值 -->
   <div id="forum-list" style="max-width:760px;margin:20px auto;padding:10px">
-    <div data-flx="channel.forum-post-item.div" style="border:1px solid #2b2d31;border-radius:8px;padding:10px;margin-bottom:10px">
-      <div data-flx="channel.forum-post-item.title" style="font-weight:600;margin-bottom:4px">Ultimate Edition Unlocker and Patcher</div>
-      <div data-flx="channel.forum-post-item.preview" style="font-size:13px;color:#b5bac1">Works with release builds. Working on making it build-agnostic but the compiler is giving me a hard time about entitlement checks</div>
-      <div data-flx="channel.forum-post-item.author" style="font-size:12px;color:#949ba4">newrmynd</div>
-    </div>
-    <div data-flx="channel.forum-post-item.div" style="border:1px solid #2b2d31;border-radius:8px;padding:10px;margin-bottom:10px">
-      <div data-flx="channel.forum-post-item.title" style="font-weight:600;margin-bottom:4px">Custom car mods (work in progress)</div>
-      <div data-flx="channel.forum-post-item.preview" style="font-size:13px;color:#b5bac1">Trying to port cars from the previous game through RPF conversion. It is looking good but still a work in progress</div>
-      <div data-flx="channel.forum-post-item.author" style="font-size:12px;color:#949ba4">Zelbrad</div>
-    </div>
-    <!-- 命名不符合约定的卡片：走结构兜底 -->
-    <div data-flx="channel.thread-item.div" style="border:1px solid #2b2d31;border-radius:8px;padding:10px">
-      <span style="font-weight:600">PS5 game save to PC port</span>
-      <p>Follow the instructions and export location is the game save folder. Transferred the save to PC in about fifteen minutes</p>
+    <!-- 外层 split view：名字里含 thread，不能因此把所有卡片当成嵌套跳过 -->
+    <div data-flx="threads.thread-split-view.split">
+      <div data-flx="forum.forum-post-card.card">
+        <div data-flx="forum.forum-post-card.card-body">
+          <div data-flx="forum.forum-post-card.card-main">
+            <div data-flx="forum.forum-post-card.card-text">
+              <div data-flx="forum.forum-post-card.card-header">
+                <div data-flx="forum.forum-post-card.card-title">Ultimate Edition Unlocker and Patcher</div>
+              </div>
+              <div data-flx="forum.forum-post-card.card-preview">
+                <span data-flx="forum.forum-post-card.card-author">newrmynd</span>
+                <span data-flx="forum.forum-post-card.preview-text">Works with release builds. Working on making it build-agnostic but the compiler is giving me a hard time about entitlement checks</span>
+              </div>
+              <div data-flx="forum.forum-post-card.card-footer">35 条消息 · 10 分钟</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div data-flx="forum.forum-post-card.card">
+        <div data-flx="forum.forum-post-card.card-body">
+          <div data-flx="forum.forum-post-card.card-main">
+            <div data-flx="forum.forum-post-card.card-text">
+              <div data-flx="forum.forum-post-card.card-header">
+                <div data-flx="forum.forum-post-card.card-title">Custom car mods (work in progress)</div>
+              </div>
+              <div data-flx="forum.forum-post-card.card-preview">
+                <span data-flx="forum.forum-post-card.card-author">Zelbrad</span>
+                <span data-flx="forum.forum-post-card.preview-text">Trying to port cars from the previous game through RPF conversion. It is looking good but still a work in progress</span>
+              </div>
+              <div data-flx="forum.forum-post-card.card-footer">4 条消息 · 35 分钟</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 内层命名不规范的卡片：标题/摘要选择器都命中不了，走结构兜底 -->
+      <div data-flx="forum.forum-post-card.card">
+        <div data-flx="weird.unknown-header">
+          <span style="font-weight:600">DLSS booster and mod menu</span>
+        </div>
+        <p>Been working on a larp booster that also provides frame generation and a complete mod menu under the hood</p>
+      </div>
+
+      <!-- 没有 preview-text 的卡片：只能退回 card-preview，译文要把作者名剥掉 -->
+      <div data-flx="forum.forum-post-card.card">
+        <div data-flx="forum.forum-post-card.card-body">
+          <div data-flx="forum.forum-post-card.card-main">
+            <div data-flx="forum.forum-post-card.card-text">
+              <div data-flx="forum.forum-post-card.card-header">
+                <div data-flx="forum.forum-post-card.card-title">PS5 game save to PC port</div>
+              </div>
+              <div data-flx="forum.forum-post-card.card-preview">
+                <span data-flx="forum.forum-post-card.card-author">TheAveragePr</span>
+                Follow the instructions and export location is the game save folder. Transferred the save to PC in about fifteen minutes
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
