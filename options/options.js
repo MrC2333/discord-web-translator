@@ -120,8 +120,13 @@ async function applyForm() {
   const okLlm = await ensureHostPermission(s.llmBase);
   const okLibre = s.libreUrl ? await ensureHostPermission(s.libreUrl) : true;
   const okGoogle = s.googleUrl ? await ensureHostPermission(s.googleUrl) : true;
+  // 语音识别接口多半是自建服务（localhost / 局域网），同样需要单独授权
+  const okAsr = s.asrBase ? await ensureHostPermission(s.asrBase) : true;
   if ((!okLlm && s.provider === 'llm') || (!okLibre && s.libreUrl) || (!okGoogle && s.googleUrl)) {
     setSaveHint('未授予访问该接口地址的权限，对应翻译源可能失败。', 'err');
+  }
+  if (!okAsr) {
+    setSaveHint('未授予访问语音识别接口的权限，主播语音可能无法工作。', 'err');
   }
   await chrome.storage.sync.set(s);
   return s;

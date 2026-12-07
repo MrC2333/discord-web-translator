@@ -3342,12 +3342,33 @@
   }
 
   /** 立即写入一个设置项（内容脚本的 onChanged 会接着处理重译等联动） */
+  /** 给自定义接口地址申请访问权限（自建的 ASR 常在本机 / 局域网） */
+  async function ensureOriginPermission(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return true;
+      const origin = u.origin + '/*';
+      if (!chrome.permissions || !chrome.permissions.request) return true;
+      if (await chrome.permissions.contains({ origins: [origin] })) return true;
+      return await chrome.permissions.request({ origins: [origin] });
+    } catch {
+      // 拿不到用户手势时 request 会抛错，交给设置页补授权即可
+      return false;
+    }
+  }
+
   async function panelSave(key, value) {
     panelVals[key] = value;
     panelSelfSave = true;
     try {
       await chrome.storage.sync.set({ [key]: value });
-      panelStatus('已保存');
+      if (key === 'asrBase' && value) {
+        const ok = await ensureOriginPermission(value);
+        if (!ok) panelStatus('已保存；需在设置页授权访问该地址', 'err');
+        else panelStatus('已保存');
+      } else {
+        panelStatus('已保存');
+      }
     } catch (e) {
       panelStatus('保存失败：' + ((e && e.message) || e), 'err');
     } finally {
