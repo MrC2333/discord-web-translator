@@ -3868,6 +3868,11 @@
     true
   );
 
+  /** Discord 的编辑器是 Slate，只有模拟粘贴能同步它的内部模型 */
+  function isDiscordLike() {
+    return SITE === 'discord';
+  }
+
   function composerFromTarget(t) {
     if (!t || t.nodeType !== 1 || !t.closest) return null;
     const el = t.closest('[contenteditable="true"]');
@@ -3923,22 +3928,76 @@
       }
     };
 
-    // 只走「模拟粘贴」：这是唯一能让 Slate 真正更新内部模型的方式。
-    // execCommand 只会改 DOM，模型不同步会导致之后发送/编辑错乱甚至崩溃。
-    for (let attempt = 0; attempt < 2; attempt++) {
-      selectAll();
-      await sleep(150); // 等 selectionchange 传播，Slate 才会把选区同步成全选
+    // 不同站点的编辑器「把 DOM 同步到内部模型」的方式不一样，所以按顺序试几种写法，
+    // 只要 DOM 对上了就停。特别注意 YouTube：它的输入框只在 input 事件里读 DOM，
+    // 只做「模拟粘贴」会改掉 DOM 但模型还是原文，发出去就成了原文。
+    //
+    //   insertText : execCommand 原生编辑命令，会派发 beforeinput/input，
+    //                大多数编辑器（YouTube 的 Polymer、Twitch、Telegram）靠它同步
+    //   paste      : 模拟粘贴，Slate 系（Discord）唯一可靠的方式
+    //   dom        : 直接改 DOM 再补一个 input 事件，最后的兜底
+    const order = isDiscordLike() ? ['paste', 'insertText', 'dom'] : ['insertText', 'paste', 'dom'];
+
+    const fireInput = () => {
       try {
+        composer.dispatchEvent(
+          new InputEvent('input', {
+            bubbles: true,
+            inputType: 'insertText',
+            data: text,
+          })
+        );
+      } catch {
+        try {
+          composer.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+
+    const apply = (mode) => {
+      if (mode === 'insertText') {
+        let ok = false;
+        try {
+          ok = document.execCommand('insertText', false, text);
+        } catch {
+          ok = false;
+        }
+        // execCommand 返回 false 时 DOM 可能没变，交给调用方的校验决定是否继续
+        return ok;
+      }
+      if (mode === 'paste') {
         const dt = new DataTransfer();
         dt.setData('text/plain', text);
         composer.dispatchEvent(
           new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })
         );
-      } catch {
-        /* 换一次重试 */
+        return true;
       }
-      await sleep(100);
-      if (sameTextClient(current(), text)) return true;
+      // dom：直接写，再补 input 让站点自己去读
+      composer.textContent = text;
+      fireInput();
+      return true;
+    };
+
+    for (const mode of order) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        selectAll();
+        await sleep(mode === 'paste' ? 150 : 50); // 粘贴要等 selectionchange 传播
+        try {
+          apply(mode);
+        } catch {
+          /* 换下一种写法 */
+        }
+        await sleep(120);
+        if (sameTextClient(current(), text)) {
+          // dom 写法绕过了原生事件，这里补一次 input 帮站点同步模型；
+          // insertText / paste 已经派发过，不再重复（避免重复插入）
+          if (mode === 'dom') fireInput();
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -3968,24 +4027,77 @@
       await sleep(40);
     }
     await sleep(150); // 再留一帧给 React/Slate 提交内部状态
-    try {
-      el.focus();
-      el.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          code: 'Enter',
-          keyCode: 13,
-          which: 13,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
-    } catch {
-      /* ignore */
+
+    const readNow = () => {
+      const node = composer.isConnected ? composer : el;
+      return (node.innerText || '').replace(/\u200b/g, '').trim();
+    };
+    const cleared = () => {
+      const now = readNow();
+      return !now || !sameTextClient(now, expected || '');
+    };
+    const pressEnter = (type) => {
+      try {
+        el.focus();
+        el.dispatchEvent(
+          new KeyboardEvent(type, {
+            key: 'Enter',
+            code: 'Enter',
+            keyCode: 13,
+            which: 13,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    pressEnter('keydown');
+    await sleep(220);
+
+    // 有些站点的输入框不响应合成的 keydown，但会响应 keypress 或发送按钮。
+    // 只在「文字还留在输入框里」时才补，避免重复发送。
+    if (!cleared()) {
+      pressEnter('keypress');
+      await sleep(200);
     }
+    if (!cleared()) {
+      const btn = findSendButton();
+      if (btn) {
+        try {
+          btn.click();
+        } catch {
+          /* ignore */
+        }
+        await sleep(200);
+      }
+    }
+
     setTimeout(() => {
       outgoingBusy = false;
     }, 400);
+  }
+
+  /** 找发送按钮（YouTube / Twitch 的输入框对合成 Enter 不一定买账） */
+  function findSendButton() {
+    const selectors = [
+      'yt-live-chat-message-input-renderer #send-button',
+      '#send-button',
+      '[data-a-target="chat-send-button"]',
+      'button[data-test-selector="chat-send-button"]',
+    ];
+    for (const sel of selectors) {
+      try {
+        const el = document.querySelector(sel);
+        if (el && !el.disabled) return el;
+      } catch {
+        /* ignore */
+      }
+    }
+    return null;
   }
 
   async function handleOutgoingEnter(e) {

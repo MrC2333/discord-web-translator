@@ -27,27 +27,44 @@
 <script src="../shared/langs.js"></script>
 <script src="../content/content.js"></script>
 <script>
-  // 模拟 Twitch 的发送逻辑：在自己的输入框上监听 Enter
+  // 模拟真实站点（YouTube / Twitch）的输入框：内部维护一份 model，
+  // 只有收到 input 事件才把 DOM 同步到 model，发送时用的是 model 而不是 DOM。
+  // 这正是「看到译文了，发出去还是原文」的成因：合成 paste 只改 DOM，不产生 input。
   (function () {
     const input = document.getElementById('input');
     const log = document.getElementById('sent');
     window.__sent = [];
-    // 真实站点（YouTube / Twitch）都会自己处理 paste 把内容写进编辑器，
-    // 这里也模拟一份，否则合成的 paste 事件不会真的插入文本
+    let model = '';
+
+    input.addEventListener('input', function () {
+      model = (input.innerText || '').replace(/\u200b/g, '').trim();
+    });
+
     input.addEventListener('paste', function (e) {
       e.preventDefault();
       const dt = e.clipboardData || window.clipboardData;
-      const text = dt ? dt.getData('text/plain') : '';
-      input.innerText = text;
+      input.innerText = dt ? dt.getData('text/plain') : '';
+      // 故意不同步 model：真实站点的模型靠 input 事件更新
     });
+
+    function doSend() {
+      window.__sent.push(model);
+      log.textContent = window.__sent.map(function (t, i) { return (i + 1) + '. ' + t; }).join('\n');
+      input.innerText = '';
+      model = '';
+    }
+
     input.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.shiftKey) return;
       e.preventDefault();
-      const text = (input.innerText || '').trim();
-      window.__sent.push(text);
-      log.textContent = window.__sent.map((t, i) => i + 1 + '. ' + t).join('\n');
-      input.innerText = '';
+      doSend();
     });
+
+    // 发送按钮兜底
+    const btn = document.getElementById('send-button');
+    if (btn) btn.addEventListener('click', doSend);
+
+    window.__model = function () { return model; };
   })();
 </script>
 </body>

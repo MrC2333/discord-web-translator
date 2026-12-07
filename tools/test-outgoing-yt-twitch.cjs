@@ -180,6 +180,38 @@ class CDP {
     await run('YouTube', 'mock-youtube-send.html');
     await run('Twitch', 'mock-twitch-send.html');
 
+    // 反向验证：只做「模拟粘贴」的旧写法，模型不会同步，发出去就是原文。
+    // 这条用例保证上面那两条通过不是因为 mock 太宽松。
+    {
+      await cdp.send('Page.navigate', {
+        url: 'file:///' + path.join(ROOT, 'test', 'mock-youtube-send.html').replace(/\\/g, '/'),
+      });
+      await sleep(2400);
+      const legacy = await cdp.eval(`(async () => {
+        const input = document.getElementById('input');
+        window.__sent = [];
+        input.focus();
+        input.innerText = 'Hello everyone';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 60));
+        document.execCommand('selectAll');
+        const dt = new DataTransfer();
+        dt.setData('text/plain', '大家好');
+        input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+        await new Promise((r) => setTimeout(r, 120));
+        const domText = (input.innerText || '').trim();
+        const modelText = window.__model();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 120));
+        return { domText, modelText, sent: window.__sent.slice() };
+      })()`);
+      record(
+        !!(legacy && legacy.domText === '大家好' && legacy.modelText === 'Hello everyone' && legacy.sent[0] === 'Hello everyone'),
+        '反向验证：只粘贴不改模型 → 发出去是原文',
+        legacy ? 'DOM=' + legacy.domText + ' | 模型=' + legacy.modelText + ' | 发出=' + legacy.sent[0] : '无'
+      );
+    }
+
     // 悬浮按钮不应在子框架里重复出现：这里检查主页面只有 1 个
     await cdp.send('Page.navigate', {
       url: 'file:///' + path.join(ROOT, 'test', 'mock-youtube.html').replace(/\\/g, '/'),

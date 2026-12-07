@@ -788,7 +788,7 @@ check('发送前翻译覆盖 YouTube / Twitch', () => {
 
   // 发送流程：模拟粘贴写回 + 派发 Enter（不能只改 DOM）
   must(/new ClipboardEvent\('paste'/.test(content), '写回输入框没有用模拟粘贴');
-  must(/KeyboardEvent\('keydown'/.test(content), '发送没有派发 Enter');
+  must(/pressEnter\('keydown'\)/.test(content) && /new KeyboardEvent\(type/.test(content), '发送没有派发 Enter');
 
   // 回归用例存在
   must(fs.existsSync(path.join(ROOT, 'test/mock-youtube-send.html')), '缺少 YouTube 发送 mock');
@@ -814,6 +814,34 @@ check('子框架不重复注入悬浮按钮', () => {
   must(yt && yt.all_frames === true, 'YouTube 的注入规则应开启 all_frames');
 
   return 'iframe 内只翻译、不出界面';
+});
+
+check('发送前翻译的写回策略（DOM 与内部模型同步）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 不能只用模拟粘贴：YouTube 的输入框只在 input 事件里读 DOM，
+  // 合成 paste 改不了模型，发出去就成了原文
+  must(/insertText/.test(content), '写回策略里没有 execCommand insertText');
+  must(/\['insertText', 'paste', 'dom'\]/.test(content), '非 Discord 站点的策略顺序不对');
+  must(/\['paste', 'insertText', 'dom'\]/.test(content), 'Discord 仍应优先模拟粘贴（Slate 只认这个）');
+  must(/function isDiscordLike\(/.test(content), '缺少 isDiscordLike');
+
+  // dom 兜底必须补 input 事件，否则模型还是旧的
+  must(/new InputEvent\('input'/.test(content), 'dom 兜底没有补 input 事件');
+  must(/inputType: 'insertText'/.test(content), 'input 事件缺少 inputType');
+
+  // 发送环节：合成 Enter 不生效时要有 keypress / 发送按钮兜底
+  must(/function findSendButton\(/.test(content), '缺少发送按钮兜底');
+  must(/pressEnter\('keypress'\)/.test(content), '没有 keypress 兜底');
+  must(/yt-live-chat-message-input-renderer #send-button/.test(content), '发送按钮选择器缺少 YouTube');
+  must(/data-a-target="chat-send-button"/.test(content), '发送按钮选择器缺少 Twitch');
+
+  // 回归用例必须能复现「模型没同步」这个根因
+  const ytSend = fs.readFileSync(path.join(ROOT, 'test/mock-youtube-send.html'), 'utf8');
+  must(/window\.__model/.test(ytSend), 'YouTube 发送 mock 没有暴露内部模型，无法验证同步问题');
+  must(/故意不同步 model|不同步 model/.test(ytSend), 'YouTube 发送 mock 的 paste 没有模拟「只改 DOM」');
+
+  return 'insertText 优先 + input 补偿 + 发送兜底';
 });
 
 check('四处版本号与 manifest 一致', () => {
