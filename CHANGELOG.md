@@ -54,6 +54,13 @@
       编辑器才会把 DOM 同步进内部模型；失败再退回粘贴，最后退回「改 DOM + 补 input 事件」
   - 发送环节增加兜底：合成 Enter 不生效时依次尝试 `keypress`、再点发送按钮
   - 设置页的说明补上了五个站点的支持范围
+- **修复 YouTube 聊天框识别不到（发送前翻译完全不触发）**
+  - 原因：`contenteditable` 有四种等价的开启写法——`contenteditable` / `contenteditable=""` /
+    `="true"` / `="plaintext-only"`。YouTube 的输入框用的是**空值写法**（`<div id="input" contenteditable>`），
+    而代码只匹配 `="true"`，于是根本找不到输入框，回车直接按原文发出去了
+  - 改为统一的 `CE_SEL` + `isEditableEl()`，四种写法都识别
+  - 诊断里也一并修正，并把 `chatFrames` 的判定从「src 含 live_chat」放宽到
+    `#chatframe` / `ytd-live-chat-frame` 内（YouTube 的 src 不一定带这个路径）
 - **修复 YouTube 发送出去的是原文而不是译文**
   - 原因：YouTube 的输入框只在 `input` 事件里把 DOM 读进内部模型，
     而合成的 `paste` 事件不会触发浏览器默认插入、也就没有 `input`，
@@ -91,7 +98,7 @@
 ### 测试
 - `test/background.test.cjs`：35 → **43 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **44 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容）
+- `test/validate.cjs`：32 → **45 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
 - `tools/test-outgoing-yt-twitch.cjs` —— **12/12** 通过：输入框识别、发出译文而非原文、

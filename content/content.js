@@ -2461,7 +2461,7 @@
     };
     try {
       const all = Array.from(document.querySelectorAll('[contenteditable]'));
-      const usable = all.filter((el) => el.getAttribute('contenteditable') === 'true' && el.getAttribute('role') !== 'searchbox');
+      const usable = all.filter((el) => isEditableEl(el) && el.getAttribute('role') !== 'searchbox');
       d.editableCount = all.length;
       d.composerCount = usable.length;
       const el = usable[0];
@@ -2598,8 +2598,11 @@
       })),
       outgoing: outgoingDiagnostics(),
       // 聊天在 iframe 里时，本帧看不到输入框，需要看 frames 里那一份
-      chatFrames: Array.from(document.querySelectorAll('iframe')).filter((f) =>
-        /\/live_chat/.test(f.getAttribute('src') || '')
+      chatFrames: Array.from(document.querySelectorAll('iframe')).filter(
+        (f) =>
+          f.id === 'chatframe' ||
+          /\/live_chat/.test(f.getAttribute('src') || '') ||
+          !!(f.closest && f.closest('ytd-live-chat-frame'))
       ).length,
     };
     if (!rows.length) {
@@ -3978,6 +3981,18 @@
     true
   );
 
+  // contenteditable 的「开启」有四种写法，都等价于可编辑：
+  //   contenteditable / contenteditable="" / contenteditable="true" / contenteditable="plaintext-only"
+  // YouTube 的聊天输入框用的是空值写法（<div id="input" contenteditable>），
+  // 只匹配 ="true" 会漏掉它，导致发送前翻译完全不触发。
+  const CE_SEL = '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+
+  function isEditableEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const v = el.getAttribute && el.getAttribute('contenteditable');
+    return v === '' || v === 'true' || v === 'plaintext-only';
+  }
+
   /** Discord 的编辑器是 Slate，只有模拟粘贴能同步它的内部模型 */
   function isDiscordLike() {
     return SITE === 'discord';
@@ -3985,7 +4000,7 @@
 
   function composerFromTarget(t) {
     if (!t || t.nodeType !== 1 || !t.closest) return null;
-    const el = t.closest('[contenteditable="true"]');
+    const el = t.closest(CE_SEL);
     if (!el) return null;
     if (el.getAttribute('role') === 'searchbox') return null;
     return el;
@@ -4123,7 +4138,7 @@
     let tries = 0;
     while (expected && Date.now() < deadline) {
       const active = document.activeElement;
-      if (active && active.getAttribute && active.getAttribute('contenteditable') === 'true') {
+      if (isEditableEl(active)) {
         el = active; // React 可能重建过编辑器节点，用当前聚焦的那个
       }
       const now = (el.innerText || '').replace(/\u200b/g, '').trim();

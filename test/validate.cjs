@@ -870,6 +870,33 @@ check('诊断包含发送框与子框架状态', () => {
   return '发送框 + 子框架回传 + 去重';
 });
 
+check('contenteditable 的四种等价写法都要识别', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 规范里 contenteditable 有四种「开启」写法，全部等价：
+  //   contenteditable / contenteditable="" / ="true" / ="plaintext-only"
+  // YouTube 的聊天输入框用的是空值写法，只匹配 ="true" 会漏掉它
+  must(/CE_SEL/.test(content), '缺少统一的 contenteditable 选择器');
+  must(/\[contenteditable=""\]/.test(content), '选择器没有覆盖空值写法（YouTube 就是这种）');
+  must(/\[contenteditable="true"\]/.test(content), '选择器没有覆盖 ="true"');
+  must(/\[contenteditable="plaintext-only"\]/.test(content), '选择器没有覆盖 ="plaintext-only"');
+  must(/function isEditableEl\(/.test(content), '缺少 isEditableEl');
+  must(/'plaintext-only'/.test(content), 'isEditableEl 没有处理 plaintext-only');
+
+  // 不允许再出现只认 ="true" 的硬编码
+  must(!/contenteditable"\] === 'true'/.test(content), '仍在用 getAttribute 与 "true" 直接比较');
+  must(!/closest\('\[contenteditable="true"\]'\)/.test(content), '仍在用只认 ="true" 的 closest 选择器');
+
+  // mock 要覆盖空值写法，否则这条回归就白写了
+  const ytSend = fs.readFileSync(path.join(ROOT, 'test/mock-youtube-send.html'), 'utf8');
+  must(/contenteditable=""/.test(ytSend), 'YouTube 发送 mock 没有用空值写法');
+
+  // iframe 里的聊天帧也要能识别（src 不一定带 live_chat）
+  must(/chatframe/.test(content), 'chatFrames 没有识别 chatframe');
+
+  return '空值 / true / plaintext-only 全覆盖';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
