@@ -40,6 +40,16 @@
   const FLUXER_CHANNEL_CORE = '[data-flx^="app.channel-item.channel-item-core.channel-item-core"]';
   // 兜底：data-flx 完全不存在时，按结构找侧边栏里的频道名
   const FLUXER_SIDEBAR = '[data-flx^="app.channel-list-content.channel-list-scroller"]';
+  // Fluxer 论坛 / 帖子列表：卡片式布局（标题 + 摘要 + 作者 + 时间），
+  // 不是 [data-flx-message-id] 消息行，所以需要单独处理。
+  // 真实构建的命名无法离线验证，这里先按 data-flx 里含 post / thread / topic 找卡片，
+  // 找不到再用结构兜底（见 fluxerPostTargets）。
+  const FLUXER_POST_CARD = '[data-flx*="post"], [data-flx*="thread"], [data-flx*="topic"]';
+  const FLUXER_POST_TITLE = '[data-flx*="title"], [data-flx*="heading"]';
+  const FLUXER_POST_PREVIEW =
+    '[data-flx*="preview"], [data-flx*="snippet"], [data-flx*="excerpt"], [data-flx*="summary"], [data-flx*="body"]';
+  // 结构兜底时排除这些：作者名、计数、时间、按钮、图标
+  const FLUXER_POST_SKIP = '[data-flx*="author"], [data-flx*="username"], time, button, a, svg, img';
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -910,10 +920,8 @@
     });
   }
 
-  function render(contentEl, source, translated, lang) {
-    const old = contentEl.querySelector('.' + TRANS_CLS);
-    if (old) old.remove();
-
+  /** 构造一个译文块（不插入），供 render 与帖子卡片共用 */
+  function makeTransBlock(source, translated, lang) {
     const wrap = document.createElement('div');
     wrap.className = TRANS_CLS;
     // 浅色主题用深色文字，避免白底上发灰看不清
@@ -943,7 +951,13 @@
       wrap.append(tag);
     }
     sources.set(wrap, source);
-    contentEl.appendChild(wrap);
+    return wrap;
+  }
+
+  function render(contentEl, source, translated, lang) {
+    const old = contentEl.querySelector('.' + TRANS_CLS);
+    if (old) old.remove();
+    contentEl.appendChild(makeTransBlock(source, translated, lang));
   }
 
   /** 引用区里的被引用正文：用更紧凑的内联样式 */
@@ -1305,10 +1319,96 @@
       }
       processFluxerQuote(q, force);
     }
+    // 论坛 / 帖子列表（卡片式，不是消息行）
+    fluxerPostScan(force);
     // 左侧频道列表（Fluxer 侧边栏登录后才渲染，用持续轮询兜住）
     if (settings.channelTranslate) {
       fluxerChannelScan(force);
       ensureFluxerChannelPolling();
+    }
+  }
+
+  /* ---------------- Fluxer 论坛 / 帖子列表 ---------------- */
+
+  /** 找出帖子卡片：优先按 data-flx 命名，找不到再用结构兜底 */
+  function fluxerPostCards() {
+    const byFlx = Array.from(document.querySelectorAll(FLUXER_POST_CARD)).filter(
+      (el) =>
+        !el.closest(FLUXER_ROW) &&
+        !el.querySelector(FLUXER_CONTENT) &&
+        // 只取最外层：标题/摘要元素本身也带 post 字样，不能各算一张卡
+        !(el.parentElement && el.parentElement.closest(FLUXER_POST_CARD))
+    );
+    if (byFlx.length) return byFlx;
+    return [];
+  }
+
+  /** 卡片内要翻译的文本节点：标题 + 摘要 */
+  function fluxerPostTargets(card) {
+    const out = [];
+    const push = (el) => {
+      if (!el || out.includes(el)) return;
+      if (el.closest(FLUXER_POST_SKIP)) return;
+      if (el.dataset.dxtPostDone === '1') return;
+      out.push(el);
+    };
+    card.querySelectorAll(FLUXER_POST_TITLE).forEach(push);
+    card.querySelectorAll(FLUXER_POST_PREVIEW).forEach(push);
+
+    // 结构兜底：data-flx 没按预期命名时，取「叶子节点里的长文本」。
+    // 作者名/计数/时间都很短，长度门槛能挡掉大部分误伤。
+    if (!out.length) {
+      for (const el of card.querySelectorAll('div, span, p, h1, h2, h3, h4')) {
+        if (el.children.length) continue;
+        if (el.closest(FLUXER_POST_SKIP)) continue;
+        const t = (el.textContent || '').trim();
+        if (t.length < 12) continue;
+        if (countLetters(t) < 8) continue;
+        push(el);
+        if (out.length >= 4) break;
+      }
+    }
+    return out;
+  }
+
+  async function processFluxerPostCard(card, force = false) {
+    if (!alive || !card || !card.isConnected) return;
+    if (!force && !settings.enabled) return;
+    if (card.dataset.dxtPostState === 'busy') return;
+
+    const targets = fluxerPostTargets(card);
+    if (!targets.length) {
+      card.dataset.dxtPostState = 'skip';
+      return;
+    }
+    card.dataset.dxtPostState = 'busy';
+    try {
+      for (const el of targets) {
+        if (!el.isConnected) continue;
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!text || !shouldTranslate(text)) continue;
+        const res = await requestTranslation(text, true);
+        if (!alive || !res || !res.ok) continue;
+        const translated = String(res.text || '').trim();
+        if (!translated || normalize(translated) === normalize(text)) continue;
+        // 卡片里的文字常常有行数截断（line-clamp），译文要插到目标元素「后面」，
+        // 不能塞进目标内部（会被裁掉），也不能用 render（会误删同级的另一段译文）
+        const host = el.parentElement || el;
+        el.dataset.dxtPostDone = '1';
+        host.insertBefore(makeTransBlock(text, translated, res.lang), el.nextSibling);
+      }
+      card.dataset.dxtPostState = 'done';
+    } catch {
+      card.dataset.dxtPostState = 'skip';
+    }
+  }
+
+  function fluxerPostScan(force = false) {
+    const cards = fluxerPostCards();
+    for (const card of cards) {
+      if (!force && card.dataset.dxtPostState === 'done') continue;
+      if (card.dataset.dxtPostState === 'skip' && !force) continue;
+      processFluxerPostCard(card, force);
     }
   }
 
@@ -1861,6 +1961,24 @@
     );
   }
 
+  /** 把页面上出现过的 data-flx 值汇总出来：线上定位真实选择器时靠它 */
+  function fluxerTagInventory(limit = 40) {
+    const seen = new Map();
+    for (const el of document.querySelectorAll('[data-flx]')) {
+      const k = el.getAttribute('data-flx') || '';
+      if (!k) continue;
+      if (!seen.has(k)) {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        seen.set(k, { count: 0, sample: t.slice(0, 40) });
+      }
+      seen.get(k).count++;
+    }
+    return Array.from(seen.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, limit)
+      .map(([tag, info]) => ({ tag, count: info.count, sample: info.sample }));
+  }
+
   function collectFluxerDiagnostics() {
     const d = collectRowDiagnostics(
       fluxerRows(),
@@ -1903,6 +2021,19 @@
         .slice(0, 12)
         .map((el) => el.getAttribute('data-flx'));
     }
+
+    // 论坛 / 帖子列表诊断：卡片数、已翻译数、以及一份 data-flx 清单
+    const cards = fluxerPostCards();
+    d.counts.postCards = cards.length;
+    d.counts.postCardsTranslated = cards.filter((c) => c.querySelector('.' + TRANS_CLS)).length;
+    d.posts = cards.slice(0, 6).map((c) => ({
+      flx: c.getAttribute('data-flx') || '',
+      targets: fluxerPostTargets(c).length,
+      text: (c.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      trans: (c.querySelector('.' + TRANS_CLS) || {}).textContent || '',
+    }));
+    // 全站 data-flx 清单：线上确认真实命名用（最多 40 条，带出现次数与文本样例）
+    d.flxTags = fluxerTagInventory(40);
     return d;
   }
 

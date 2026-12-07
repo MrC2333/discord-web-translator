@@ -589,6 +589,37 @@ check('缓存键与长文本处理', () => {
   return '缓存键去 provider + 长文本不丢弃';
 });
 
+check('Fluxer 论坛帖子列表翻译', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const mock = fs.readFileSync(path.join(ROOT, 'test/mock-fluxer.html'), 'utf8');
+
+  // 卡片与文本选择器
+  must(/FLUXER_POST_CARD/.test(content), '缺少帖子卡片选择器');
+  must(/FLUXER_POST_TITLE/.test(content), '缺少标题选择器');
+  must(/FLUXER_POST_PREVIEW/.test(content), '缺少摘要选择器');
+  must(/function fluxerPostCards\(/.test(content), '缺少 fluxerPostCards');
+  must(/function fluxerPostTargets\(/.test(content), '缺少 fluxerPostTargets');
+  must(/function processFluxerPostCard\(/.test(content), '缺少 processFluxerPostCard');
+  must(/fluxerPostScan\(force\);/.test(content), 'fluxerScan 没有调用 fluxerPostScan');
+
+  // 结构兜底：命名不匹配时也要能翻
+  must(/结构兜底/.test(content), '缺少结构兜底逻辑');
+  // 译文要插到目标元素后面（卡片有 line-clamp，塞进去会被裁掉）
+  must(/insertBefore\(makeTransBlock/.test(content), '帖子译文没有插到目标元素之后');
+  // 作者名不能被翻译
+  must(/FLUXER_POST_SKIP/.test(content), '缺少跳过规则（作者名/时间/按钮）');
+
+  // 诊断里要能拿到 data-flx 清单，便于线上定位真实命名
+  must(/function fluxerTagInventory\(/.test(content), '缺少 data-flx 清单函数');
+  must(/d\.flxTags = fluxerTagInventory/.test(content), '诊断没有输出 data-flx 清单');
+
+  // mock 里要有帖子卡片，保证测试有对象
+  must(/forum-post-item\.title/.test(mock), 'mock-fluxer.html 缺少帖子标题');
+  must(/forum-post-item\.preview/.test(mock), 'mock-fluxer.html 缺少帖子摘要');
+
+  return '帖子卡片 + 结构兜底 + data-flx 诊断';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
