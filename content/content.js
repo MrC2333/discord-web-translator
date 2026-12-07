@@ -3811,6 +3811,36 @@
     );
     voice.appendChild(panelInput('语音识别 Key', 'asrKey', 'sk-...', 'password'));
     voice.appendChild(panelInput('语音识别模型', 'asrModel', 'whisper-1', 'text', '例如 whisper-1、whisper-large-v3。'));
+
+    const pingRow = el('div', { cls: 'dxt-p-row' });
+    const pingBtn = el('button', {
+      cls: 'dxt-p-btn',
+      type: 'button',
+      text: '测试语音识别连接',
+      onClick: async () => {
+        panelStatus('正在测试…');
+        await refreshOriginPerm();
+        if (originPermState === false) {
+          const granted = await ensureOriginPermission(settings.asrBase);
+          originPermState = granted;
+          if (!granted) {
+            panelStatus('需要授权访问该地址才能测试', 'err');
+            return;
+          }
+        }
+        chrome.runtime.sendMessage({ type: 'asr-ping', base: settings.asrBase }, (r) => {
+          void chrome.runtime.lastError;
+          if (r && r.ok) {
+            const dev = r.info && r.info.device ? '（' + r.info.device + '）' : '';
+            panelStatus('连接正常' + dev, 'ok');
+          } else {
+            panelStatus('连接失败：' + ((r && r.error) || '后台无响应'), 'err');
+          }
+        });
+      },
+    });
+    pingRow.appendChild(pingBtn);
+    voice.appendChild(pingRow);
     body.appendChild(voice);
 
     const net = panelSection('网络与接口');

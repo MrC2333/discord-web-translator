@@ -1770,6 +1770,39 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch(() => sendResponse({ ok: true }));
     return true;
   }
+  if (msg.type === 'asr-ping') {
+    (async () => {
+      let settings = DEFAULTS;
+      try {
+        settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
+      } catch {
+        /* ignore */
+      }
+      const base = String(msg.base || settings.asrBase || '').trim().replace(/\/+$/, '');
+      if (!base) return sendResponse({ ok: false, error: '没有填写接口地址' });
+      try {
+        const res = await fetchWithTimeout(base + '/health', {}, 6000);
+        const body = await res.text().catch(() => '');
+        if (!res.ok) return sendResponse({ ok: false, error: 'HTTP ' + res.status + '：' + body.slice(0, 120) });
+        let info = null;
+        try {
+          info = JSON.parse(body);
+        } catch {
+          /* 不是 JSON 也没关系 */
+        }
+        sendResponse({ ok: true, info, base });
+      } catch (e) {
+        const m = String((e && e.message) || e);
+        sendResponse({
+          ok: false,
+          error: /Failed to fetch|NetworkError|Load failed|AbortError/i.test(m)
+            ? '连不上 ' + base + '（服务没启动，或扩展没有被允许访问该域名）'
+            : m,
+        });
+      }
+    })();
+    return true;
+  }
   if (msg.type === 'asr') {
     handleAsr(msg)
       .then(sendResponse)

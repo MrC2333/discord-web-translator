@@ -1082,6 +1082,7 @@ check('主播语音（抓页面音轨 → ASR → 字幕条）', () => {
 check('跨域媒体与静音自愈', () => {
   const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
   const popup = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
 
   // 跨域媒体走 Web Audio 只会得到静音（规范行为），必须直接改用 tabCapture
   must(/function isCrossOriginMedia\(/.test(content), '缺少跨域媒体判定');
@@ -1099,6 +1100,16 @@ check('跨域媒体与静音自愈', () => {
 
   // 诊断要能看出「是不是一路静音」
   must(/peakRms/.test(content) && /voicedFrames/.test(content), '诊断没有音量统计');
+
+  // 语音识别失败不能被静默吞掉，要能查
+  must(/asrStats/.test(content), '没有统计语音识别的成功/失败');
+  must(/lastError/.test(content), '诊断没有记录最后一次语音识别错误');
+  must(/语音识别失败/.test(content), '失败时没有提示用户');
+  // 连不上时要把「服务没启动 / 没授权」讲清楚
+  must(/连不上 /.test(sw), '后台没有把网络失败翻译成可操作的提示');
+  // 面板里要能一键测连通性
+  must(/测试语音识别连接/.test(content), '面板缺少「测试语音识别连接」按钮');
+  must(/msg\.type === 'asr-ping'/.test(sw), '后台没有处理 asr-ping');
 
   return '跨域直连兜底 + 静音自愈 + popup 入口';
 });
