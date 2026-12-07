@@ -203,6 +203,37 @@ class CDP {
       '诊断统计聊天消息数',
       diag && diag.counts ? String(diag.counts.rows) : '无'
     );
+
+    // 深色页面上译文不该加 dxt-light（深字）
+    const darkClasses = await cdp.eval(`(() => {
+      const t = document.querySelector('.dxt-trans');
+      return t ? t.className : '';
+    })()`);
+    record(!/dxt-light/.test(darkClasses), '深色页面译文用浅色文字', darkClasses || '无译文');
+
+    // 切到浅色主题的同一结构页面：译文必须换成深色文字，否则看不清
+    await cdp.send('Page.navigate', {
+      url: 'file:///' + path.join(ROOT, 'test/mock-youtube-light.html').replace(/\\/g, '/'),
+    });
+    await sleep(3200);
+    const lightState = await cdp.eval(`(() => {
+      const t = document.querySelector('.dxt-trans');
+      const row = document.querySelector('yt-live-chat-text-message-renderer');
+      return {
+        cls: t ? t.className : '',
+        color: t ? getComputedStyle(t).color : '',
+        state: row ? row.dataset.dxtState : '',
+      };
+    })()`);
+    record(
+      !!(lightState && /dxt-light/.test(lightState.cls)),
+      '浅色页面译文自动切成深色文字',
+      lightState ? lightState.cls + ' | color=' + lightState.color : '无译文'
+    );
+    // 深色文字：三个通道都偏低
+    const rgb = (lightState && lightState.color && lightState.color.match(/\d+/g)) || [];
+    const darkEnough = rgb.length >= 3 && +rgb[0] < 120 && +rgb[1] < 120 && +rgb[2] < 120;
+    record(darkEnough, '浅色页面译文文字足够深（对比度可读）', lightState ? lightState.color : '无');
   } catch (e) {
     record(false, 'YouTube 聊天测试', e.message);
   } finally {

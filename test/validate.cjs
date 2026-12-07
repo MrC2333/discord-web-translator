@@ -742,6 +742,36 @@ check('模拟页都声明了 dxt-site', () => {
   return files.length + ' 个模拟页都已声明';
 });
 
+check('深浅色主题识别（译文对比度）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 必须能沿祖先链找「真正有底色」的那层：
+  // YouTube 的 body 是透明的，背景画在 ytd-app / #chat 上，只看 body 会误判
+  must(/function bgLuma\(/.test(content), '缺少 bgLuma');
+  must(/function effectiveLuma\(/.test(content), '缺少 effectiveLuma（沿祖先链找实底）');
+  must(/parentElement;\s*\n\s*depth\+\+;/.test(content), 'effectiveLuma 没有向上遍历祖先');
+
+  // 站点自己声明的主题标记优先
+  must(/hasAttribute\('dark'\)/.test(content), '没有识别 <html dark> 这类主题标记');
+  must(/theme-dark|dark-mode/.test(content), '没有识别 theme-dark 这类 class');
+
+  // 不能永久缓存主题（用户可能中途切换）
+  must(/LIGHT_CACHE_MS/.test(content), '主题判断没有过期时间，会永久缓存');
+  must(!/if \(pageIsLight !== null\) return pageIsLight;/.test(content), '主题判断仍在永久缓存');
+
+  // 兜底：用正文颜色反推
+  must(/深色文字 → 浅色主题|getComputedStyle\(document\.body/.test(content), '缺少文字颜色兜底');
+
+  // YouTube / Twitch 要优先看聊天容器的背景
+  must(/isYouTube\(\) \? document\.querySelector\('#chat/.test(content), 'YouTube 没有优先探测聊天容器背景');
+  must(/isTwitch\(\)/.test(content), 'Twitch 没有参与主题探测');
+
+  // 浅色 mock 存在，保证对比度有回归覆盖
+  must(fs.existsSync(path.join(ROOT, 'test/mock-youtube-light.html')), '缺少浅色版 YouTube mock');
+
+  return '祖先链取底色 + 主题标记 + 3 秒过期';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

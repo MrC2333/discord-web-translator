@@ -808,35 +808,114 @@
 
   /** 判断当前页面是深色还是浅色主题（决定译文用深字还是浅字） */
   let pageIsLight = null;
-  function isLightPage() {
-    if (pageIsLight !== null) return pageIsLight;
+  let pageIsLightAt = 0;
+  // 主题可能被用户中途切换（YouTube / Twitch 都能不刷新切深浅色），
+  // 所以缓存 3 秒就重新判断一次，不能永久缓存。
+  const LIGHT_CACHE_MS = 3000;
+
+  /** 取某个元素的背景亮度（0-255）；透明背景返回 null */
+  function bgLuma(el) {
+    if (!el) return null;
     try {
-      const probe = (el) => {
-        if (!el) return null;
-        const bg = getComputedStyle(el).backgroundColor;
-        const m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-        if (!m) return null;
-        const [r, g, b] = [+m[1], +m[2], +m[3]];
-        const a = bg.startsWith('rgba') ? parseFloat((bg.match(/,\s*([\d.]+)\)$/) || [])[1] || '1') : 1;
-        if (a < 0.5) return null; // 透明背景无法判断
-        return 0.299 * r + 0.587 * g + 0.114 * b > 150;
-      };
+      const bg = getComputedStyle(el).backgroundColor;
+      if (!bg || bg === 'transparent') return null;
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+      if (!m) return null;
+      const a = m[4] === undefined ? 1 : parseFloat(m[4]);
+      if (!(a >= 0.5)) return null; // 太透明，无法判断
+      return 0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3];
+    } catch {
+      return null;
+    }
+  }
+
+  /** 从元素往上找第一个「有实底」的祖先，拿它的亮度 */
+  function effectiveLuma(el) {
+    let node = el;
+    let depth = 0;
+    while (node && node.nodeType === 1 && depth < 12) {
+      const l = bgLuma(node);
+      if (l !== null) return l;
+      node = node.parentElement;
+      depth++;
+    }
+    return null;
+  }
+
+  function isLightPage() {
+    const now = Date.now();
+    if (pageIsLight !== null && now - pageIsLightAt < LIGHT_CACHE_MS) return pageIsLight;
+
+    const probe = (el) => {
+      const l = effectiveLuma(el);
+      return l === null ? null : l > 150;
+    };
+
+    // 先看站点自己声明的主题标记，比量背景色可靠得多：
+    // YouTube 深色模式会给 <html> 加 dark 属性；Twitch / 其它站点多用 class。
+    const themeFlag = (() => {
+      try {
+        const html = document.documentElement;
+        const body = document.body;
+        if (html.hasAttribute('dark') || html.hasAttribute('data-dark')) return false;
+        const cls = ((html.className || '') + ' ' + ((body && body.className) || '')).toLowerCase();
+        if (/theme-dark|dark-mode|dark-theme|tw-root--theme-dark/.test(cls)) return false;
+        if (/theme-light|light-mode|light-theme|tw-root--theme-light/.test(cls)) return true;
+      } catch {
+        /* ignore */
+      }
+      return null;
+    })();
+    if (themeFlag !== null) {
+      pageIsLight = themeFlag;
+      pageIsLightAt = now;
+      return themeFlag;
+    }
+
+    try {
+      // 优先看「译文真正要放进去的那个容器」的背景：
+      // YouTube / Twitch 的 body 常常是透明的，背景其实画在自定义元素上，
+      // 只看 body 会误判成深色，导致浅色页面上出现浅色文字（看不清）。
       const candidates = [
+        isYouTube() ? document.querySelector('#chat, yt-live-chat-app, ytd-live-chat-frame') : null,
+        isTwitch()
+          ? document.querySelector(
+              '[data-test-selector="chat-scrollable-area__message-container"], .chat-scrollable-area__message-container, .chat-room'
+            )
+          : null,
+        isFluxer() ? document.querySelector('[data-flx*="channel-list-content"], main') : null,
         document.body,
         document.documentElement,
-        document.querySelector('[class*="appMount"], [class*="theme-"], main, #app-mount'),
+        document.querySelector('ytd-app, #app-mount, [class*="appMount"], [class*="theme-"], main'),
       ];
       for (const el of candidates) {
         const r = probe(el);
         if (r !== null) {
           pageIsLight = r;
+          pageIsLightAt = now;
           return r;
         }
       }
     } catch {
       /* ignore */
     }
+
+    // 最后兜底：背景都测不出来时，用正文颜色反推（深色文字 → 浅色主题）
+    try {
+      const c = getComputedStyle(document.body || document.documentElement).color;
+      const m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (m) {
+        const l = 0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3];
+        pageIsLight = l < 110;
+        pageIsLightAt = now;
+        return pageIsLight;
+      }
+    } catch {
+      /* ignore */
+    }
+
     pageIsLight = false;
+    pageIsLightAt = now;
     return false;
   }
 
