@@ -187,6 +187,9 @@ function resetHealth() {
 /* 缓存：chrome.storage.local，30 天过期，最多 1200 条                  */
 /* ------------------------------------------------------------------ */
 
+// 单条文本上限：再长就按句子切块（splitText）翻译，不再直接丢弃
+const MAX_TEXT_LEN = 8000;
+
 const CACHE_KEY = 'dxt_cache_v1';
 const CACHE_MAX = 1200;
 const CACHE_TTL = 30 * 864e5;
@@ -231,6 +234,12 @@ function hashText(t) {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(36);
+}
+
+/** 缓存键：同一句话的译文与「用哪个源翻的」无关，所以不带 provider。
+ *  这样切换翻译源后，之前翻过的句子仍能直接命中缓存。 */
+function cacheKeyFor(target, text) {
+  return hashText(`${target}|${text}`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -653,7 +662,12 @@ async function llmTranslate(text, target, settings) {
         content:
           '你是一个聊天软件里的翻译引擎。把用户给出的消息翻译成' +
           (LANG_NAMES[target] || target) +
-          '。要求：保留 @提及、#频道、链接、代码、emoji 与换行；不要解释、不要加引号，只输出译文；如果原文已经是目标语言，原样返回。',
+          '。\n要求：\n' +
+          '- 这是即时聊天，译文要口语化、自然，不要书面语或公文腔\n' +
+          '- 保留 @提及、#频道、链接、代码、emoji 与换行\n' +
+          '- 游戏名、人名、产品名、缩写等专有名词保留原文，不要硬翻\n' +
+          '- 不要解释、不要加引号，只输出译文\n' +
+          '- 如果原文已经是目标语言，原样返回',
       },
       { role: 'user', content: text },
     ],
@@ -880,7 +894,11 @@ async function runProvider(provider, text, target, settings) {
   }
 }
 
-async function translateText(text, target, provider, settings) {
+/**
+ * 计算本次要依次尝试的翻译源顺序（含熔断跳过与探测逻辑）。
+ * translateText / translateTextBatch 共用，保证单条与批量的行为一致。
+ */
+function planProviders(target, provider, settings) {
   let all;
   if (provider === 'auto') {
     all = ['google', 'tencent', 'bing', 'mymemory'].filter((p) => providerSupports(p, target));
@@ -936,6 +954,11 @@ async function translateText(text, target, provider, settings) {
       list = all.slice();
     }
   }
+  return list;
+}
+
+async function translateText(text, target, provider, settings) {
+  const list = planProviders(target, provider, settings);
   const errors = [];
   let echoed = null;
   for (const p of list) {
@@ -943,8 +966,10 @@ async function translateText(text, target, provider, settings) {
       const r = await runProvider(p, text, target, settings);
       markProviderSuccess(p);
       // 一些源对俚语/缩写会原样返回（如 thank u → thank u）：
-      // 不要立刻接受，继续试下一个源；全部原样返回时才认命
+      // 一般继续试下一个源；但极短的消息（ok / gg / lol / +1）换源结果也一样，
+      // 直接接受，省掉 1~3 次白跑请求。
       if (sameText(r.text, text)) {
+        if (text.replace(/\s+/g, '').length <= 3) return { ...r, provider: p };
         if (!echoed) echoed = { ...r, provider: p };
         continue;
       }
@@ -969,10 +994,281 @@ function sameText(a, b) {
   return n(a) === n(b);
 }
 
-async function handleTranslate(msg) {
-  const text = String(msg.text || '').trim();
-  if (!text) return { ok: false, error: '空文本' };
-  if (text.length > 6000) return { ok: false, error: '文本过长' };
+/* ------------------------------------------------------------------ */
+/* 批量翻译：把一屏的多条消息合并成 1~2 个 HTTP 请求                     */
+/*                                                                     */
+/* 为什么要批量：聊天一屏常有 15~25 条消息，逐条请求要跑好几轮 RTT。    */
+/* 合并后请求数从 O(条数) 降到 O(1)，免费额度消耗也同步下降。           */
+/* 不同源的能力不一样，所以分三条路：                                   */
+/*   1. 原生批量：腾讯（text_list 数组）、DeepL（多个 text 参数）        */
+/*   2. 大模型：一次问一批，返回 JSON 数组，还能顺带拿到上下文           */
+/*   3. 标记拼接：其余源用 [[1]] [[2]] 标记拼成一段，返回后按标记切分    */
+/* 任何一条路失败（数量对不上/切不开），调用方会退回逐条请求，结果不变。 */
+/* ------------------------------------------------------------------ */
+
+// 一批里文本总长度上限（避免单次请求体过大被拒）
+const BATCH_TOTAL_CHARS = 3000;
+// 标记拼接用；翻译器一般会保留方括号数字
+const BATCH_MARK_RE = /\[\[\s*(\d+)\s*\]\]/g;
+
+function joinWithMarkers(texts) {
+  return texts.map((t, i) => `[[${i + 1}]] ${t}`).join('\n');
+}
+
+/** 按 [[n]] 标记切分，数量或序号对不上就返回 null（调用方回退逐条） */
+function splitByMarkers(out, count) {
+  const s = String(out || '');
+  const marks = [];
+  BATCH_MARK_RE.lastIndex = 0;
+  let m;
+  while ((m = BATCH_MARK_RE.exec(s))) {
+    marks.push({ idx: Number(m[1]) - 1, start: m.index, end: BATCH_MARK_RE.lastIndex });
+  }
+  if (marks.length !== count) return null;
+  const parts = new Array(count);
+  for (let i = 0; i < marks.length; i++) {
+    const segEnd = i + 1 < marks.length ? marks[i + 1].start : s.length;
+    const text = s.slice(marks[i].end, segEnd).trim();
+    const idx = marks[i].idx;
+    if (idx < 0 || idx >= count || parts[idx] !== undefined || !text) return null;
+    parts[idx] = text;
+  }
+  return parts;
+}
+
+/** 按总长度把索引切成若干组，避免一次请求太大 */
+function chunkIndexes(texts, maxTotal) {
+  const out = [];
+  let cur = [];
+  let len = 0;
+  for (let i = 0; i < texts.length; i++) {
+    const l = String(texts[i] || '').length + 12;
+    if (cur.length && len + l > maxTotal) {
+      out.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(i);
+    len += l;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** 腾讯：text_list 原生支持多条，一次请求返回 auto_translation 数组 */
+async function tencentTranslateBatch(texts, target) {
+  const tl = TENCENT_LANG[target] || target;
+  const body = JSON.stringify({
+    header: { fn: 'auto_translation', client_key: 'browser-chrome-110.0.0-Mac OS' },
+    type: 'text',
+    model_category: 'normal',
+    source: { lang: 'auto', text_list: texts },
+    target: { lang: tl },
+  });
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await limited('tencent', () =>
+        fetchWithTimeout(
+          'https://transmart.qq.com/api/imt',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
+          12000
+        )
+      );
+      if (res.status === 429 || res.status >= 500) {
+        const err = new Error('腾讯翻译 HTTP ' + res.status);
+        err.retryable = true;
+        throw err;
+      }
+      if (!res.ok) throw new Error('腾讯翻译 HTTP ' + res.status);
+      const data = await res.json();
+      if (!data || !data.header || data.header.ret_code !== 'succ') {
+        const msg = (data && data.message) || '未知错误';
+        const err = new Error('腾讯翻译失败：' + msg);
+        err.retryable = /繁忙|频繁|稍后|重试|busy|retry|timeout/i.test(msg);
+        throw err;
+      }
+      const list = (data.auto_translation || []).map((t) => String(t || '').trim());
+      if (list.length !== texts.length || list.some((t) => !t)) {
+        throw new Error('腾讯批量返回条数不符');
+      }
+      return { texts: list, lang: data.src_lang || '' };
+    } catch (e) {
+      lastErr = e;
+      if (!e || !e.retryable || attempt === 1) break;
+      await sleep(200);
+    }
+  }
+  throw lastErr || new Error('腾讯翻译失败');
+}
+
+/** DeepL：/v2/translate 支持重复 text 参数，一次最多 50 条 */
+async function deeplTranslateBatch(texts, target, settings) {
+  const key = (settings.deeplKey || '').trim();
+  if (!key) throw new Error('未配置 DeepL API Key');
+  const base = /:fx$/.test(key) ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+  const body = new URLSearchParams();
+  for (const t of texts) body.append('text', t);
+  body.append('target_lang', DEEPL_TARGET[target] || target.toUpperCase());
+  const res = await fetchWithTimeout(
+    base + '/v2/translate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'DeepL-Auth-Key ' + key },
+      body: body.toString(),
+    },
+    15000
+  );
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 120);
+    throw new Error('DeepL HTTP ' + res.status + (detail ? '：' + detail : ''));
+  }
+  const data = await res.json();
+  const list = (data && data.translations) || [];
+  if (list.length !== texts.length) throw new Error('DeepL 批量返回条数不符');
+  return {
+    texts: list.map((x) => String(x.text || '').trim()),
+    lang: (list[0] && list[0].detected_source_language) || '',
+  };
+}
+
+/**
+ * 大模型批量：一次问一批，返回 JSON 数组。
+ * 顺带把「相邻消息」作为上下文传进去，短句（same / yeah / gg）才能翻对。
+ */
+async function llmTranslateBatch(texts, target, settings) {
+  const base = (settings.llmBase || DEFAULTS.llmBase).replace(/\/+$/, '');
+  const key = (settings.llmKey || '').trim();
+  if (!key) throw new Error('未配置大模型 API Key（请在扩展设置中填写）');
+  const model = (settings.llmModel || DEFAULTS.llmModel).trim();
+  const langName = LANG_NAMES[target] || target;
+  const body = {
+    model,
+    temperature: 0,
+    stream: false,
+    messages: [
+      {
+        role: 'system',
+        content:
+          '你是聊天软件里的翻译引擎。用户会给你一个 JSON：{"messages":["...","..."]}，' +
+          '这些是同一个频道里连续的多条消息，按时间顺序排列。\n' +
+          '请把每一条都翻译成' + langName + '，并返回 JSON：{"translations":["...","..."]}。\n' +
+          '返回的条数与顺序必须与输入完全一致。\n\n' +
+          '要求：\n' +
+          '- 这是即时聊天，译文要口语化、自然，不要书面语或公文腔\n' +
+          '- 可以借助相邻消息理解代词、省略和俚语，但每一条只翻译它自己\n' +
+          '- 保留 @提及、#频道、链接、代码、emoji 与换行\n' +
+          '- 游戏名、人名、产品名、缩写等专有名词保留原文，不要硬翻\n' +
+          '- 不要解释、不要加引号，只输出 JSON\n' +
+          '- 如果某条原文已经是目标语言，原样返回那一条',
+      },
+      { role: 'user', content: JSON.stringify({ messages: texts }) },
+    ],
+  };
+  const res = await fetchWithTimeout(
+    base + '/chat/completions',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify(body),
+    },
+    45000
+  );
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 160);
+    throw new Error('大模型 HTTP ' + res.status + (detail ? '：' + detail : ''));
+  }
+  const data = await res.json();
+  const raw =
+    data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!raw || !String(raw).trim()) throw new Error('大模型返回为空');
+  // 模型有时会包 ```json 代码块，剥掉再解析
+  const text = String(raw)
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```$/, '')
+    .trim();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // 兜底：截取第一个 [ ... ] 或 { ... }
+    const arr = text.match(/\[[\s\S]*\]/);
+    const obj = text.match(/\{[\s\S]*\}/);
+    for (const cand of [obj, arr]) {
+      if (!cand) continue;
+      try {
+        parsed = JSON.parse(cand[0]);
+        break;
+      } catch {
+        /* 继续试下一个 */
+      }
+    }
+  }
+  let list = null;
+  if (Array.isArray(parsed)) list = parsed;
+  else if (parsed && Array.isArray(parsed.translations)) list = parsed.translations;
+  if (!list || list.length !== texts.length) throw new Error('大模型批量返回条数不符');
+  return { texts: list.map((t) => String(t == null ? '' : t).trim()), lang: '' };
+}
+
+async function hunyuanTranslateBatch(texts, target, settings) {
+  const key = String((settings && settings.hunyuanKey) || '').trim();
+  if (!key) throw new Error('未配置腾讯混元 API Key（请在扩展设置中填写）');
+  return llmTranslateBatch(texts, target, {
+    ...settings,
+    llmBase: HUNYUAN_BASE,
+    llmKey: key,
+    llmModel: String((settings && settings.hunyuanModel) || '').trim() || 'hunyuan-lite',
+  });
+}
+
+/** 按源的能力选择批量方式，返回 { texts, lang } */
+async function runProviderBatch(p, texts, target, settings) {
+  if (p === 'tencent') return await tencentTranslateBatch(texts, target);
+  if (p === 'deepl') return await deeplTranslateBatch(texts, target, settings);
+  if (p === 'llm') return await llmTranslateBatch(texts, target, settings);
+  if (p === 'hunyuan') return await hunyuanTranslateBatch(texts, target, settings);
+  // 其余源（google / bing / mymemory / libre / youdao）走标记拼接
+  const joined = joinWithMarkers(texts);
+  const r = await runProvider(p, joined, target, settings);
+  const parts = splitByMarkers(r.text, texts.length);
+  if (!parts) throw new Error('批量结果无法切分');
+  return { texts: parts, lang: r.lang || '' };
+}
+
+/** 批量翻译入口：与 translateText 相同的源顺序与熔断逻辑 */
+async function translateTextBatch(texts, target, provider, settings) {
+  const list = planProviders(target, provider, settings);
+  const errors = [];
+  for (const p of list) {
+    try {
+      const parts = [];
+      let lang = '';
+      for (const idxs of chunkIndexes(texts, BATCH_TOTAL_CHARS)) {
+        const sub = idxs.map((i) => texts[i]);
+        const r = await runProviderBatch(p, sub, target, settings);
+        idxs.forEach((i, k) => {
+          parts[i] = r.texts[k];
+        });
+        lang = lang || r.lang || '';
+      }
+      markProviderSuccess(p);
+      return { texts: parts, lang, provider: p };
+    } catch (e) {
+      markProviderFailure(p, e);
+      errors.push(p + ': ' + ((e && e.message) || e));
+    }
+  }
+  throw new Error(errors.join('；') || '批量翻译失败');
+}
+
+async function handleTranslateBatch(msg) {
+  const texts = Array.isArray(msg.texts) ? msg.texts.map((t) => String(t == null ? '' : t)) : [];
+  if (!texts.length) return { ok: false, error: '空批量' };
+  if (texts.length > 40) return { ok: false, error: '批量过大' };
+  if (texts.some((t) => !t.trim())) return { ok: false, error: '批量里有空文本' };
+  if (texts.reduce((n, t) => n + t.length, 0) > 20000) return { ok: false, error: '批量文本过长' };
 
   let settings = DEFAULTS;
   try {
@@ -982,7 +1278,57 @@ async function handleTranslate(msg) {
   }
   const target = msg.target || settings.target;
   const provider = msg.provider || settings.provider;
-  const key = hashText(`${provider}|${target}|${text}`);
+
+  // 先查缓存，只把没命中的送去翻译
+  const c = await loadCache();
+  const now = Date.now();
+  const results = new Array(texts.length);
+  const missIdx = [];
+  for (let i = 0; i < texts.length; i++) {
+    const hit = c[cacheKeyFor(target, texts[i])];
+    if (hit && (hit.ok || now - (hit.at || 0) < 15000)) {
+      results[i] = hit.ok
+        ? { ok: true, text: hit.t, lang: hit.l, provider: hit.p, cached: true }
+        : { ok: false, error: hit.e || '翻译失败' };
+    } else {
+      missIdx.push(i);
+    }
+  }
+  if (!missIdx.length) return { ok: true, results };
+
+  const missTexts = missIdx.map((i) => texts[i]);
+  let batch = null;
+  try {
+    batch = await translateTextBatch(missTexts, target, provider, settings);
+  } catch (e) {
+    // 整批失败：让调用方退回逐条，结果依然正确
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+
+  missIdx.forEach((i, k) => {
+    const text = String(batch.texts[k] || '').trim();
+    const res = { ok: true, text, lang: batch.lang || '', provider: batch.provider || provider };
+    results[i] = res;
+    c[cacheKeyFor(target, texts[i])] = { ok: true, t: text, l: res.lang, p: res.provider, at: Date.now() };
+  });
+  scheduleCacheSave();
+  return { ok: true, results };
+}
+
+async function handleTranslate(msg) {
+  const text = String(msg.text || '').trim();
+  if (!text) return { ok: false, error: '空文本' };
+  if (text.length > MAX_TEXT_LEN) return { ok: false, error: '文本过长' };
+
+  let settings = DEFAULTS;
+  try {
+    settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
+  } catch {
+    /* ignore */
+  }
+  const target = msg.target || settings.target;
+  const provider = msg.provider || settings.provider;
+  const key = cacheKeyFor(target, text);
 
   const c = await loadCache();
   const hit = c[key];
@@ -1223,8 +1569,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
     return true; // 异步响应
   }
+  if (msg.type === 'translate-batch') {
+    handleTranslateBatch(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true; // 异步响应
+  }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.6.9' });
+    sendResponse({ ok: true, version: '1.7.0' });
     return;
   }
   if (msg.type === 'check-update') {
@@ -1262,6 +1614,14 @@ globalThis.__DXT_TEST__ = {
   providerSupports,
   checkUpdate,
   isNewer,
+  translateTextBatch,
+  handleTranslateBatch,
+  handleTranslate,
+  planProviders,
+  joinWithMarkers,
+  splitByMarkers,
+  chunkIndexes,
+  cacheKeyFor,
   parseVersion,
   parseReleasePage,
   deeplTranslate,

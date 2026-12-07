@@ -526,6 +526,69 @@ check('面板角色背景（水印）', () => {
   return `背景 ${bw}x${bh}，水印 + 底部遮罩已接入`;
 });
 
+check('批量翻译链路（攒批 + 后台合并 + 回退）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+
+  // 内容侧：攒批参数与批量请求
+  must(/const BATCH_WINDOW_MS = \d+/.test(content), '缺少批量窗口参数');
+  must(/const BATCH_MAX = \d+/.test(content), '缺少批量上限参数');
+  must(/function flushBatch\(/.test(content), '缺少 flushBatch');
+  must(/async function runBatch\(/.test(content), '缺少 runBatch');
+  must(/type: 'translate-batch'/.test(content), '内容脚本没有发起 translate-batch');
+  // 批量失败必须能退回逐条
+  must(/批量不可用.*→ 逐条回退|逐条回退/.test(content), '批量失败时没有回退逐条的逻辑');
+
+  // 后台：批量入口 + 三条实现路径
+  must(/if \(msg\.type === 'translate-batch'\)/.test(sw), '后台没有处理 translate-batch');
+  must(/async function handleTranslateBatch\(/.test(sw), '缺少 handleTranslateBatch');
+  must(/async function translateTextBatch\(/.test(sw), '缺少 translateTextBatch');
+  must(/function splitByMarkers\(/.test(sw), '缺少标记切分 splitByMarkers');
+  must(/async function tencentTranslateBatch\(/.test(sw), '缺少腾讯原生批量');
+  must(/async function deeplTranslateBatch\(/.test(sw), '缺少 DeepL 原生批量');
+  must(/async function llmTranslateBatch\(/.test(sw), '缺少大模型批量');
+  // 单条与批量必须共用同一套源顺序（否则行为不一致）
+  must(/function planProviders\(/.test(sw), '缺少 planProviders');
+  must(/const list = planProviders\(target, provider, settings\);/.test(sw), 'translateText 没有用 planProviders');
+  must(/planProviders\(target, provider, settings\);[\s\S]{0,40}?const errors/.test(sw), 'translateTextBatch 没有用 planProviders');
+
+  // 大模型批量提示词要带上下文说明与专有名词约束
+  must(/连续的多条消息/.test(sw), '大模型批量提示词缺少「连续消息」的上下文说明');
+  must(/专有名词保留原文/.test(sw), '提示词缺少专有名词保护');
+  must(/口语化/.test(sw), '提示词缺少口语化要求');
+
+  return '攒批 + 三条批量路径 + 逐条回退';
+});
+
+check('扫描预算与可见性缓存', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  must(/const SCAN_BUDGET = \d+/.test(content), '缺少每轮扫描预算');
+  must(/IntersectionObserver/.test(content), '没有用 IntersectionObserver 判断可见性');
+  must(/function ensureVisObserver\(/.test(content), '缺少 ensureVisObserver');
+  // 不能再每轮无上限全量排队
+  must(
+    !/document\.querySelectorAll\(CONTENT_SEL\)\.forEach\(\(c\) => processContentEl/.test(content),
+    'scanAll 仍在无上限地处理所有消息'
+  );
+  return '每轮最多 30 条 + 可见性缓存';
+});
+
+check('缓存键与长文本处理', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  // 缓存键不能带 provider，否则换源后全部失效
+  must(/function cacheKeyFor\(target, text\)/.test(sw), '缺少 cacheKeyFor');
+  must(!/hashText\(`\$\{provider\}\|/.test(sw), '缓存键里仍包含 provider');
+  // 只看 return 那一行（注释里会提到 provider，别误伤）
+  const contentKeyRet = (content.match(/function cacheKey\(text, target\) \{[\s\S]*?return ([^;]+);/) || [])[1] || '';
+  must(!!contentKeyRet, '找不到内容脚本 cacheKey 的 return');
+  must(!/provider/.test(contentKeyRet), '内容脚本缓存键仍包含 provider');
+  // 长文本不再直接丢弃
+  must(!/text\.length > 4000\) return false/.test(content), '长消息仍在 4000 字符处被直接丢弃');
+  must(/MAX_TEXT_LEN/.test(content) && /MAX_TEXT_LEN/.test(sw), '缺少统一的长度上限常量');
+  return '缓存键去 provider + 长文本不丢弃';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

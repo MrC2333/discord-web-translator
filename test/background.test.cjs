@@ -70,13 +70,16 @@ globalThis.fetch = async (url, options = {}) => {
     try {
       body = JSON.parse(options.body || '{}');
     } catch {}
-    const text = (body.source && body.source.text_list && body.source.text_list[0]) || '';
+    const list = (body.source && body.source.text_list) || [''];
+    const text = list[0] || '';
     if (text.includes('UNSUPPORTED')) {
       return json({ header: { ret_code: 'error' }, message: 'Required engine is not found' });
     }
+    // 单条保持原来的固定译文（不破坏既有断言）；多条时一条输入对应一条输出
+    const out = list.length === 1 ? ['你好，世界'] : list.map((t) => '译:' + t);
     return json({
       header: { type: 'auto_translation', ret_code: 'succ' },
-      auto_translation: ['你好，世界'],
+      auto_translation: out,
       src_lang: 'en',
       tgt_lang: 'zh',
     });
@@ -94,6 +97,18 @@ globalThis.fetch = async (url, options = {}) => {
   if (u.includes('client=webapp') && u.includes('tk=')) {
     if (String(options.body || '').includes('CAPTCHA')) return text('<html>sorry</html>');
     if (syncStore.__googleClassic) return json([[['你好', 'hello', null, null, 1]], null, 'en']);
+    // 批量标记拼接：把每个 [[n]] 后面的原文翻成「译:n」，标记原样保留
+    const rawBody = String(options.body || '');
+    let q = '';
+    try {
+      q = decodeURIComponent((rawBody.match(/(?:^|&)q=([^&]*)/) || [])[1] || '');
+    } catch {
+      q = '';
+    }
+    if (q.includes('[[')) {
+      const out = q.replace(/\[\[\s*(\d+)\s*\]\]\s*([^\n]*)/g, (_m, n, body2) => `[[${n}]] 译:${body2.trim()}`);
+      return json([[[out, q, null, null, 1]], null, 'en']);
+    }
     return json([[['你好，世界', 'hello world', null, null, 1]], null, 'en']);
   }
   if (u.includes('github.com/MrC2333/discord-web-translator/releases/latest')) {
@@ -561,6 +576,29 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('原样返回时继续尝试下一个源');
   }
 
+  /* 18b. 极短消息原样返回时直接接受，不再白跑下一个源 */
+  {
+    T.resetHealth();
+    const origFetch = globalThis.fetch;
+    let tencentCalled = false;
+    globalThis.fetch = async (url, options = {}) => {
+      const u = String(url);
+      if (u.includes('translate.googleapis.com')) {
+        return json({ sentences: [{ trans: 'ok' }], src: 'en' });
+      }
+      if (u.includes('transmart.qq.com')) {
+        tencentCalled = true;
+        return json({ header: { ret_code: 'succ' }, auto_translation: ['好的'], src_lang: 'en' });
+      }
+      return origFetch(url, options);
+    };
+    const r = await T.translateText('ok', 'zh-CN', 'auto', {});
+    globalThis.fetch = origFetch;
+    assert.strictEqual(r.text, 'ok', '极短消息应直接接受原样结果');
+    assert.strictEqual(tencentCalled, false, '不应再请求下一个源');
+    ok('极短消息不重复试源');
+  }
+
   /* 19. 全部熔断时轮换探测：不会只试固定的两个源 */
   {
     T.resetHealth();
@@ -685,6 +723,84 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     delete globalThis.DXT_BUILD;
     delete localStore['dxt_update_v1'];
     ok('自托管版仍正常检查更新');
+  }
+
+  /* 批量翻译：标记拼接 / 原生批量 / 缓存 */
+
+  /* 1. 标记拼接与切分能对上 */
+  {
+    const texts = ['hello', 'world', 'こんにちは'];
+    const joined = T.joinWithMarkers(texts);
+    assert.ok(joined.includes('[[1]]') && joined.includes('[[3]]'), '标记未生成');
+    const parts = T.splitByMarkers(joined, 3);
+    assert.deepStrictEqual(parts, texts, '标记切分结果不一致');
+    ok('批量标记拼接与切分');
+  }
+
+  /* 2. 条数对不上时必须返回 null（调用方据此回退逐条） */
+  {
+    assert.strictEqual(T.splitByMarkers('[[1]] a\n[[2]] b', 3), null, '缺标记时应返回 null');
+    assert.strictEqual(T.splitByMarkers('没有标记的译文', 2), null, '无标记时应返回 null');
+    // 乱序也能按序号还原
+    const reordered = '[[2]] B\n[[1]] A';
+    assert.deepStrictEqual(T.splitByMarkers(reordered, 2), ['A', 'B'], '乱序标记应按序号还原');
+    ok('批量切分异常时安全失败');
+  }
+
+  /* 3. 按总长度切组 */
+  {
+    const texts = ['a'.repeat(1000), 'b'.repeat(1000), 'c'.repeat(1000)];
+    const groups = T.chunkIndexes(texts, 2500);
+    assert.strictEqual(groups.length, 2, '应按长度切成 2 组');
+    assert.deepStrictEqual(groups[0], [0, 1]);
+    assert.deepStrictEqual(groups[1], [2]);
+    ok('批量按长度切组');
+  }
+
+  /* 4. 腾讯原生批量：一次请求翻多条 */
+  {
+    const before = fetchCalls.length;
+    const r = await T.translateTextBatch(['alpha', 'beta', 'gamma'], 'zh-CN', 'tencent', {});
+    assert.deepStrictEqual(r.texts, ['译:alpha', '译:beta', '译:gamma'], '批量结果不对');
+    assert.strictEqual(fetchCalls.length - before, 1, '3 条文本应该只发 1 次请求');
+    ok('腾讯原生批量（3 条 → 1 次请求）');
+  }
+
+  /* 5. Google 走标记拼接批量 */
+  {
+    const before = fetchCalls.length;
+    const r = await T.translateTextBatch(['aa', 'bb', 'cc'], 'zh-CN', 'google', {});
+    assert.deepStrictEqual(r.texts, ['译:aa', '译:bb', '译:cc'], '标记批量结果不对');
+    assert.ok(fetchCalls.length - before <= 2, '标记批量请求数过多：' + (fetchCalls.length - before));
+    ok('Google 标记拼接批量');
+  }
+
+  /* 6. handleTranslateBatch：命中缓存不重复请求 */
+  {
+    const texts = ['cache-me-1', 'cache-me-2'];
+    const first = await T.handleTranslateBatch({ texts, target: 'zh-CN', provider: 'tencent' });
+    assert.ok(first.ok && first.results.length === 2, '首次批量失败');
+    const before = fetchCalls.length;
+    const second = await T.handleTranslateBatch({ texts, target: 'zh-CN', provider: 'tencent' });
+    assert.ok(second.ok && second.results.length === 2, '二次批量失败');
+    assert.strictEqual(fetchCalls.length, before, '第二次应全部命中缓存');
+    assert.deepStrictEqual(
+      second.results.map((x) => x.text),
+      first.results.map((x) => x.text),
+      '缓存结果应与首次一致'
+    );
+    ok('批量翻译命中缓存');
+  }
+
+  /* 7. 空文本 / 超大请求要拒绝，避免后台白跑 */
+  {
+    const a = await T.handleTranslateBatch({ texts: [], target: 'zh-CN' });
+    assert.strictEqual(a.ok, false, '空批量应拒绝');
+    const b = await T.handleTranslateBatch({ texts: ['x'.repeat(30000)], target: 'zh-CN' });
+    assert.strictEqual(b.ok, false, '超长批量应拒绝');
+    const c = await T.handleTranslateBatch({ texts: ['ok', '  '], target: 'zh-CN' });
+    assert.strictEqual(c.ok, false, '含空文本应拒绝');
+    ok('批量入参校验');
   }
 
   console.log(`\n全部通过：${passed} 项`);

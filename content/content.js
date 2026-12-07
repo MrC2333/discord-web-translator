@@ -238,25 +238,46 @@
 
   function shouldTranslate(text) {
     if (!text || text.length < 2) return false;
-    if (text.length > 4000) return false;
+    // 长消息不丢弃：后台会按句子边界切块翻译（上限与后台保持一致）
+    if (text.length > MAX_TEXT_LEN) return false;
     if (countLetters(text) < 2) return false;
     if (URL_ONLY_RE.test(text)) return false;
     if (settings.skipSameLang !== false && isSameLanguage(text)) return false;
     return true;
   }
 
-  /* ---------------- 翻译请求队列 ---------------- */
+  /* ---------------- 翻译请求队列（攒批） ---------------- */
 
   // 可见区域的消息走优先队列，避免长频道要等到底部才轮到
   const QUEUE_HI = [];
   const QUEUE_LO = [];
-  let active = 0;
-  const MAX_ACTIVE = 4;
   const FAIL_COOLDOWN_MS = 10000; // 首次失败 10 秒后重试，之后按 2 倍退避
+  const MAX_TEXT_LEN = 8000; // 与后台一致：超过这个长度才放弃
   const REQUEST_TIMEOUT_MS = 20000;
 
+  // 攒批参数：同一批里最多 BATCH_MAX 条，等 BATCH_WINDOW_MS 或满批就发。
+  // 一次扫描通常是同步入队，所以在窗口内基本能凑满一批。
+  const BATCH_WINDOW_MS = 90;
+  const BATCH_MAX = 20;
+  const BATCH_MAX_INFLIGHT = 2;
+  const BATCH_TIMEOUT_MS = 25000;
+  let batchPending = [];
+  let batchTimer = null;
+  let batchInflight = 0;
+  // 调试开关：storage.local 里设 dxt_no_batch=true 可退回逐条模式，
+  // 用于性能对比（tools/bench-batch.cjs）和排查批量相关问题。
+  let noBatch = false;
+  const isNoBatch = () =>
+    noBatch || (typeof window !== 'undefined' && window.__DXT_NO_BATCH__ === true);
+  const batchLimit = () => (isNoBatch() ? 1 : BATCH_MAX);
+  const batchWindow = () => (isNoBatch() ? 0 : BATCH_WINDOW_MS);
+  // 逐条模式下并发回到改造前的 4，保证性能对比是公平的
+  const inflightLimit = () => (isNoBatch() ? 4 : BATCH_MAX_INFLIGHT);
+
   function cacheKey(text, target) {
-    return `${settings.provider}|${target || settings.target}|${text}`;
+    // 译文与「用哪个源翻的」无关，所以 key 里不带 provider：
+    // 切换翻译源后同一个句子仍能命中缓存，不用重新请求。
+    return `${target || settings.target}|${text}`;
   }
 
   function nextJob() {
@@ -268,32 +289,199 @@
   function drainQueue(reason) {
     while (QUEUE_HI.length) QUEUE_HI.shift().resolve({ ok: false, error: reason });
     while (QUEUE_LO.length) QUEUE_LO.shift().resolve({ ok: false, error: reason });
+    clearTimeout(batchTimer);
+    batchTimer = null;
+    while (batchPending.length) batchPending.shift().resolve({ ok: false, error: reason });
   }
 
+  /** 把队列里的任务搬进批次缓冲，并在窗口到期或满批时发出 */
   function pump() {
-    while (active < MAX_ACTIVE) {
+    // 逐条模式：一次填满剩余并发槽位，模拟改造前「4 路并发、每条一个请求」
+    const limit = isNoBatch()
+      ? Math.max(1, inflightLimit() - batchInflight - batchPending.length)
+      : batchLimit();
+    while (batchPending.length < limit) {
       const job = nextJob();
-      if (!job) return;
-      active++;
-      (async () => {
-        try {
-          const res = await translateAnywhere(job.text, job.target);
-          job.resolve(res);
-        } catch (e) {
-          job.resolve({ ok: false, error: String((e && e.message) || e) });
-        } finally {
-          active--;
-          pump();
+      if (!job) break;
+      batchPending.push(job);
+    }
+    if (!batchPending.length) return;
+    if (batchTimer) return;
+    batchTimer = setTimeout(flushBatch, batchPending.length >= limit ? 0 : batchWindow());
+  }
+
+  function flushBatch() {
+    clearTimeout(batchTimer);
+    batchTimer = null;
+    if (!batchPending.length) return;
+    // 并发批次已满：等一个槽位空出来再发
+    if (batchInflight >= inflightLimit()) {
+      batchTimer = setTimeout(flushBatch, 40);
+      return;
+    }
+    const jobs = batchPending;
+    batchPending = [];
+    batchInflight++;
+    runBatch(jobs)
+      .catch(() => {
+        for (const j of jobs) j.resolve({ ok: false, error: '批量翻译异常' });
+      })
+      .finally(() => {
+        batchInflight--;
+        pump();
+      });
+  }
+
+  /** 执行一批翻译：内置优先，其余按目标语言合并成一次网络请求 */
+  async function runBatch(jobs) {
+    const settled = new Set();
+    const done = (job, res) => {
+      if (settled.has(job)) return;
+      settled.add(job);
+      job.resolve(res);
+    };
+    try {
+      // 逐条模式（仅调试/对比用）：并发发单条请求，模拟改造前的行为
+      if (isNoBatch()) {
+        await Promise.all(
+          jobs.map(async (j) => {
+            done(j, await requestViaBackground(j.text, j.target || settings.target));
+          })
+        );
+        return;
+      }
+
+      let netJobs = jobs;
+
+      // 1) 内置翻译是本地调用，逐条更快，不参与合并
+      const useBuiltin = settings.provider === 'builtin' || (settings.provider === 'auto' && builtinSupported());
+      if (useBuiltin) {
+        netJobs = [];
+        for (const j of jobs) {
+          const r = await tryBuiltinOnly(j.text, j.target);
+          if (r && r.ok) {
+            done(j, r);
+            continue;
+          }
+          // 固定用内置源、且不是「发送前翻译」的跨语言覆盖 → 直接报错，不偷偷走网络
+          if (settings.provider === 'builtin' && (!j.target || j.target === settings.target)) {
+            if (r && r.needsDownload) showBuiltinPrompt(r.pair);
+            done(j, { ok: false, error: (r && r.error) || '内置翻译不可用' });
+            continue;
+          }
+          netJobs.push(j);
         }
-      })();
+      }
+      if (!netJobs.length) return;
+
+      // 2) 按目标语言分组，同语言的合并成一次请求
+      const groups = new Map();
+      for (const j of netJobs) {
+        const tgt = j.target || settings.target;
+        if (!groups.has(tgt)) groups.set(tgt, []);
+        groups.get(tgt).push(j);
+      }
+
+      for (const [tgt, list] of groups) {
+        if (list.length === 1) {
+          done(list[0], await requestViaBackground(list[0].text, tgt));
+          continue;
+        }
+        const texts = list.map((j) => j.text);
+        let res = null;
+        try {
+          res = await requestBatchViaBackground(texts, tgt);
+        } catch {
+          res = null;
+        }
+        if (res && res.ok && Array.isArray(res.results) && res.results.length === texts.length) {
+          list.forEach((j, i) => done(j, res.results[i]));
+        } else {
+          // 批量不可用（切分失败/接口不支持）→ 逐条回退，保证结果正确
+          for (const j of list) done(j, await requestViaBackground(j.text, tgt));
+        }
+      }
+    } finally {
+      for (const j of jobs) done(j, { ok: false, error: '翻译未完成' });
     }
   }
 
-  function isVisible(li) {
+  /** 一次请求翻译多条（后台合并成 1~2 个 HTTP 请求） */
+  function requestBatchViaBackground(texts, target) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        resolve(v);
+      };
+      const timer = setTimeout(() => finish({ ok: false, error: '批量翻译超时' }), BATCH_TIMEOUT_MS);
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: 'translate-batch',
+            texts,
+            provider: settings.provider,
+            target: target || settings.target,
+          },
+          (res) => {
+            clearTimeout(timer);
+            if (chrome.runtime.lastError) {
+              finish({ ok: false, error: chrome.runtime.lastError.message || '后台无响应' });
+              return;
+            }
+            finish(res && typeof res === 'object' ? res : { ok: false, error: '后台无响应' });
+          }
+        );
+      } catch (e) {
+        clearTimeout(timer);
+        finish({ ok: false, error: '扩展已更新，请刷新页面' });
+      }
+    });
+  }
+
+  /* ---------------- 可见性（IntersectionObserver） ---------------- */
+  // 以前每条消息都调 getBoundingClientRect，批量扫描时会造成成百上千次同步布局计算。
+  // 改用 IntersectionObserver 缓存结果，只有没观察过的元素才退回 rect 测量。
+
+  const VIS_MARGIN = 300;
+  let visObserver = null;
+  const visCache = new WeakMap(); // el -> boolean
+
+  function ensureVisObserver() {
+    if (visObserver) return visObserver;
+    if (typeof IntersectionObserver !== 'function') return null;
     try {
-      const r = li.getBoundingClientRect();
+      visObserver = new IntersectionObserver(
+        (entries) => {
+          for (const en of entries) visCache.set(en.target, en.isIntersecting);
+        },
+        { root: null, rootMargin: `${VIS_MARGIN}px 0px`, threshold: 0 }
+      );
+    } catch {
+      visObserver = null;
+    }
+    return visObserver;
+  }
+
+  function isVisible(el) {
+    if (!el) return false;
+    const cached = visCache.get(el);
+    if (cached !== undefined) return cached;
+    const ob = ensureVisObserver();
+    if (ob) {
+      try {
+        ob.observe(el);
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      const r = el.getBoundingClientRect();
       const h = window.innerHeight || 800;
-      return r.bottom > -150 && r.top < h + 150;
+      const v = r.bottom > -VIS_MARGIN && r.top < h + VIS_MARGIN;
+      visCache.set(el, v);
+      return v;
     } catch {
       return false;
     }
@@ -499,16 +687,23 @@
     (document.body || document.documentElement).appendChild(box);
   }
 
-  async function translateAnywhere(text, target) {
+  /**
+   * 只尝试内置（端侧）翻译。
+   * 返回 { ok:true, text } 表示成功；返回 { ok:false, error, needsDownload, pair } 表示失败；
+   * 返回 null 表示「当前设置不走内置，直接去网络」。
+   */
+  async function tryBuiltinOnly(text, target) {
     const tgtOverride = target && target !== settings.target ? target : '';
     if (settings.provider === 'builtin') {
       try {
         return await builtinTranslate(text, tgtOverride || undefined);
       } catch (e) {
-        if (e && e.needsDownload) showBuiltinPrompt(e.pair);
-        // 发送前翻译（目标语言不同）允许回退到网络源，保证消息能翻出去
-        if (tgtOverride) return requestViaBackground(text, tgtOverride, 'auto');
-        return { ok: false, error: (e && e.message) || String(e) };
+        return {
+          ok: false,
+          error: (e && e.message) || String(e),
+          needsDownload: !!(e && e.needsDownload),
+          pair: e && e.pair,
+        };
       }
     }
     if (settings.provider === 'auto' && builtinSupported()) {
@@ -527,6 +722,20 @@
           /* 内置不可用时继续走后台 */
         }
       }
+    }
+    return null;
+  }
+
+  async function translateAnywhere(text, target) {
+    const tgtOverride = target && target !== settings.target ? target : '';
+    const builtin = await tryBuiltinOnly(text, target);
+    if (builtin && builtin.ok) return builtin;
+
+    if (settings.provider === 'builtin') {
+      if (builtin && builtin.needsDownload) showBuiltinPrompt(builtin.pair);
+      // 发送前翻译（目标语言不同）允许回退到网络源，保证消息能翻出去
+      if (tgtOverride) return requestViaBackground(text, tgtOverride, 'auto');
+      return { ok: false, error: (builtin && builtin.error) || '内置翻译不可用' };
     }
     return requestViaBackground(text, tgtOverride || undefined);
   }
@@ -1769,6 +1978,10 @@
     };
   }
 
+  // 每轮扫描最多「新起」多少条翻译。大频道里 DOM 可能挂着几百条消息，
+  // 全量排队会瞬间打出几百个请求，既慢又容易把免费源打到限流。
+  const SCAN_BUDGET = 30;
+
   function scanAll(force = false) {
     if (!alive) return;
     if (!force && !settings.enabled) return;
@@ -1781,7 +1994,28 @@
       return;
     }
     // 直接按内容节点扫描：回复消息里被引用的正文与回复正文是两个独立节点
-    document.querySelectorAll(CONTENT_SEL).forEach((c) => processContentEl(c, force));
+    const contents = Array.from(document.querySelectorAll(CONTENT_SEL));
+    const todo = contents.filter((c) => {
+      const st = c.dataset.dxtState;
+      return st !== 'busy' && st !== 'done' && st !== 'skip';
+    });
+    // 可见的优先，剩下的下一轮（3 秒兜底 / 滚动）再补
+    const visible = [];
+    const rest = [];
+    for (const c of todo) (isVisible(c) ? visible : rest).push(c);
+
+    let budget = SCAN_BUDGET;
+    for (const c of visible) {
+      if (budget <= 0) break;
+      budget--;
+      processContentEl(c, force);
+    }
+    for (const c of rest) {
+      if (budget <= 0) break;
+      budget--;
+      processContentEl(c, force);
+    }
+
     document.querySelectorAll(QUOTE_SEL).forEach((q) => processQuote(q, force));
     document.querySelectorAll(EMBED_SEL).forEach((e) => processEmbed(e, force));
     if (settings.channelTranslate) channelScan(force);
@@ -3204,6 +3438,12 @@
       settings = { ...DEFAULTS, ...s };
     } catch {
       /* 使用默认值 */
+    }
+    try {
+      const dbg = await chrome.storage.local.get('dxt_no_batch');
+      noBatch = dbg && dbg.dxt_no_batch === true;
+    } catch {
+      /* ignore */
     }
 
     if (settings.showFab !== false) ensureFab();
