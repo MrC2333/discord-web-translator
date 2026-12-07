@@ -1,4 +1,4 @@
-# Discord / Telegram / Fluxer / Twitch Foreign Language Translator
+# Discord / Telegram / Fluxer / Twitch / YouTube Foreign Language Translator
 
 [简体中文](README.md) | **English**
 
@@ -20,6 +20,7 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 | Telegram Web | `web.telegram.org` (K / A) | Message bodies, media captions, selection translation, pre-send translation |
 | Fluxer | `fluxer.app` / `fluxer.com` | Message bodies, replies, **forum post lists**, selection translation, pre-send translation |
 | Twitch | `www.twitch.tv` | **Live chat messages** (bodies, sentences split by emotes, emote-only lines skipped) |
+| YouTube | `www.youtube.com` | **Live chat** (regular messages, Super Chats and memberships; works when chat is inside an iframe) |
 
 ## Contents
 
@@ -29,7 +30,7 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 
 ## Features
 
-- **Four sites**: Discord Web + Telegram Web (both K and A interfaces) + Fluxer + Twitch live chat
+- **Five sites**: Discord Web + Telegram Web (both K and A interfaces) + Fluxer + Twitch live chat + YouTube live chat
 - **Automatic translation**: new messages are translated as they arrive, with the translation shown below the original; Chinese text, pure emoji and bare links are skipped
 - **Pre-send translation**: type in your own language, and the message is translated into your chosen language before it is sent; optionally keep the original below the translation; use an `en: 你好` prefix to override the target language for one message
 - **Selection translation**: select any text in a message and click the “译” button next to the selection to translate it — the result can be copied; can also be set to translate on selection
@@ -77,7 +78,7 @@ Automatically detects foreign-language messages in **Discord**, **Telegram Web**
 1. Download the latest release zip and unzip it
 2. Open `chrome://extensions` (or `edge://extensions`) and enable “Developer mode”
 3. Click “Load unpacked” and select the unzipped folder (the one containing `manifest.json`)
-4. Open and refresh Discord / Telegram / Fluxer / Twitch — the character icon in the top-right corner means it works
+4. Open and refresh Discord / Telegram / Fluxer / Twitch / YouTube — the character icon in the top-right corner means it works
 
 ### Option 1: Download a Release (recommended)
 

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="youtube" />
+  <title>Mock YouTube — 直播聊天翻译测试</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; background: #0f0f0f; color: #f1f1f1; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    #chat {
+      position: fixed; right: 0; top: 0; bottom: 0; width: 420px;
+      background: #0f0f0f; padding: 8px 10px; overflow-y: auto;
+    }
+    yt-live-chat-text-message-renderer,
+    yt-live-chat-paid-message-renderer {
+      display: block; padding: 3px 0; font-size: 13px; line-height: 1.5;
+    }
+    #content { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+    #author-name { font-weight: 700; color: #aaa; }
+    #message { white-space: pre-wrap; }
+    #timestamp { color: #717171; font-size: 11px; margin-right: 4px; }
+  </style>
+</head>
+<body>
+
+<div id="chat">
+  <!-- 普通消息 -->
+  <yt-live-chat-text-message-renderer>
+    <div id="content">
+      <div id="content">
+        <span id="timestamp">9:41 AM</span>
+        <span id="author-name">@JaJaJaJaJaDob</span>
+        <span id="message">No way</span>
+      </div>
+    </div>
+  </yt-live-chat-text-message-renderer>
+
+  <!-- 带表情的消息：表情是 img，不能混进译文 -->
+  <yt-live-chat-text-message-renderer>
+    <div id="content">
+      <div id="content">
+        <span id="timestamp">9:42 AM</span>
+        <span id="author-name">@dreads111</span>
+        <span id="message">this is crazy <img class="emoji" alt="🔥" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" /></span>
+      </div>
+    </div>
+  </yt-live-chat-text-message-renderer>
+
+  <!-- 较长的问句 -->
+  <yt-live-chat-text-message-renderer>
+    <div id="content">
+      <div id="content">
+        <span id="timestamp">9:42 AM</span>
+        <span id="author-name">@haruka-asato</span>
+        <span id="message">Which city is it? Is it Shanghai?</span>
+      </div>
+    </div>
+  </yt-live-chat-text-message-renderer>
+
+  <!-- 中文消息：应跳过 -->
+  <yt-live-chat-text-message-renderer>
+    <div id="content">
+      <div id="content">
+        <span id="timestamp">9:43 AM</span>
+        <span id="author-name">@ROCKMANZERO</span>
+        <span id="message">这条是中文，不应该被翻译。</span>
+      </div>
+    </div>
+  </yt-live-chat-text-message-renderer>
+
+  <!-- 超级留言：结构不同，正文同样在 #message -->
+  <yt-live-chat-paid-message-renderer>
+    <div id="content">
+      <div id="content">
+        <span id="author-name">@Chrisbcbmyjetsfan</span>
+        <span id="message">so cool hearing you speak mandarin</span>
+      </div>
+    </div>
+  </yt-live-chat-paid-message-renderer>
+</div>
+
+<script src="harness.js"></script>
+<script src="../shared/langs.js"></script>
+<script src="../content/content.js"></script>
+</body>
+</html>

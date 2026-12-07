@@ -1038,3 +1038,18 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ---------- YouTube 直播聊天 ---------- */
+/* 译文插在 #message 之后，独占一行 */
+.dxt-trans.dxt-yt-trans {
+  flex: 1 1 100%;
+  width: 100%;
+  margin: 2px 0 3px;
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+.dxt-trans.dxt-yt-trans .dxt-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}

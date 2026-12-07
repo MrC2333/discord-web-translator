@@ -676,6 +676,72 @@ check('Twitch 直播弹幕翻译', () => {
   return '弹幕合并 + 用户名排除 + 独占一行';
 });
 
+check('YouTube 直播聊天翻译', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const mock = fs.readFileSync(path.join(ROOT, 'test/mock-youtube.html'), 'utf8');
+
+  must(/return 'youtube'/.test(content), '内容脚本没有识别 youtube 站点');
+  must(/function isYouTube\(/.test(content), '缺少 isYouTube');
+
+  // YouTube 聊天常年在 iframe 里，必须单独一条 all_frames 的注入规则
+  const ytEntry = (manifest.content_scripts || []).find((c) =>
+    (c.matches || []).some((m) => m.includes('youtube.com'))
+  );
+  must(!!ytEntry, 'manifest 没有 youtube 的 content_scripts 条目');
+  must(ytEntry.all_frames === true, 'youtube 的 content_scripts 没有开启 all_frames（聊天在 iframe 里）');
+  must(
+    (manifest.web_accessible_resources[0].matches || []).some((m) => m.includes('youtube.com')),
+    'web_accessible_resources 没有覆盖 youtube.com（角色图会 404）'
+  );
+
+  // 选择器与处理链路
+  must(/YOUTUBE_ROW/.test(content), '缺少聊天消息选择器');
+  must(/yt-live-chat-text-message-renderer/.test(content), '选择器不是 yt-live-chat-text-message-renderer');
+  must(/yt-live-chat-paid-message-renderer/.test(content), '没有覆盖超级留言');
+  must(/function extractYouTubeText\(/.test(content), '缺少 extractYouTubeText');
+  must(/function processYouTubeRow\(/.test(content), '缺少 processYouTubeRow');
+  must(/function youtubeScan\(/.test(content), '缺少 youtubeScan');
+  must(/youtubeScan\(force\);/.test(content), 'scanAll 没有分流到 youtubeScan');
+  must(/isYouTube\(\)[\s\S]{0,140}?processYouTubeRow/.test(content), 'MutationObserver 没有处理新增消息');
+
+  // 作者名/头像/时间/表情图要排除
+  must(/YOUTUBE_SKIP/.test(content), '缺少作者名/头像/时间的排除规则');
+  must(/#author-name/.test(content), '排除规则里没有 #author-name');
+
+  // 非目标站点不要凭空多出悬浮按钮（all_frames 带来的风险）
+  must(/if \(SITE === 'other'\) return;/.test(content), 'init 没有在非目标站点提前退出');
+
+  must(/\.dxt-yt-trans/.test(css), 'content.css 缺少 .dxt-yt-trans 样式');
+
+  // 诊断
+  must(/function collectYouTubeDiagnostics\(/.test(content), '缺少 YouTube 诊断');
+  must(/function domInventory\(/.test(content), '诊断没有输出 DOM 清单');
+
+  // mock
+  must(/yt-live-chat-text-message-renderer/.test(mock), 'mock-youtube.html 缺少消息组件');
+  must(/id="message"/.test(mock), 'mock-youtube.html 缺少 #message');
+  must(/这条是中文/.test(mock), 'mock-youtube.html 缺少中文消息（用于验证跳过）');
+
+  return 'iframe 注入 + 超级留言 + 作者名排除';
+});
+
+check('模拟页都声明了 dxt-site', () => {
+  // init() 在非目标站点会直接退出，模拟页必须声明自己属于哪个站点，
+  // 否则内容脚本不启动，所有依赖模拟页的测试都会一起挂掉。
+  const dir = path.join(ROOT, 'test');
+  const files = fs.readdirSync(dir).filter((f) => /^mock-.*\.html$/.test(f));
+  must(files.length >= 10, '模拟页数量异常：' + files.length);
+  const missing = [];
+  for (const f of files) {
+    const html = fs.readFileSync(path.join(dir, f), 'utf8');
+    if (!/name="dxt-site"/.test(html)) missing.push(f);
+  }
+  must(!missing.length, '这些模拟页缺少 dxt-site：' + missing.join(', '));
+  return files.length + ' 个模拟页都已声明';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

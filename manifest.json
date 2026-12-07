@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Discord / Telegram / Fluxer / Twitch 外语翻译器",
+  "name": "Discord / Telegram / Fluxer / Twitch / YouTube 外语翻译器",
   "short_name": "DXT",
   "version": "1.7.0",
-  "description": "自动翻译 Discord、Telegram、Fluxer 与 Twitch 网页版里的外语消息，支持 Google、腾讯、Bing、DeepL、有道、大模型等多种翻译源。",
+  "description": "自动翻译 Discord、Telegram、Fluxer、Twitch 与 YouTube 网页版里的外语消息，支持 Google、腾讯、Bing、DeepL、有道、大模型等多种翻译源。",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -56,6 +56,23 @@
         "content/content.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "shared/build.js",
+        "shared/langs.js",
+        "content/content.js"
+      ],
+      "css": [
+        "content/content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
   "background": {
@@ -75,13 +92,15 @@
         "https://*.fluxer.app/*",
         "https://fluxer.com/*",
         "https://*.fluxer.com/*",
-        "https://www.twitch.tv/*"
+        "https://www.twitch.tv/*",
+        "https://www.youtube.com/*",
+        "https://youtube.com/*"
       ]
     }
   ],
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "Discord / Telegram / Fluxer / Twitch 翻译器"
+    "default_title": "Discord / Telegram / Fluxer / Twitch / YouTube 翻译器"
   },
   "options_page": "options/options.html",
   "icons": {

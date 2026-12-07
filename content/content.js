@@ -70,6 +70,14 @@
   const TWITCH_USER = '[data-a-target="chat-message-username"], .chat-author__display-name';
   const TWITCH_SKIP = '[data-a-target="chat-badge"], .chat-badge, button, a, img, time';
 
+  // YouTube 直播聊天：Web Components（自定义标签）+ 固定 id。
+  // 注意聊天经常在 iframe 里（youtube.com/live_chat），manifest 需要 all_frames。
+  const YOUTUBE_ROW =
+    'yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-paid-sticker-renderer, yt-live-chat-membership-item-renderer';
+  const YOUTUBE_TEXT = '#message';
+  const YOUTUBE_SKIP =
+    '#author-name, #author-photo, #timestamp, #chat-badges, #menu, #menu-button, yt-img-shadow, img.emoji, button';
+
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -82,6 +90,7 @@
       return 'fluxer';
     }
     if (h === 'twitch.tv' || h.endsWith('.twitch.tv')) return 'twitch';
+    if (h === 'youtube.com' || h.endsWith('.youtube.com')) return 'youtube';
     return 'other';
   })();
 
@@ -1118,6 +1127,10 @@
     return SITE === 'twitch';
   }
 
+  function isYouTube() {
+    return SITE === 'youtube';
+  }
+
   let fluxerScanTimer = null;
 
   function fluxerRows() {
@@ -1461,6 +1474,106 @@
       if (budget <= 0) break;
       budget--;
       processTwitchRow(r, force);
+    }
+  }
+
+  /* ---------------- YouTube 直播聊天 ---------------- */
+
+  function youtubeRows() {
+    return Array.from(document.querySelectorAll(YOUTUBE_ROW));
+  }
+
+  /** 取一条聊天消息的正文：只取 #message，作者名/头像/时间/徽章都在外面 */
+  function extractYouTubeText(row) {
+    if (!row) return '';
+    const msg = row.querySelector(YOUTUBE_TEXT);
+    if (!msg) return '';
+    const clone = msg.cloneNode(true);
+    clone.querySelectorAll(YOUTUBE_SKIP).forEach((n) => n.remove());
+    return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  async function processYouTubeRow(row, force = false) {
+    if (!alive || !row || !row.isConnected) return;
+    if (!force && !settings.enabled) return;
+    if (row.querySelector('.' + TRANS_CLS)) return;
+    if (row.dataset.dxtState === 'busy' || row.dataset.dxtState === 'done') return;
+    if (row.dataset.dxtState === 'skip') return;
+
+    const msg = row.querySelector(YOUTUBE_TEXT);
+    if (!msg) {
+      row.dataset.dxtState = 'skip';
+      return;
+    }
+    const text = extractYouTubeText(row);
+    if (!text || !shouldTranslate(text)) {
+      row.dataset.dxtState = 'skip';
+      return;
+    }
+
+    const gen = generation;
+    const priority = isVisible(row);
+    row.dataset.dxtState = 'busy';
+    row.dataset.dxtBusyAt = String(Date.now());
+    try {
+      const res = await requestTranslation(text, priority);
+      if (!alive || gen !== generation) return;
+      if (!res || !res.ok) {
+        row.dataset.dxtState = 'fail';
+        row.dataset.dxtFailAt = String(Date.now());
+        row.dataset.dxtFails = String(Number(row.dataset.dxtFails || 0) + 1);
+        onFailure((res && res.error) || '翻译失败');
+        return;
+      }
+      const translated = String(res.text || '').trim();
+      if (!translated || normalize(translated) === normalize(text)) {
+        row.dataset.dxtState = 'done';
+        return;
+      }
+      // 译文插在 #message 后面（同一容器内），独占一行
+      const host = msg.parentElement || row;
+      const wrap = makeTransBlock(text, translated, res.lang);
+      wrap.classList.add('dxt-yt-trans');
+      host.insertBefore(wrap, msg.nextSibling);
+      row.dataset.dxtState = 'done';
+      delete row.dataset.dxtFails;
+      consecutiveFailures = 0;
+      stats.translated++;
+      updateFab();
+      if (stats.failed > 0) {
+        stats.failed = 0;
+        recoverFailedMessages();
+      }
+    } catch (e) {
+      row.dataset.dxtState = 'fail';
+      row.dataset.dxtFailAt = String(Date.now());
+      row.dataset.dxtFails = String(Number(row.dataset.dxtFails || 0) + 1);
+      onFailure(String((e && e.message) || e));
+    }
+  }
+
+  function youtubeScan(force = false) {
+    if (!alive) return;
+    if (!force && !settings.enabled) return;
+    const rows = youtubeRows();
+    const todo = rows.filter((r) => {
+      const st = r.dataset.dxtState;
+      return st !== 'busy' && st !== 'done' && st !== 'skip';
+    });
+    const visible = [];
+    const rest = [];
+    for (const r of todo) (isVisible(r) ? visible : rest).push(r);
+
+    let budget = SCAN_BUDGET;
+    for (const r of visible) {
+      if (budget <= 0) break;
+      budget--;
+      processYouTubeRow(r, force);
+    }
+    for (const r of rest) {
+      if (budget <= 0) break;
+      budget--;
+      processYouTubeRow(r, force);
     }
   }
 
@@ -2239,7 +2352,68 @@
     return d;
   }
 
+  /** 把页面上的自定义标签与 id 汇总出来：YouTube 改版时定位真实结构用 */
+  function domInventory(root, limit = 40) {
+    const scope = root || document.body;
+    if (!scope) return [];
+    const seen = new Map();
+    for (const el of scope.querySelectorAll('*')) {
+      const tag = (el.tagName || '').toLowerCase();
+      const id = el.id ? '#' + el.id : '';
+      if (!tag.startsWith('yt-') && !id) continue;
+      const k = tag + id;
+      if (!seen.has(k)) {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        seen.set(k, { count: 0, sample: t.slice(0, 40) });
+      }
+      seen.get(k).count++;
+    }
+    return Array.from(seen.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, limit)
+      .map(([tag, info]) => ({ tag, count: info.count, sample: info.sample }));
+  }
+
+  function collectYouTubeDiagnostics() {
+    const rows = youtubeRows();
+    const d = {
+      ok: true,
+      site: 'youtube',
+      version: (() => {
+        try {
+          return chrome.runtime.getManifest().version;
+        } catch {
+          return '';
+        }
+      })(),
+      url: location.href.slice(0, 120),
+      inFrame: window.top !== window.self,
+      enabled: settings.enabled,
+      provider: settings.provider,
+      target: settings.target,
+      fab: !!document.querySelector('.dxt-fab'),
+      counts: {
+        rows: rows.length,
+        translated: rows.filter((r) => r.querySelector('.' + TRANS_CLS)).length,
+        messages: document.querySelectorAll(YOUTUBE_TEXT).length,
+      },
+      rows: rows.slice(-10).map((r) => ({
+        state: r.dataset.dxtState || '',
+        tag: (r.tagName || '').toLowerCase(),
+        text: extractYouTubeText(r).slice(0, 60),
+        trans: ((r.querySelector('.' + TRANS_CLS) || {}).textContent || '').slice(0, 60),
+      })),
+    };
+    if (!rows.length) {
+      // 选择器没命中：把真实存在的 yt-* 标签与 id 列出来
+      const chat = document.querySelector('#chat, yt-live-chat-app, #chat-container');
+      d.dom = domInventory(chat, 40);
+    }
+    return d;
+  }
+
   function collectDiagnostics() {
+    if (isYouTube()) return collectYouTubeDiagnostics();
     if (isTwitch()) return collectTwitchDiagnostics();
     if (isTelegram()) return collectTelegramDiagnostics();
     if (isFluxer()) return collectFluxerDiagnostics();
@@ -2331,6 +2505,10 @@
       twitchScan(force);
       return;
     }
+    if (isYouTube()) {
+      youtubeScan(force);
+      return;
+    }
     // 直接按内容节点扫描：回复消息里被引用的正文与回复正文是两个独立节点
     const contents = Array.from(document.querySelectorAll(CONTENT_SEL));
     const todo = contents.filter((c) => {
@@ -2419,6 +2597,10 @@
           if (isTwitch()) {
             if (n.matches && n.matches(TWITCH_ROW)) processTwitchRow(n);
             if (n.querySelectorAll) n.querySelectorAll(TWITCH_ROW).forEach((r) => processTwitchRow(r));
+          }
+          if (isYouTube()) {
+            if (n.matches && n.matches(YOUTUBE_ROW)) processYouTubeRow(n);
+            if (n.querySelectorAll) n.querySelectorAll(YOUTUBE_ROW).forEach((r) => processYouTubeRow(r));
           }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
@@ -3775,6 +3957,10 @@
   /* ---------------- 启动 ---------------- */
 
   async function init() {
+    // 只在受支持的站点里工作：YouTube 的 content script 带 all_frames，
+    // 若某些帧不是目标站点，直接退出，避免凭空多出一个悬浮按钮
+    if (SITE === 'other') return;
+
     try {
       const s = await chrome.storage.sync.get(DEFAULTS);
       settings = { ...DEFAULTS, ...s };
