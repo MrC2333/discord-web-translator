@@ -2,6 +2,55 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.7.2] - 2026-12-07
+
+这一版把「主播说话」也翻出来了：有 CC 就读字幕，没 CC 就听声音。
+另外补齐了 README 与各项声明。
+
+### 新增
+- **补齐声明与文案，全部对齐五个站点**
+  - GitHub 仓库 About：描述与 topics 补上 Fluxer / Twitch / YouTube / live-chat
+  - `manifest.json` 的 `host_permissions` 补上 YouTube 三个域名
+    （`content_scripts` 早就覆盖了，但 `host_permissions` 漏了，声明不完整）
+  - 商店文案（中英）：「单一用途说明」与「描述」首段补上 Twitch / YouTube；
+    权限理由新增 twitch.tv 与 youtube.com 两段；搜索关键词补上弹幕翻译
+  - 隐私政策页的站点访问权限补上 twitch / youtube
+  - `test/validate.cjs` 新增一致性检查：站点域名必须在
+    `content_scripts` / `host_permissions` / `web_accessible_resources` 三处都覆盖
+- **README 重写并补上各站点截图**
+  - 中英两版结构对齐：目录、快速开始、功能（分四块）、翻译源、性能与精度设计、
+    已知限制、常见问题、开发、站点适配笔记、加新站点七步
+  - 新增 Fluxer 消息 / Fluxer 论坛帖子 / Twitch 弹幕 / YouTube 聊天四张展示图
+  - 展示页（`test/mock-*.html`）重新配色排版，贴近真实站点观感；
+    截图由 `npm run shot:sites` 生成
+  - `test/validate.cjs` 增加 README 一致性校验（版本徽章、下载包名、五站点、图片是否存在）
+- **YouTube 主播字幕翻译**：把主播说的话翻成中文字幕条，贴在视频底部
+  - 实现方式是**读播放器已有的 CC 字幕**（`.ytp-caption-segment`），不抓音频、不调用语音识别
+  - 因此**零成本、零额外权限**，也不需要任何 API Key
+  - 文本稳定 700ms（或遇到句末标点）才发请求，避免逐词抖动、也不浪费额度
+  - 同一句不重复翻译；字幕条 8 秒没有新内容自动收起
+  - 显示字幕条期间会临时藏掉播放器自带的那行 CC，避免两行字叠在一起；收起后自动恢复
+  - 没检测到字幕时，自动点一次播放器的 CC 按钮（只点一次，不和用户抢）
+  - 可调：是否显示原文、是否自动开 CC
+  - 面板与设置页都有开关，诊断信息里也带字幕状态
+- **主播语音翻译**：抓页面音轨 → 语音识别 → 翻成字幕条（适合没有 CC 的 Twitch 等直播）
+  - 实现方式：页面内的 `<video>` → WebAudio 取 PCM → 按静音切句 → 16k 单声道 WAV → 后台送 ASR
+  - **不申请 `tabCapture` / `offscreen`**：在页面里直接接管媒体元素音轨，权限上更干净
+  - 抓到的声音会接回扬声器，不会把直播静音
+  - 静音 700ms 算一句说完，一直不停说按 9 秒强制切；短于 1.2 秒的片段丢弃
+  - 接口按 OpenAI `/audio/transcriptions` 约定，OpenAI、自建 faster-whisper / whisper.cpp / Qwen3-ASR、
+    各类中转站都能直接用；识别结果复用现有的翻译管线与字幕条
+  - 面板与设置页可配接口地址 / Key / 模型，诊断信息里也带语音状态
+  - 设计参考了开源项目 [知了 Cicada](https://github.com/wquguru/cicada)（Apache-2.0）的
+    「系统声音 → 分段识别 → 翻译 → 字幕条」链路；它是桌面应用、靠系统录音权限，
+    浏览器拿不到系统声音，因此改为页面内 WebAudio 并重写了切句与请求
+
+### 测试
+- 新增 `tools/test-youtube-caption.cjs`（9 项）与 `tools/test-speech.cjs`（11 项）
+- 新增 `test/audio.test.cjs`（11 项）与 `shared/audio.js`
+- `test/validate.cjs` 增加主播字幕、主播语音、README 一致性、域名三处一致等检查
+- 新增 `npm run shot:sites`：重新生成 Fluxer / Twitch / YouTube 展示截图
+
 ## [1.7.1] - 2026-12-07
 
 正式发布版：翻译性能与精度优化、Fluxer 帖子列表、Twitch 弹幕、YouTube 直播聊天、发送前翻译，
@@ -70,42 +119,6 @@
   - 原因：YouTube 的聊天在 iframe 里，manifest 对它是 `all_frames: true`，
     那个框架也执行了内容脚本，于是又长出一个悬浮按钮
   - 改为子框架只负责翻译、不注入任何界面元素（悬浮按钮、更新检查都不做）
-- **补齐声明与文案，全部对齐五个站点**
-  - GitHub 仓库 About：描述与 topics 补上 Fluxer / Twitch / YouTube / live-chat
-  - `manifest.json` 的 `host_permissions` 补上 YouTube 三个域名
-    （`content_scripts` 早就覆盖了，但 `host_permissions` 漏了，声明不完整）
-  - 商店文案（中英）：「单一用途说明」与「描述」首段补上 Twitch / YouTube；
-    权限理由新增 twitch.tv 与 youtube.com 两段；搜索关键词补上弹幕翻译
-  - 隐私政策页的站点访问权限补上 twitch / youtube
-  - `test/validate.cjs` 新增一致性检查：站点域名必须在
-    `content_scripts` / `host_permissions` / `web_accessible_resources` 三处都覆盖
-- **README 重写并补上各站点截图**
-  - 中英两版结构对齐：目录、快速开始、功能（分四块）、翻译源、性能与精度设计、
-    已知限制、常见问题、开发、站点适配笔记、加新站点七步
-  - 新增 Fluxer 消息 / Fluxer 论坛帖子 / Twitch 弹幕 / YouTube 聊天四张展示图
-  - 展示页（`test/mock-*.html`）重新配色排版，贴近真实站点观感；
-    截图由 `npm run shot:sites` 生成
-  - `test/validate.cjs` 增加 README 一致性校验（版本徽章、下载包名、五站点、图片是否存在）
-- **YouTube 主播字幕翻译**：把主播说的话翻成中文字幕条，贴在视频底部
-  - 实现方式是**读播放器已有的 CC 字幕**（`.ytp-caption-segment`），不抓音频、不调用语音识别
-  - 因此**零成本、零额外权限**，也不需要任何 API Key
-  - 文本稳定 700ms（或遇到句末标点）才发请求，避免逐词抖动、也不浪费额度
-  - 同一句不重复翻译；字幕条 8 秒没有新内容自动收起
-  - 显示字幕条期间会临时藏掉播放器自带的那行 CC，避免两行字叠在一起；收起后自动恢复
-  - 没检测到字幕时，自动点一次播放器的 CC 按钮（只点一次，不和用户抢）
-  - 可调：是否显示原文、是否自动开 CC
-  - 面板与设置页都有开关，诊断信息里也带字幕状态
-- **主播语音翻译**：抓页面音轨 → 语音识别 → 翻成字幕条（适合没有 CC 的 Twitch 等直播）
-  - 实现方式：页面内的 `<video>` → WebAudio 取 PCM → 按静音切句 → 16k 单声道 WAV → 后台送 ASR
-  - **不申请 `tabCapture` / `offscreen`**：在页面里直接接管媒体元素音轨，权限上更干净
-  - 抓到的声音会接回扬声器，不会把直播静音
-  - 静音 700ms 算一句说完，一直不停说按 9 秒强制切；短于 1.2 秒的片段丢弃
-  - 接口按 OpenAI `/audio/transcriptions` 约定，OpenAI、自建 faster-whisper / whisper.cpp / Qwen3-ASR、
-    各类中转站都能直接用；识别结果复用现有的翻译管线与字幕条
-  - 面板与设置页可配接口地址 / Key / 模型，诊断信息里也带语音状态
-  - 设计参考了开源项目 [知了 Cicada](https://github.com/wquguru/cicada)（Apache-2.0）的
-    「系统声音 → 分段识别 → 翻译 → 字幕条」链路；它是桌面应用、靠系统录音权限，
-    浏览器拿不到系统声音，因此改为页面内 WebAudio 并重写了切句与请求
 - **诊断信息新增「发送框」与「子框架」两块**
   - `outgoing`：发送前翻译开关、目标语言、找到的输入框（标签/`id`/class/`data-a-target`）、
     写回策略顺序、有没有发送按钮；找不到输入框时列出页面上所有 `contenteditable`
@@ -134,16 +147,9 @@
 ### 测试
 - `test/background.test.cjs`：35 → **48 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **49 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法、README 一致性、域名三处一致、主播字幕、主播语音）
+- `test/validate.cjs`：32 → **46 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
-- 新增 `shared/audio.js` + `test/audio.test.cjs` —— **11/11** 通过：WAV 头字段、采样量化与削顶、
-  NaN 安全、RMS、base64、PCM 拼接、静音切句、过短丢弃、超长强制切、flush、全程静音不出句
-- 新增 `tools/test-speech.cjs` —— **11/11** 通过：调试钩子、音轨缺失提示、音频→识别→翻译→字幕条、
-  诊断状态、关闭后停止采集
-- 新增 `tools/test-youtube-caption.cjs` —— **9/9** 通过：字幕条创建、译文命中完整句、
-  同时显示原文、贴在视频底部、关开关后移除、无新字幕自动收起、诊断状态
-- 新增 `test/mock-youtube-caption.html`：模拟播放器 + CC 字幕节点
 - `tools/test-outgoing-yt-twitch.cjs` —— **12/12** 通过：输入框识别、发出译文而非原文、
   悬浮按钮不重复，另加一条**反向验证**（只做模拟粘贴时，DOM 是译文而模型仍是原文 → 发出去是原文），
   确保正例通过不是因为 mock 太宽松；另有诊断用例（发送框信息、策略顺序、
@@ -159,6 +165,7 @@
   作者名不被翻译、诊断清单输出 —— **7/7** 通过
 - `test/mock-fluxer.html` 增加论坛帖子列表（含一个命名不符合约定的卡片，用于验证兜底）
 - 新增基准（20 条消息、模拟 200ms 延迟）：后台调用 **20 → 1 次**，耗时 **1413ms → 542ms**
+
 
 ## [1.7.0] - 2026-12-07
 

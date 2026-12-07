@@ -165,7 +165,7 @@
       getURL: (p) => new URL('../' + p, document.baseURI).href,
       // 模拟 chrome.runtime.getManifest。版本号由 tools/sync-harness-version.cjs
       // 与 manifest.json 保持同步（validate.cjs 会校验两者一致）
-      getManifest: () => ({ version: '1.7.1', manifest_version: 3, name: 'mock' }),
+      getManifest: () => ({ version: '1.7.2', manifest_version: 3, name: 'mock' }),
       onMessage: {
         addListener: (fn) => {
           chromeShim._onMessage = fn;
