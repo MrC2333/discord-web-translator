@@ -964,6 +964,54 @@ check('站点域名在 content_scripts / host_permissions / 资源放行三处�
   return [...csHosts].length + ' 个站点域名三处一致';
 });
 
+check('YouTube 主播字幕翻译（读 CC → 字幕条）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const options = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  const optionsJs = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
+
+  // 读的是播放器已经渲染出来的字幕，不抓音频
+  must(/\.ytp-caption-segment/.test(content), '没有读取 .ytp-caption-segment');
+  must(/\.caption-window/.test(content), '没有处理 .caption-window（切句时会残留上一句）');
+  must(!/tabCapture|getUserMedia/.test(content), '不应抓音频（本功能只读字幕 DOM）');
+  must(!/SpeechRecognition/.test(content), '不应调用语音识别');
+
+  // 触发与防抖
+  must(/SUBTITLE_SETTLE_MS/.test(content), '缺少「文本稳定后再翻」的防抖');
+  must(/captionLastTranslated/.test(content), '缺少「同一句不重复翻」的判断');
+  must(/function readCaptionText\(/.test(content), '缺少 readCaptionText');
+  must(/function tickCaption\(/.test(content), '缺少 tickCaption');
+  must(/startCaptionPolling\(\);/.test(content), 'init 没有启动字幕轮询');
+
+  // 字幕条渲染
+  must(/dxt-subtitle/.test(content) && /#dxt-subtitle/.test(css), '缺少字幕条元素或样式');
+  must(/width: max-content/.test(css), '字幕条缺 width: max-content（fixed + left:50% 会提前换行）');
+  must(/pointer-events: none/.test(css), '字幕条会挡住鼠标操作');
+  must(/dxt-sub-on/.test(content) && /html\.dxt-sub-on \.ytp-caption-window-container/.test(css),
+    '显示字幕条时没有临时藏掉播放器自带的 CC');
+
+  // 没字幕时自动开 CC（只点一次）
+  must(/function maybeEnableCC\(/.test(content), '缺少 maybeEnableCC');
+  must(/ytp-subtitles-button/.test(content), '没有找 CC 按钮');
+
+  // 设置项：面板与设置页都要有
+  for (const key of ['subtitleEnabled', 'subtitleShowOriginal', 'subtitleAutoCC']) {
+    must(content.includes(key), 'content.js 缺少设置项 ' + key);
+    must(optionsJs.includes(key), 'options.js 缺少设置项 ' + key);
+    must(options.includes('id="' + key + '"'), 'options.html 缺少 ' + key);
+  }
+  must(content.includes("panelToggle('翻译主播说话的字幕'"), '面板里没有字幕开关');
+
+  // 诊断里要能看到状态
+  must(/d\.subtitle = \{/.test(content), '诊断没有输出字幕状态');
+
+  // 回归用例
+  must(fs.existsSync(path.join(ROOT, 'test/mock-youtube-caption.html')), '缺少字幕展示页');
+  must(fs.existsSync(path.join(ROOT, 'tools/test-youtube-caption.cjs')), '缺少字幕回归脚本');
+
+  return '读 CC + 防抖 + 底部字幕条';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

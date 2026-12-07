@@ -74,6 +74,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **发送前翻译** | 在聊天框用母语打字，回车前先翻成目标语言再发出；`en: 你好` 前缀可临时指定目标语言 |
 | **划词翻译** | 选中消息里的任意文字，点选区旁的「译」按钮翻译，结果可复制；也可设「选中即翻译」 |
 | **频道名翻译** | 可开启左侧频道列表翻译，切换服务器 / 展开分类时自动补译 |
+| **主播字幕翻译**（YouTube） | 读播放器已有的 CC 字幕并翻译，贴在视频底部做字幕条；不抓音频、不额外花钱 |
 | **十种翻译源** | Google、腾讯、Bing、MyMemory、DeepL、有道、LibreTranslate、大模型、腾讯混元、浏览器内置（离线） |
 | **自动切换** | 某个源失败、限流或语种不支持时自动换下一个，已配置的付费源自动加入切换队列 |
 | **缓存** | 相同文本只请求一次，翻页 / 滚动 / 切换频道不重复消耗额度 |
@@ -86,7 +87,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **Telegram Web** | K 与 A 两套完全不同的 DOM 都支持；消息正文与媒体说明 |
 | **Fluxer** | 消息正文、引用消息、**论坛帖子列表**（卡片标题 + 摘要，作者名与页脚不参与翻译） |
 | **Twitch** | **直播弹幕**：一句话被表情图切成多段时先按行合并再翻；用户名、徽章、时间戳、表情图全部排除 |
-| **YouTube** | **直播聊天**：普通消息、超级留言（Super Chat）、会员消息；聊天在 iframe 里也生效 |
+| **YouTube** | **直播聊天**：普通消息、超级留言（Super Chat）、会员消息；聊天在 iframe 里也生效。另有**主播字幕**：读 CC 字幕翻译成底部字幕条 |
 
 ### 交互与界面
 
@@ -123,6 +124,10 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | --- | --- |
 | ![Twitch 弹幕](docs/twitch-demo.png) | ![YouTube 聊天](docs/youtube-demo.png) |
 
+| YouTube · 主播字幕条 |
+| --- |
+| ![YouTube 主播字幕](docs/youtube-subtitle-demo.png) |
+
 | Telegram 网页版 | 频道名翻译 |
 | --- | --- |
 | ![Telegram 效果](docs/telegram-demo.png) | ![频道名翻译](docs/channel-flex.png) |
@@ -143,6 +148,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | 手动翻整页 | 工具栏扩展图标 → 「翻译当前页消息」 |
 | 划词翻译 | 选中文字 → 点选区旁的「译」 → 弹出译文卡片（可复制，Esc 关闭） |
 | 发送前翻译 | 设置里打开「发送前翻译」，在聊天框打完字直接回车 |
+| 翻译主播说话 | 面板里打开「翻译主播说话的字幕」（仅 YouTube，需要直播开着 CC） |
 | 换目标语言 | 面板里选，或用 `ja: 你好` 这样的前缀临时指定 |
 
 ### 常用设置
@@ -156,6 +162,8 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | 频道名翻译 | 开 | 翻译左侧频道列表 |
 | 选中即翻译 | 关 | 选中文字直接出结果，不用点按钮 |
 | 按钮吸附边缘 | 开 | 拖动松手后自动贴边 |
+| 主播字幕翻译 | 关 | 仅 YouTube，读 CC 字幕；不抓音频 |
+| 没字幕时自动开 CC | 开 | 只点一次播放器的 CC 按钮 |
 
 ---
 

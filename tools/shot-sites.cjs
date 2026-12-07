@@ -102,6 +102,8 @@ const TARGETS = [
   { name: 'Fluxer 帖子', file: 'mock-fluxer.html', width: 900, height: 900, clip: '#forum-list', out: 'docs/fluxer-forum-demo.png' },
   { name: 'Twitch', file: 'mock-twitch.html', width: 420, height: 400, clip: '#chat', out: 'docs/twitch-demo.png' },
   { name: 'YouTube', file: 'mock-youtube-light.html', width: 420, height: 340, clip: '#chat', out: 'docs/youtube-demo.png' },
+  // 主播字幕条：需要先打开开关，等字幕稳定后出图
+  { name: 'YouTube 字幕', file: 'mock-youtube-caption.html', width: 1000, height: 500, clip: null, out: 'docs/youtube-subtitle-demo.png', subtitle: true },
 ];
 
 (async () => {
@@ -152,7 +154,17 @@ const TARGETS = [
       await cdp.send('Page.navigate', {
         url: 'file:///' + path.join(ROOT, 'test', t.file).replace(/\\/g, '/'),
       });
-      await sleep(3600); // 等内容脚本翻完
+      if (t.subtitle) {
+        // 先等 harness 就绪（chrome.storage 由它提供），再打开字幕开关
+        await sleep(1400);
+        await cdp.eval(`(async () => {
+          await chrome.storage.sync.set({ subtitleEnabled: true, subtitleShowOriginal: true });
+          return true;
+        })()`);
+        await sleep(3200);
+      } else {
+        await sleep(3600); // 等内容脚本翻完
+      }
 
       // 截图前先藏掉「发现新版本」提示条，免得抢镜
       await cdp.eval(`(() => {
@@ -160,7 +172,8 @@ const TARGETS = [
         // 更新提示条会抢镜；悬浮按钮在这里会压住译文（别处截图已有），一并藏掉
         st.textContent =
           '#dxt-update-bar{display:none !important}' +
-          '.dxt-fab{display:none !important}';
+          '.dxt-fab{display:none !important}' +
+          '#hint{display:none !important}';
         document.head.appendChild(st);
         return true;
       })()`);
@@ -173,7 +186,10 @@ const TARGETS = [
         return {
           x: Math.round(r.x), y: Math.round(r.y),
           width: Math.round(r.width), height: Math.round(r.height),
-          translated: document.querySelectorAll('.dxt-trans').length,
+          // 字幕条不是 .dxt-trans，单独算一处，否则字幕图会被误判成「没有译文」
+          translated:
+            document.querySelectorAll('.dxt-trans').length +
+            (document.querySelector('#dxt-subtitle.dxt-sub-visible') ? 1 : 0),
         };
       })()`);
 

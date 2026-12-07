@@ -117,6 +117,10 @@
     outgoingKeepOriginal: false,
     channelTranslate: false,
     fabSnap: true,
+    // 主播字幕：读 YouTube 自己的 CC 字幕再翻译（不抓音频、不花钱）
+    subtitleEnabled: false,
+    subtitleShowOriginal: true,
+    subtitleAutoCC: true,
   };
 
   let settings = { ...DEFAULTS };
@@ -1666,6 +1670,201 @@
     }
   }
 
+  /* ---------------- 主播字幕（读 YouTube 的 CC 字幕 → 翻译 → 字幕条） ---------------- */
+  // 不抓音频、不调用语音识别：直接读播放器已经渲染出来的字幕节点。
+  // 这样零成本、零额外权限，代价是需要主播/YouTube 那边已经开着字幕。
+
+  const YT_CAPTION_SEG = '.ytp-caption-segment';
+  const YT_CAPTION_WIN = '.caption-window';
+  const YT_SUBTITLE_ID = 'dxt-subtitle';
+
+  const SUBTITLE_POLL_MS = 300; // 轮询字幕变化
+  const SUBTITLE_SETTLE_MS = 700; // 文本停止变化多久才翻（避免逐词抖动）
+  const SUBTITLE_HIDE_MS = 8000; // 多久没有新字幕就收起
+  const SUBTITLE_MIN_LEN = 2;
+
+  let subtitleEl = null;
+  let subtitleHideTimer = null;
+  let captionTimer = null;
+  let captionLastText = '';
+  let captionChangeAt = 0;
+  let captionLastSeen = 0;
+  let captionLastTranslated = '';
+  let captionCcTried = false;
+  let captionCcStartAt = 0;
+
+  /** 读当前显示的字幕文本；YouTube 切句时会短暂保留上一句，所以取最后一个有文字的窗口 */
+  function readCaptionText() {
+    const wins = document.querySelectorAll(YT_CAPTION_WIN);
+    if (wins.length) {
+      for (let i = wins.length - 1; i >= 0; i--) {
+        const segs = wins[i].querySelectorAll(YT_CAPTION_SEG);
+        const parts = [];
+        for (const seg of segs) {
+          const t = (seg.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t) parts.push(t);
+        }
+        const txt = parts.join(' ').trim();
+        if (txt) return txt;
+      }
+      return '';
+    }
+    // 兜底：没有 .caption-window 包裹时直接读片段
+    const parts = [];
+    for (const seg of document.querySelectorAll(YT_CAPTION_SEG)) {
+      const t = (seg.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t) parts.push(t);
+    }
+    return parts.join(' ').trim();
+  }
+
+  /** 字幕条位置：贴在视频画面底部中间（找不到播放器就退回视口底部） */
+  function subtitlePosition() {
+    const player = document.querySelector('.html5-video-player');
+    if (player) {
+      const r = player.getBoundingClientRect();
+      if (r.width > 80 && r.height > 80) {
+        return {
+          left: r.left + r.width / 2,
+          bottom: Math.max(24, window.innerHeight - r.bottom + 72),
+          maxWidth: Math.min(r.width * 0.92, 1100),
+        };
+      }
+    }
+    return { left: window.innerWidth / 2, bottom: 90, maxWidth: Math.min(window.innerWidth * 0.86, 1100) };
+  }
+
+  function ensureSubtitleEl() {
+    if (subtitleEl && subtitleEl.isConnected) return subtitleEl;
+    subtitleEl = document.createElement('div');
+    subtitleEl.id = YT_SUBTITLE_ID;
+    subtitleEl.setAttribute('role', 'status');
+    subtitleEl.setAttribute('aria-live', 'polite');
+    const orig = document.createElement('div');
+    orig.className = 'dxt-sub-orig';
+    const trans = document.createElement('div');
+    trans.className = 'dxt-sub-trans';
+    subtitleEl.append(orig, trans);
+    document.body.appendChild(subtitleEl);
+    return subtitleEl;
+  }
+
+  function showSubtitle(original, translated) {
+    const box = ensureSubtitleEl();
+    const pos = subtitlePosition();
+    box.style.left = pos.left + 'px';
+    box.style.bottom = pos.bottom + 'px';
+    box.style.maxWidth = pos.maxWidth + 'px';
+    box.querySelector('.dxt-sub-orig').textContent = settings.subtitleShowOriginal ? original : '';
+    box.querySelector('.dxt-sub-orig').style.display = settings.subtitleShowOriginal ? '' : 'none';
+    box.querySelector('.dxt-sub-trans').textContent = translated;
+    box.classList.add('dxt-sub-visible');
+    // 我们的字幕条已经在显示了，就暂时藏掉播放器自带的那行 CC，
+    // 否则两行文字叠在一起。字幕条一收起就恢复，不会永久改动页面。
+    document.documentElement.classList.add('dxt-sub-on');
+    clearTimeout(subtitleHideTimer);
+    subtitleHideTimer = setTimeout(hideSubtitle, SUBTITLE_HIDE_MS);
+  }
+
+  function hideSubtitle() {
+    clearTimeout(subtitleHideTimer);
+    subtitleHideTimer = null;
+    if (subtitleEl) subtitleEl.classList.remove('dxt-sub-visible');
+    document.documentElement.classList.remove('dxt-sub-on');
+  }
+
+  function removeSubtitle() {
+    hideSubtitle();
+    document.documentElement.classList.remove('dxt-sub-on');
+    if (subtitleEl) {
+      subtitleEl.remove();
+      subtitleEl = null;
+    }
+    captionLastText = '';
+    captionLastTranslated = '';
+    captionLastSeen = 0;
+  }
+
+  /** 没有字幕时，尝试点一次播放器的 CC 按钮（只点一次，避免和用户抢） */
+  function maybeEnableCC() {
+    if (captionCcTried || !settings.subtitleAutoCC) return;
+    if (!captionCcStartAt) captionCcStartAt = Date.now();
+    if (Date.now() - captionCcStartAt < 4000) return; // 给播放器 4 秒自己出现字幕
+    const btn = document.querySelector('.ytp-subtitles-button');
+    if (!btn) return;
+    captionCcTried = true;
+    if (btn.getAttribute('aria-pressed') === 'true') return;
+    try {
+      btn.click();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function translateCaption(text) {
+    if (!text || text.length < SUBTITLE_MIN_LEN) return;
+    if (!shouldTranslate(text)) return;
+    const gen = generation;
+    let res = null;
+    try {
+      res = await requestTranslation(text, true);
+    } catch {
+      return;
+    }
+    if (!alive || gen !== generation) return;
+    if (!res || !res.ok) return;
+    const translated = String(res.text || '').trim();
+    if (!translated || normalize(translated) === normalize(text)) return;
+    showSubtitle(text, translated);
+  }
+
+  function tickCaption() {
+    if (!alive || !isYouTube()) return;
+    if (!settings.subtitleEnabled) {
+      if (subtitleEl) removeSubtitle();
+      return;
+    }
+    if (document.visibilityState === 'hidden') return;
+
+    const now = Date.now();
+    const text = readCaptionText();
+
+    if (!text) {
+      if (captionLastSeen && now - captionLastSeen > SUBTITLE_HIDE_MS) hideSubtitle();
+      maybeEnableCC();
+      return;
+    }
+
+    captionLastSeen = now;
+    captionCcTried = true; // 已经有字幕了，不用再点 CC
+    if (text !== captionLastText) {
+      captionLastText = text;
+      captionChangeAt = now;
+    }
+
+    // 等文本稳定下来再翻，避免「主播说到一半」就发请求
+    const settled = now - captionChangeAt >= SUBTITLE_SETTLE_MS;
+    const ended = /[.!?。！？…]\s*$/.test(text);
+    if (!settled && !ended) return;
+    if (text === captionLastTranslated) return;
+
+    captionLastTranslated = text;
+    translateCaption(text);
+  }
+
+  function startCaptionPolling() {
+    if (captionTimer || !isYouTube()) return;
+    captionTimer = setInterval(tickCaption, SUBTITLE_POLL_MS);
+    // 窗口变化时把字幕条重新贴到视频底部
+    window.addEventListener('resize', () => {
+      if (!subtitleEl || !subtitleEl.classList.contains('dxt-sub-visible')) return;
+      const pos = subtitlePosition();
+      subtitleEl.style.left = pos.left + 'px';
+      subtitleEl.style.bottom = pos.bottom + 'px';
+      subtitleEl.style.maxWidth = pos.maxWidth + 'px';
+    });
+  }
+
   /* ---------------- Fluxer 论坛 / 帖子列表 ---------------- */
 
   /** 找出帖子卡片：优先按 data-flx 命名，找不到再用结构兜底 */
@@ -2485,6 +2684,18 @@
           atarget: e.getAttribute('data-a-target') || '',
         }));
       }
+      // 主播字幕（YouTube）的状态
+      d.subtitle = {
+        enabled: !!settings.subtitleEnabled,
+        showOriginal: settings.subtitleShowOriginal !== false,
+        autoCC: settings.subtitleAutoCC !== false,
+        ccTried: captionCcTried,
+        caption: readCaptionText().slice(0, 60),
+        visible: !!(subtitleEl && subtitleEl.classList.contains('dxt-sub-visible')),
+        translated: subtitleEl
+          ? String((subtitleEl.querySelector('.dxt-sub-trans') || {}).textContent || '').slice(0, 60)
+          : '',
+      };
     } catch (e) {
       d.error = String((e && e.message) || e);
     }
@@ -3187,6 +3398,12 @@
     sel.appendChild(panelSelect('发送目标语言', 'outgoingTarget', window.DXT_LANGS || [], false));
     sel.appendChild(panelToggle('译文下方附带原文', 'outgoingKeepOriginal'));
     body.appendChild(sel);
+
+    const sub = panelSection('主播字幕（YouTube）');
+    sub.appendChild(panelToggle('翻译主播说话的字幕', 'subtitleEnabled'));
+    sub.appendChild(panelToggle('字幕条同时显示原文', 'subtitleShowOriginal'));
+    sub.appendChild(panelToggle('没字幕时自动打开 CC', 'subtitleAutoCC'));
+    body.appendChild(sub);
 
     const net = panelSection('网络与接口');
     net.appendChild(
@@ -4303,6 +4520,7 @@
     // 子框架只负责翻译，不注入任何界面元素（否则 iframe 里会多出一个悬浮按钮）
     if (!IN_FRAME && settings.showFab !== false) ensureFab();
     startFrameReporting();
+    startCaptionPolling();
     applyEnabled();
 
     // 打开页面后静默检查更新，并定期复查（SPA 常驻时也能发现新版本）

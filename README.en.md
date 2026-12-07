@@ -75,6 +75,7 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | **Pre-send** | Type in your own language, and the message is translated before Enter sends it; a prefix like `en: 你好` overrides the target for one message |
 | **Selection** | Select any text in a message and click the **译** button next to it; the result can be copied. Optionally translate on selection |
 | **Channel names** | Optionally translate the channel list on the left; re-translates when you switch servers or expand categories |
+| **Streamer subtitles** (YouTube) | Reads the CC captions the player already renders and translates them into a subtitle bar at the bottom of the video; no audio capture, no extra cost |
 | **Ten providers** | Google, Tencent, Bing, MyMemory, DeepL, Youdao, LibreTranslate, an OpenAI-compatible LLM, Tencent Hunyuan, and the browser built-in (offline) |
 | **Automatic failover** | When a provider fails, rate-limits or lacks a language, the next one is tried; configured paid providers join the queue |
 | **Cache** | Identical text is requested once; paging, scrolling and channel switches cost nothing |
@@ -87,7 +88,7 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | **Telegram Web** | Both the K and A interfaces, which have completely different DOM; message bodies and media captions |
 | **Fluxer** | Message bodies, reply quotes, and **forum post lists** (card title + preview; author name and footer are excluded) |
 | **Twitch** | **Live chat**: a sentence split into several runs by emote images is merged per line before translating; usernames, badges, timestamps and emote images are all excluded |
-| **YouTube** | **Live chat**: regular messages, Super Chats and membership messages; works when chat lives inside an iframe |
+| **YouTube** | **Live chat**: regular messages, Super Chats and membership messages; works when chat lives inside an iframe. Plus **streamer subtitles**: reads CC and shows a translated subtitle bar |
 
 ### Interaction
 
@@ -124,6 +125,10 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | --- | --- |
 | ![Twitch chat](docs/twitch-demo.png) | ![YouTube chat](docs/youtube-demo.png) |
 
+| YouTube · streamer subtitle bar |
+| --- |
+| ![YouTube subtitles](docs/youtube-subtitle-demo.png) |
+
 | Telegram Web | Channel name translation |
 | --- | --- |
 | ![Telegram](docs/telegram-demo.png) | ![Channels](docs/channel-flex.png) |
@@ -145,6 +150,7 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | Translate the whole page | Extension icon → "Translate messages on this page" |
 | Translate a selection | Select text → click **译** → a card appears (copyable, Esc closes) |
 | Pre-send translation | Enable it in settings, then just press Enter in the chat box |
+| Translate the streamer | Enable "translate the streamer's captions" in the panel (YouTube only; the stream needs CC) |
 | Change target language | Pick it in the panel, or use a prefix like `ja: 你好` |
 
 ### Common settings
@@ -158,6 +164,8 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | Channel name translation | on | Translates the channel list |
 | Translate on selection | off | No button needed, selecting is enough |
 | Snap button to edge | on | Snaps after dragging |
+| Streamer subtitles | off | YouTube only; reads CC, no audio capture |
+| Auto-enable CC | on | Clicks the player's CC button once when no captions are found |
 
 ---
 

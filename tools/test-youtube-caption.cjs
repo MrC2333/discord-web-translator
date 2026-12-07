@@ -1,0 +1,249 @@
+/* YouTube 主播字幕翻译验证
+ *
+ * 链路：读播放器的 CC 字幕 → 翻译 → 底部字幕条
+ * 不抓音频、不调用语音识别，所以这个测试也只依赖 DOM。
+ *
+ * 用法：node tools/test-youtube-caption.cjs
+ */
+'use strict';
+
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+
+const ROOT = path.resolve(__dirname, '..');
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const PORT = 9991 + (process.pid % 70);
+const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'dxt-cap-'));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function httpJson(url) {
+  return new Promise((resolve, reject) => {
+    http
+      .get(url, (res) => {
+        let d = '';
+        res.on('data', (c) => (d += c));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(d));
+          } catch (e) {
+            reject(e);
+          }
+        });
+      })
+      .on('error', reject);
+  });
+}
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws;
+    this.id = 0;
+    this.pending = new Map();
+    ws.addEventListener('message', (ev) => {
+      let raw = ev.data;
+      if (typeof raw !== 'string') raw = Buffer.from(raw).toString('utf8');
+      let msg;
+      try {
+        msg = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      }
+    });
+  }
+  static connect(url) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(url);
+      ws.addEventListener('open', () => resolve(new CDP(ws)));
+      ws.addEventListener('error', () => reject(new Error('WebSocket 连接失败')));
+    });
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+      setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error('CDP 超时: ' + method));
+        }
+      }, 25000);
+    });
+  }
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', {
+      expression: expr,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || '求值异常');
+    return r.result.value;
+  }
+}
+
+(async () => {
+  const results = [];
+  const record = (ok, name, detail) => {
+    results.push({ ok, name, detail });
+    console.log((ok ? '✓ ' : '✗ ') + name + (detail ? ' — ' + detail : ''));
+  };
+
+  const child = spawn(
+    EDGE,
+    [
+      '--user-data-dir=' + PROFILE,
+      '--remote-debugging-port=' + PORT,
+      '--headless=new',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--window-size=1280,760',
+      'about:blank',
+    ],
+    { stdio: 'ignore', windowsHide: true }
+  );
+
+  let cdp = null;
+  try {
+    const deadline = Date.now() + 25000;
+    let page = null;
+    while (Date.now() < deadline) {
+      try {
+        const list = await httpJson(`http://127.0.0.1:${PORT}/json/list`);
+        page = list.find((t) => t.type === 'page');
+        if (page) break;
+      } catch {
+        /* 还没起来 */
+      }
+      await sleep(300);
+    }
+    if (!page) throw new Error('浏览器没有就绪');
+
+    cdp = await CDP.connect(page.webSocketDebuggerUrl);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 760,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+
+    const url = 'file:///' + path.join(ROOT, 'test', 'mock-youtube-caption.html').replace(/\\/g, '/');
+    await cdp.send('Page.navigate', { url });
+    await sleep(1500);
+
+    // 打开字幕翻译（写 storage 让内容脚本的 onChanged 生效，不用刷新）
+    await cdp.eval(`(async () => {
+      await chrome.storage.sync.set({ subtitleEnabled: true, subtitleShowOriginal: true, enabled: true });
+      return true;
+    })()`);
+
+    // 等字幕出现 + 稳定 + 翻译
+    await sleep(3500);
+
+    const shown = await cdp.eval(`(() => {
+      const el = document.getElementById('dxt-subtitle');
+      if (!el) return null;
+      const orig = el.querySelector('.dxt-sub-orig');
+      const trans = el.querySelector('.dxt-sub-trans');
+      return {
+        visible: el.classList.contains('dxt-sub-visible'),
+        orig: orig ? orig.textContent : '',
+        trans: trans ? trans.textContent : '',
+        bottom: el.style.bottom,
+        left: el.style.left,
+      };
+    })()`);
+
+    record(!!shown, '字幕条已创建', shown ? '存在' : '没有 #dxt-subtitle');
+    record(!!(shown && shown.visible), '字幕条可见');
+    record(
+      !!(shown && /新基地/.test(shown.trans) && !/【译文】/.test(shown.trans)),
+      '译文命中完整句子',
+      shown ? shown.trans : '无'
+    );
+    record(
+      !!(shown && /Today we are going to build a new base/.test(shown.orig)),
+      '字幕条同时显示原文',
+      shown ? shown.orig.slice(0, 48) : '无'
+    );
+    record(
+      !!(shown && shown.bottom && shown.left),
+      '字幕条贴在视频底部',
+      shown ? 'left=' + shown.left + ' bottom=' + shown.bottom : '无'
+    );
+
+    // 关掉开关：字幕条应被移除
+    await cdp.eval(`(async () => { await chrome.storage.sync.set({ subtitleEnabled: false }); return true; })()`);
+    await sleep(1200);
+    const afterOff = await cdp.eval(`!!document.getElementById('dxt-subtitle')`);
+    record(!afterOff, '关闭开关后字幕条被移除', afterOff ? '仍在' : '已移除');
+
+    // 重新打开，然后验证「没有新字幕时自动收起」（隐藏阈值 8 秒）
+    await cdp.eval(`(async () => {
+      await chrome.storage.sync.set({ subtitleEnabled: true });
+      const seg = document.getElementById('seg');
+      seg.textContent = 'Today we are going to build a new base';
+      return true;
+    })()`);
+    await sleep(2500);
+    const reShown = await cdp.eval(`(() => {
+      const el = document.getElementById('dxt-subtitle');
+      return el ? el.classList.contains('dxt-sub-visible') : false;
+    })()`);
+    record(reShown, '重新打开后字幕条恢复');
+
+    await sleep(9000);
+    const hidden = await cdp.eval(`(() => {
+      const el = document.getElementById('dxt-subtitle');
+      if (!el) return 'gone';
+      return el.classList.contains('dxt-sub-visible') ? 'visible' : 'hidden';
+    })()`);
+    record(hidden === 'hidden', '没有新字幕时自动收起', String(hidden));
+
+    // 诊断里能看到这块状态
+    const diag = await cdp.eval(`(() => {
+      const fn = chrome && chrome._onMessage;
+      if (typeof fn !== 'function') return { err: 'no listener' };
+      let out = null;
+      fn({ type: 'diagnose' }, {}, (r) => { out = r; });
+      return out;
+    })()`);
+    record(
+      !!(diag && diag.outgoing && diag.outgoing.subtitle !== undefined),
+      '诊断包含字幕状态',
+      diag && diag.outgoing ? JSON.stringify(diag.outgoing.subtitle) : '无'
+    );
+  } catch (e) {
+    record(false, '字幕翻译测试', e.message);
+  } finally {
+    try {
+      cdp?.ws.close();
+    } catch {
+      /* ignore */
+    }
+    child.kill();
+    await sleep(400);
+    try {
+      fs.rmSync(PROFILE, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\n结果：${results.length - failed}/${results.length} 通过`);
+  process.exit(failed ? 1 : 0);
+})();

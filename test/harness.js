@@ -8,6 +8,9 @@
     // —— 展示页截图用的真实译文 ——
     ['yeah same here', '我这边也一样', 'en'],
     ['same', '一样', 'en'],
+    ['Hey everyone, welcome back to the stream', '大家好，欢迎回到直播间', 'en'],
+    ['Hey everyone, welcome back to the stream. Today we are going to build a new base',
+     '大家好，欢迎回到直播间。今天我们打算建一个新基地', 'en'],
     ['nah , fluxer has it in the settings', '不，Fluxer 在设置里有这个选项', 'en'],
     ['The fps in this channel may be 20', '这个频道的帧率可能只有 20', 'en'],
     ['Some Guy Named Bob', '某个叫鲍勃的人', 'en'],

@@ -1053,3 +1053,54 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ---------- 主播字幕条（YouTube） ---------- */
+/* 贴在视频画面底部，不挡鼠标操作 */
+#dxt-subtitle {
+  position: fixed;
+  /* 没有 width 时，fixed + left:50% 会把可用宽度算成「视口右半边」，
+     长句会被迫提前换行；max-content 让它按内容撑开，再由 max-width 兜住 */
+  width: max-content;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  padding: 8px 16px 9px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1.42;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+#dxt-subtitle.dxt-sub-visible { opacity: 1; }
+
+#dxt-subtitle .dxt-sub-orig {
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.72;
+  margin-bottom: 3px;
+  font-weight: 400;
+  word-break: break-word;
+}
+
+#dxt-subtitle .dxt-sub-trans {
+  font-weight: 600;
+  word-break: break-word;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* 小窗口下别把画面挡太多 */
+@media (max-width: 700px) {
+  #dxt-subtitle { font-size: 16px; padding: 6px 12px 7px; }
+  #dxt-subtitle .dxt-sub-orig { font-size: 11px; }
+}
+
+/* 我们的字幕条显示期间，先藏掉播放器自带的 CC 那一行，避免两行字叠在一起；
+   字幕条收起后自动恢复，不会永久改动页面。 */
+html.dxt-sub-on .ytp-caption-window-container { visibility: hidden; }

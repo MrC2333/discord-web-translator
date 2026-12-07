@@ -25,6 +25,9 @@ const DEFAULTS = {
   outgoingTarget: 'en',
   outgoingKeepOriginal: false,
   channelTranslate: false,
+  subtitleEnabled: false,
+  subtitleShowOriginal: true,
+  subtitleAutoCC: true,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +80,9 @@ function readForm() {
     outgoingTarget: $('outgoingTarget').value,
     outgoingKeepOriginal: $('outgoingKeepOriginal').checked,
     channelTranslate: $('channelTranslate').checked,
+    subtitleEnabled: $('subtitleEnabled').checked,
+    subtitleShowOriginal: $('subtitleShowOriginal').checked,
+    subtitleAutoCC: $('subtitleAutoCC').checked,
   };
 }
 
@@ -160,6 +166,9 @@ async function init() {
   $('outgoingEnabled').checked = settings.outgoingEnabled === true;
   $('outgoingKeepOriginal').checked = settings.outgoingKeepOriginal === true;
   $('channelTranslate').checked = settings.channelTranslate === true;
+  $('subtitleEnabled').checked = settings.subtitleEnabled === true;
+  $('subtitleShowOriginal').checked = settings.subtitleShowOriginal !== false;
+  $('subtitleAutoCC').checked = settings.subtitleAutoCC !== false;
   fillSelect($('outgoingTarget'), window.DXT_LANGS, settings.outgoingTarget || 'en');
   $('llmBase').value = settings.llmBase;
   $('llmKey').value = settings.llmKey;

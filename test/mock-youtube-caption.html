@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="youtube" />
+  <title>Mock YouTube — 主播字幕翻译</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0f0f0f; color: #f1f1f1; font-family: 'Roboto', 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+
+    /* 模拟播放器：占满视口，底部留出控制条位置 */
+    .html5-video-player {
+      position: fixed; inset: 0;
+      background: radial-gradient(120% 90% at 50% 20%, #23303f 0%, #12161c 55%, #07080a 100%);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ytp-caption-window-container {
+      position: absolute; left: 0; right: 0; bottom: 120px; text-align: center;
+    }
+    .caption-window {
+      display: inline-block; background: rgba(8, 8, 8, 0.75);
+      color: #fff; font-size: 26px; line-height: 1.35; padding: 6px 14px;
+      border-radius: 4px; max-width: 80vw;
+    }
+    .ytp-caption-segment { white-space: pre-wrap; }
+
+    .ytp-subtitles-button {
+      position: absolute; right: 24px; bottom: 18px;
+      width: 40px; height: 30px; border: 1px solid #666; border-radius: 4px;
+      background: #222; color: #fff; font-size: 12px; cursor: pointer;
+    }
+    .ytp-subtitles-button[aria-pressed="true"] { background: #3ea6ff; color: #000; }
+
+    #hint {
+      position: absolute; top: 16px; left: 16px; font-size: 13px; color: #aaa;
+    }
+  </style>
+</head>
+<body>
+
+<div class="html5-video-player">
+  <div id="hint">模拟播放器：字幕会按脚本出现，扩展应当把它翻译成字幕条</div>
+
+  <div class="ytp-caption-window-container">
+    <div class="caption-window">
+      <span class="ytp-caption-segment" id="seg"></span>
+    </div>
+  </div>
+
+  <button class="ytp-subtitles-button" id="cc" aria-pressed="false">CC</button>
+</div>
+
+<script src="harness.js"></script>
+<script src="../shared/langs.js"></script>
+<script src="../content/content.js"></script>
+<script>
+  // 模拟字幕逐句出现：先给半句，再补全，然后停住
+  (function () {
+    const seg = document.getElementById('seg');
+    const cc = document.getElementById('cc');
+    window.__captionSteps = [];
+
+    cc.addEventListener('click', () => {
+      const on = cc.getAttribute('aria-pressed') === 'true';
+      cc.setAttribute('aria-pressed', on ? 'false' : 'true');
+    });
+
+    function say(text) {
+      seg.textContent = text;
+      window.__captionSteps.push(text);
+    }
+
+    setTimeout(() => say('Hey everyone, welcome back to the stream'), 1200);
+    setTimeout(() => say('Hey everyone, welcome back to the stream. Today we are going to build a new base'), 1700);
+    // 之后不再更新，用来验证「没有新字幕时自动收起」
+  })();
+</script>
+</body>
+</html>
