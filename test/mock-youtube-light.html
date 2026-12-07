@@ -7,19 +7,41 @@
   <link rel="stylesheet" href="../content/content.css" />
   <style>
     :root { color-scheme: light; }
-    body { margin: 0; background: #ffffff; color: #0f0f0f; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #ffffff; color: #0f0f0f; font-family: 'Roboto', 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+
+    /* 直播聊天面板（深色） */
     #chat {
       position: fixed; right: 0; top: 0; bottom: 0; width: 420px;
-      background: #ffffff; padding: 8px 10px; overflow-y: auto;
+      background: #ffffff; padding: 8px 12px; overflow-y: auto; font-size: 13px;
     }
+    #chat::-webkit-scrollbar { width: 8px; }
+    #chat::-webkit-scrollbar-thumb { background: #d9d9d9; border-radius: 4px; }
+
     yt-live-chat-text-message-renderer,
     yt-live-chat-paid-message-renderer {
-      display: block; padding: 3px 0; font-size: 13px; line-height: 1.5;
+      display: flex; gap: 8px; align-items: flex-start;
+      padding: 6px 4px; border-radius: 4px; line-height: 1.5;
     }
-    #content { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-    #author-name { font-weight: 700; color: #606060; }
-    #message { white-space: pre-wrap; }
-    #timestamp { color: #909090; font-size: 11px; margin-right: 4px; }
+    yt-live-chat-text-message-renderer:hover,
+    yt-live-chat-paid-message-renderer:hover { background: #f2f2f2; }
+
+    yt-live-chat-text-message-renderer::before,
+    yt-live-chat-paid-message-renderer::before {
+      content: ''; width: 24px; height: 24px; border-radius: 50%;
+      background: linear-gradient(135deg, #ff0050, #ff7a9c);
+      flex: 0 0 24px; margin-top: 2px;
+    }
+    yt-live-chat-text-message-renderer:nth-of-type(2)::before { background: linear-gradient(135deg, #065fd4, #6aa9ff); }
+    yt-live-chat-text-message-renderer:nth-of-type(3)::before { background: linear-gradient(135deg, #00897b, #4dd0c4); }
+    yt-live-chat-text-message-renderer:nth-of-type(4)::before { background: linear-gradient(135deg, #f9a825, #ffd54f); }
+    yt-live-chat-paid-message-renderer::before { background: linear-gradient(135deg, #1a73e8, #7bb4ff); }
+
+    #content { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; flex: 1; min-width: 0; }
+    #author-name { font-weight: 600; color: #606060; }
+    #timestamp { color: #909090; font-size: 11px; }
+    #message { white-space: pre-wrap; color: #0f0f0f; word-break: break-word; }
+    img.emoji { height: 18px; vertical-align: middle; }
   </style>
 </head>
 <body>
@@ -42,7 +64,7 @@
       <div id="content">
         <span id="timestamp">9:42 AM</span>
         <span id="author-name">@dreads111</span>
-        <span id="message">this is crazy <img class="emoji" alt="🔥" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" /></span>
+        <span id="message">this is crazy <img class="emoji" alt="🔥" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='9' fill='%23ff7043'/%3E%3Ccircle cx='7' cy='8' r='1.4' fill='%23fff'/%3E%3Ccircle cx='13' cy='8' r='1.4' fill='%23fff'/%3E%3Cpath d='M6.5 13q3.5 2.6 7 0' stroke='%23fff' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" /></span>
       </div>
     </div>
   </yt-live-chat-text-message-renderer>

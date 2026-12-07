@@ -70,6 +70,13 @@
   - 原因：YouTube 的聊天在 iframe 里，manifest 对它是 `all_frames: true`，
     那个框架也执行了内容脚本，于是又长出一个悬浮按钮
   - 改为子框架只负责翻译、不注入任何界面元素（悬浮按钮、更新检查都不做）
+- **README 重写并补上各站点截图**
+  - 中英两版结构对齐：目录、快速开始、功能（分四块）、翻译源、性能与精度设计、
+    已知限制、常见问题、开发、站点适配笔记、加新站点七步
+  - 新增 Fluxer 消息 / Fluxer 论坛帖子 / Twitch 弹幕 / YouTube 聊天四张展示图
+  - 展示页（`test/mock-*.html`）重新配色排版，贴近真实站点观感；
+    截图由 `npm run shot:sites` 生成
+  - `test/validate.cjs` 增加 README 一致性校验（版本徽章、下载包名、五站点、图片是否存在）
 - **诊断信息新增「发送框」与「子框架」两块**
   - `outgoing`：发送前翻译开关、目标语言、找到的输入框（标签/`id`/class/`data-a-target`）、
     写回策略顺序、有没有发送按钮；找不到输入框时列出页面上所有 `contenteditable`
@@ -98,7 +105,7 @@
 ### 测试
 - `test/background.test.cjs`：35 → **43 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **45 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法）
+- `test/validate.cjs`：32 → **46 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法、README 一致性）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
 - `tools/test-outgoing-yt-twitch.cjs` —— **12/12** 通过：输入框识别、发出译文而非原文、

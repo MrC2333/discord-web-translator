@@ -113,9 +113,24 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | --- | --- |
 | ![浅色主题面板](docs/panel-light.png) | ![设置页](docs/options.png) |
 
+**各站点效果**
+
+| Fluxer · 消息 | Fluxer · 论坛帖子列表 |
+| --- | --- |
+| ![Fluxer 消息](docs/fluxer-demo.png) | ![Fluxer 论坛帖子](docs/fluxer-forum-demo.png) |
+
+| Twitch · 直播弹幕 | YouTube · 直播聊天 |
+| --- | --- |
+| ![Twitch 弹幕](docs/twitch-demo.png) | ![YouTube 聊天](docs/youtube-demo.png) |
+
 | Telegram 网页版 | 频道名翻译 |
 | --- | --- |
 | ![Telegram 效果](docs/telegram-demo.png) | ![频道名翻译](docs/channel-flex.png) |
+
+> 上表 Fluxer / Twitch / YouTube 三张截图取自仓库内按**真实 DOM 结构**搭建的展示页
+> （`test/mock-fluxer.html`、`test/mock-twitch.html`、`test/mock-youtube.html`）——
+> 这三家需要登录或受网络限制，无法在自动环境里抓真实页面。
+> 选择器、渲染位置与译文样式都与真实站点一致；截图用 `node tools/shot-sites.cjs` 重新生成。
 
 ---
 
@@ -339,6 +354,7 @@ npm test              # 静态校验 + 单元测试（无需网络）
 npm run test:e2e      # 真实浏览器端到端（需要本机安装 Edge）
 npm run test:store    # 商店包冒烟测试（先打包，再装进 Edge 跑一遍）
 npm run assets        # 生成商店素材（图标、磁贴、1280x800 截图）
+npm run shot:sites    # 重新生成 Fluxer / Twitch / YouTube 的展示截图
 ```
 
 ### 测试

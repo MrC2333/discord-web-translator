@@ -7,20 +7,43 @@
   <link rel="stylesheet" href="../content/content.css" />
   <style>
     :root { color-scheme: dark; }
-    body { margin: 0; background: #0e0e10; color: #efeff1; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0e0e10; color: #efeff1; font-family: 'Inter', 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+
+    /* 直播聊天面板 */
     #chat {
       position: fixed; right: 0; top: 0; bottom: 0; width: 420px;
-      background: #18181b; padding: 8px 10px; overflow-y: auto;
+      background: #18181b; padding: 10px 12px; overflow-y: auto;
+      font-size: 13px;
     }
+    #chat::-webkit-scrollbar { width: 8px; }
+    #chat::-webkit-scrollbar-thumb { background: #3a3a3d; border-radius: 4px; }
+
     .chat-line__message {
-      display: flex; flex-wrap: wrap; align-items: baseline;
-      padding: 3px 0; font-size: 13px; line-height: 1.5;
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px;
+      padding: 4px 6px; border-radius: 4px; line-height: 1.5;
     }
-    .chat-line__timestamp { color: #adadb8; margin-right: 4px; font-size: 11px; }
-    .chat-badge { width: 14px; height: 14px; background: #5865f2; border-radius: 3px; margin-right: 3px; display: inline-block; }
-    .chat-author__display-name { font-weight: 700; margin-right: 4px; }
-    .chat-line__message-body { flex: 1 1 100%; }
-    .text-fragment { white-space: pre-wrap; }
+    .chat-line__message:hover { background: #1f1f23; }
+    .chat-line__timestamp { color: #adadb8; font-size: 11px; margin-right: 2px; }
+
+    /* 头像用伪元素画（真实站点是 <img>，这里不引入外部图片） */
+    .chat-line__message::before {
+      content: ''; width: 20px; height: 20px; border-radius: 50%;
+      background: linear-gradient(135deg, #9147ff, #bf94ff);
+      flex: 0 0 20px; align-self: center; margin-right: 2px;
+    }
+    .chat-line__message:nth-of-type(2)::before { background: linear-gradient(135deg, #00c8af, #00f5d4); }
+    .chat-line__message:nth-of-type(3)::before { background: linear-gradient(135deg, #f5009b, #ff7ac6); }
+    .chat-line__message:nth-of-type(4)::before { background: linear-gradient(135deg, #ffb31a, #ffd166); }
+
+    .chat-badge {
+      width: 14px; height: 14px; border-radius: 3px;
+      background: #5865f2; display: inline-block; align-self: center;
+    }
+    .chat-author__display-name { font-weight: 700; color: #bf94ff; }
+    .chat-line__message-body { flex: 1 1 100%; padding-left: 26px; }
+    .text-fragment { white-space: pre-wrap; color: #efeff1; }
+    .chat-line__message--emote { height: 20px; vertical-align: middle; }
   </style>
 </head>
 <body>
@@ -43,7 +66,7 @@
     <span class="chat-author__display-name" data-a-target="chat-message-username">Stormblsd</span>
     <span class="chat-line__message-body" data-a-target="chat-line-message-body">
       <span class="text-fragment" data-a-target="chat-message-text">Se reproducen por mitoosis </span>
-      <img class="chat-image chat-line__message--emote" alt="xdd" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+      <img class="chat-image chat-line__message--emote" alt="xdd" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' rx='4' fill='%239147ff'/%3E%3Ccircle cx='7' cy='8' r='1.6' fill='%23fff'/%3E%3Ccircle cx='13' cy='8' r='1.6' fill='%23fff'/%3E%3Cpath d='M6 13q4 3 8 0' stroke='%23fff' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
     </span>
   </div>
 
@@ -73,7 +96,7 @@
     <span class="chat-badge"></span>
     <span class="chat-author__display-name" data-a-target="chat-message-username">AngryToast_</span>
     <span class="chat-line__message-body" data-a-target="chat-line-message-body">
-      <img class="chat-image chat-line__message--emote" alt="LUL" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+      <img class="chat-image chat-line__message--emote" alt="LUL" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' rx='4' fill='%239147ff'/%3E%3Ccircle cx='7' cy='8' r='1.6' fill='%23fff'/%3E%3Ccircle cx='13' cy='8' r='1.6' fill='%23fff'/%3E%3Cpath d='M6 13q4 3 8 0' stroke='%23fff' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
     </span>
   </div>
 </div>

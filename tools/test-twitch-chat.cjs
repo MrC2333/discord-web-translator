@@ -166,10 +166,17 @@ class CDP {
     const withTrans = state.items.filter((i) => i.trans.length > 0);
     record(withTrans.length >= 2, '弹幕出现译文', withTrans.length + ' 行有译文');
 
-    // 被表情切成两段的句子：只应有一条译文，且包含完整正文
+    // 被表情切成两段的句子：只应有一条译文。
+    // 判定方式：命中固定映射里的完整句子译文（不是【译文】+片段），
+    // 说明拼回去的是整句，而不是只翻了表情前的那半截。
     const split = state.items.find((i) => i.user === 'Stormblsd');
     record(
-      !!(split && split.trans.length === 1 && /Se reproducen por mitoosis/.test(split.trans[0])),
+      !!(
+        split &&
+        split.trans.length === 1 &&
+        /线粒体/.test(split.trans[0]) &&
+        !/【译文】/.test(split.trans[0])
+      ),
       '被表情切开的句子合并成一条译文',
       split ? split.trans.join(' | ') : '未找到该弹幕'
     );

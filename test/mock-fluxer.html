@@ -7,28 +7,97 @@
   <link rel="stylesheet" href="../content/content.css" />
   <style>
     :root { color-scheme: dark; }
-    body { margin: 0; background: #1e1f22; color: #dbdee1; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
-    .scroller { max-width: 760px; margin: 20px auto; padding: 10px; }
-    [data-flx-message-id] { margin: 10px 0; }
-    .markup { white-space: pre-wrap; word-break: break-word; background: #2b2d31; border-radius: 8px; padding: 8px 10px; }
-    .author { font-size: 12px; color: #949ba4; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #313338; color: #dbdee1;
+      font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; font-size: 15px;
+    }
+
+    /* 左侧频道栏 */
+    .sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0; width: 200px;
+      background: #2b2d31; padding: 14px 8px; font-size: 14px;
+    }
+    .sidebar .server {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px 14px; font-weight: 700; color: #f2f3f5;
+      border-bottom: 1px solid #1e1f22; margin-bottom: 10px;
+    }
+    .sidebar .server i {
+      width: 26px; height: 26px; border-radius: 8px; background: #5865f2;
+      display: inline-block;
+    }
+    .sidebar .cat { font-size: 11px; letter-spacing: .02em; color: #949ba4; padding: 8px 8px 4px; }
+    .sidebar [data-flx*="channel-item-core"] {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 8px; border-radius: 4px; color: #949ba4;
+    }
+    .sidebar [data-flx*="channel-item-core"]:hover { background: #35373c; color: #dbdee1; }
+    .sidebar .hash { color: #80848e; font-weight: 700; }
+
+    /* 消息区 */
+    .scroller { margin-left: 200px; padding: 18px 22px 30px; }
+    [data-flx-message-id] {
+      display: flex; gap: 12px; padding: 8px 0; position: relative;
+    }
+    [data-flx-message-id] > [data-flx*="message-content"] { flex: 1; min-width: 0; }
+    /* 头像用伪元素画，避免改动 DOM 结构 */
+    [data-flx-message-id]::before {
+      content: '';
+      flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%;
+      background: linear-gradient(135deg, #5865f2, #8b5cf6);
+      color: #fff; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      text-transform: uppercase;
+    }
+    [data-flx-message-id]:nth-of-type(2)::before { background: linear-gradient(135deg, #f472b6, #fb923c); }
+    [data-flx-message-id]:nth-of-type(3)::before { background: linear-gradient(135deg, #34d399, #22d3ee); }
+    .author {
+      font-size: 14px; font-weight: 600; color: #f2f3f5; margin-bottom: 2px;
+    }
+    /* 某些版本里包装层也带一份作者名，截图时只显示最外层那份 */
+    [data-flx-message-id] [data-flx="channel.user-message.div"] .author { display: none; }
+    .markup { white-space: pre-wrap; word-break: break-word; line-height: 1.45; color: #dbdee1; }
+
+    /* 引用预览 */
+    [data-flx*="reply-preview"] { border-left: 3px solid #4e5058; padding-left: 8px; margin: 4px 0; color: #b5bac1; font-size: 13px; }
+
+    /* 论坛帖子列表 */
+    #forum-list { margin-top: 26px; padding-bottom: 6px; }
+    .forum-title {
+      font-size: 12px; font-weight: 700; color: #949ba4;
+      text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px;
+    }
+    /* 只给最外层卡片上样式：card-body / card-main / card-text 也含 post-card 字样 */
+    [data-flx="forum.forum-post-card.card"] {
+      background: #2b2d31; border: 1px solid #1e1f22; border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 10px;
+    }
+    [data-flx="forum.forum-post-card.card"]:hover { border-color: #4e5058; }
+    [data-flx="forum.forum-post-card.card-title"] { font-size: 15px; font-weight: 700; color: #f2f3f5; margin-bottom: 6px; }
+    [data-flx="forum.forum-post-card.preview-text"],
+    [data-flx="forum.forum-post-card.card-preview"] { font-size: 13px; color: #b5bac1; line-height: 1.5; }
+    [data-flx="forum.forum-post-card.card-author"] { font-size: 12px; color: #5865f2; font-weight: 600; margin-right: 6px; }
+    [data-flx="forum.forum-post-card.card-footer"] { font-size: 12px; color: #80848e; margin-top: 8px; }
   </style>
 </head>
 <body>
   <!-- Fluxer 左侧频道列表（真实结构：channel-item-core + channel-item-label） -->
-  <div style="position:fixed;left:0;top:0;bottom:0;width:180px;background:#2b2d31;padding:10px;font-size:14px">
+  <div class="sidebar">
+    <div class="server"><i></i>Fluxer Community</div>
+    <div class="cat">文字频道</div>
     <div data-flx="app.channel-item.channel-item-core.channel-item-core">
-      <span data-flx="app.channel-item.channel-item-core.channel-item-label">general</span>
+      <span class="hash">#</span><span data-flx="app.channel-item.channel-item-core.channel-item-label">general</span>
     </div>
     <div data-flx="app.channel-item.channel-item-core.channel-item-core">
-      <span data-flx="app.channel-item.channel-item-core.channel-item-label">community-help</span>
+      <span class="hash">#</span><span data-flx="app.channel-item.channel-item-core.channel-item-label">community-help</span>
     </div>
     <div data-flx="app.channel-item.channel-item-core.channel-item-core">
-      <span data-flx="app.channel-item.channel-item-core.channel-item-label">中文频道</span>
+      <span class="hash">#</span><span data-flx="app.channel-item.channel-item-core.channel-item-label">中文频道</span>
     </div>
   </div>
 
-  <div class="scroller" style="margin-left:190px">
+  <div class="scroller" id="chat-pane">
     <div data-flx-message-id="f1" data-message-id="f1">
       <div data-flx="channel.user-message.message-content">
         <div class="author" data-flx="channel.user-message.message-author-name">alice</div>
@@ -129,7 +198,8 @@
   </div>
 
   <!-- 论坛 / 帖子列表（卡片式）：data-flx 命名按线上诊断的真实值 -->
-  <div id="forum-list" style="max-width:760px;margin:20px auto;padding:10px">
+  <div id="forum-list">
+    <div class="forum-title">论坛帖子</div>
     <!-- 外层 split view：名字里含 thread，不能因此把所有卡片当成嵌套跳过 -->
     <div data-flx="threads.thread-split-view.split">
       <div data-flx="forum.forum-post-card.card">

@@ -114,9 +114,25 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | --- | --- |
 | ![Light panel](docs/panel-light.png) | ![Options](docs/options.png) |
 
+**Per-site results**
+
+| Fluxer · messages | Fluxer · forum post list |
+| --- | --- |
+| ![Fluxer messages](docs/fluxer-demo.png) | ![Fluxer forum posts](docs/fluxer-forum-demo.png) |
+
+| Twitch · live chat | YouTube · live chat |
+| --- | --- |
+| ![Twitch chat](docs/twitch-demo.png) | ![YouTube chat](docs/youtube-demo.png) |
+
 | Telegram Web | Channel name translation |
 | --- | --- |
 | ![Telegram](docs/telegram-demo.png) | ![Channels](docs/channel-flex.png) |
+
+> The Fluxer / Twitch / YouTube screenshots above come from showcase pages in the repo built on the **real DOM
+> structure** (`test/mock-fluxer.html`, `test/mock-twitch.html`, `test/mock-youtube.html`) — those three sites
+> need a login or are network-restricted, so real pages cannot be captured automatically.
+> Selectors, insertion point and translation styling match the real sites; regenerate them with
+> `node tools/shot-sites.cjs`.
 
 ---
 
@@ -360,6 +376,7 @@ npm test              # static checks + unit tests (no network)
 npm run test:e2e      # real browser end-to-end (needs Edge installed)
 npm run test:store    # store package smoke test (pack, then load into Edge)
 npm run assets        # generate store assets (icons, tiles, 1280x800 shots)
+npm run shot:sites    # regenerate the Fluxer / Twitch / YouTube showcase screenshots
 ```
 
 ### Tests
