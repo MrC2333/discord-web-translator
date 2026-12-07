@@ -1457,8 +1457,9 @@ async function handleAsr(msg) {
   form.append('model', model);
   if (lang) form.append('language', lang);
 
+  let res;
   try {
-    const res = await fetchWithTimeout(
+    res = await fetchWithTimeout(
       base + '/audio/transcriptions',
       {
         method: 'POST',
@@ -1467,6 +1468,18 @@ async function handleAsr(msg) {
       },
       45000
     );
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    // 最常见：没给这个域名授权（扩展向本机发请求也要权限），或者本地服务没启动
+    const hint = /Failed to fetch|NetworkError|Load failed|AbortError/i.test(msg)
+      ? '连不上 ' +
+        base +
+        '。检查两件事：① 本地语音识别服务是否已启动；② 扩展是否被允许访问该域名（在设置页保存一次即可弹出授权）'
+      : msg;
+    return { ok: false, error: hint };
+  }
+
+  try {
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 160);
       throw new Error('语音识别 HTTP ' + res.status + (detail ? '：' + detail : ''));

@@ -1886,6 +1886,8 @@
   const SPEECH_ASR_TIMEOUT_MS = 45000;
 
   let speechMode = ''; // '' | 'element'（页面内接管） | 'tab'（tabCapture 兜底）
+  const asrStats = { calls: 0, ok: 0, fail: 0, lastError: '', lastText: '' };
+  let asrWarned = false;
   let speechPeakRms = 0; // 采到的最大音量，用来判断「是不是一路静音」
   let speechVoiced = 0; // 有声帧数
   let speechSilentTimer = null;
@@ -2003,7 +2005,25 @@
         }
       });
       if (!alive) return;
-      if (!res || !res.ok || !res.text) return;
+      asrStats.calls++;
+      if (!res || !res.ok) {
+        asrStats.fail++;
+        asrStats.lastError = String((res && res.error) || '未知错误');
+        // 只提示一次，避免每句都弹
+        if (!asrWarned) {
+          asrWarned = true;
+          toast('语音识别失败：' + asrStats.lastError.slice(0, 80));
+        }
+        return;
+      }
+      if (!res.text) {
+        asrStats.fail++;
+        asrStats.lastError = '识别结果为空';
+        return;
+      }
+      asrStats.ok++;
+      asrStats.lastText = String(res.text).slice(0, 60);
+      asrWarned = false;
       onSpeechText(res.text);
     } finally {
       speechSending--;
@@ -2072,6 +2092,16 @@
 
   async function startSpeech() {
     if (speechCtx) return { ok: true };
+
+    // 语音识别接口多半在本机 / 局域网，需要单独授权；这里借用户的点击顺手要一次
+    await refreshOriginPerm();
+    if (originPermState === false) {
+      const ok = await ensureOriginPermission(settings.asrBase);
+      originPermState = ok;
+      if (!ok) {
+        toast('需要授权访问 ' + settings.asrBase + ' 才能做语音识别（可到设置页保存一次触发授权）');
+      }
+    }
     if (speechMode === 'tab') return { ok: true };
     const lib = audioLib();
     if (!lib) return { ok: false, error: '音频模块未加载，请刷新页面' };
@@ -2990,6 +3020,14 @@
         asrModel: settings.asrModel || '',
         hasKey: !!(settings.asrKey && String(settings.asrKey).trim()),
         mode: speechMode, // element = 页面内接管，tab = tabCapture 兜底
+        asr: {
+          calls: asrStats.calls,
+          ok: asrStats.ok,
+          fail: asrStats.fail,
+          lastError: asrStats.lastError,
+          lastText: asrStats.lastText,
+          permOk: originPermState,
+        },
         peakRms: Number(speechPeakRms.toFixed(4)),
         voicedFrames: speechVoiced,
         silent: speechMode === 'element' && speechVoiced === 0,
@@ -3453,6 +3491,25 @@
   }
 
   /** 立即写入一个设置项（内容脚本的 onChanged 会接着处理重译等联动） */
+  // 当前 ASR 地址有没有域名授权（null = 还没查过）
+  let originPermState = null;
+
+  /** 查一下当前 asrBase 的域名授权状态，结果放进诊断里 */
+  async function refreshOriginPerm() {
+    try {
+      const base = String(settings.asrBase || '').trim();
+      if (!base || !chrome.permissions || !chrome.permissions.contains) {
+        originPermState = null;
+        return;
+      }
+      const u = new URL(base);
+      const origin = u.origin + '/*';
+      originPermState = await chrome.permissions.contains({ origins: [origin] });
+    } catch {
+      originPermState = null;
+    }
+  }
+
   /** 给自定义接口地址申请访问权限（自建的 ASR 常在本机 / 局域网） */
   async function ensureOriginPermission(url) {
     try {
