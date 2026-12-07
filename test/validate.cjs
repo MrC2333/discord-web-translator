@@ -629,6 +629,53 @@ check('Fluxer 论坛帖子列表翻译', () => {
   return '帖子卡片 + 结构兜底 + data-flx 诊断';
 });
 
+check('Twitch 直播弹幕翻译', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const mock = fs.readFileSync(path.join(ROOT, 'test/mock-twitch.html'), 'utf8');
+
+  // 站点识别 + 注入范围
+  must(/return 'twitch'/.test(content), '内容脚本没有识别 twitch 站点');
+  must(/function isTwitch\(/.test(content), '缺少 isTwitch');
+  must(
+    manifest.content_scripts[0].matches.some((m) => m.includes('twitch.tv')),
+    'manifest 的 content_scripts 没有覆盖 twitch.tv'
+  );
+  must(
+    (manifest.web_accessible_resources[0].matches || []).some((m) => m.includes('twitch.tv')),
+    'web_accessible_resources 没有覆盖 twitch.tv（角色图会 404）'
+  );
+
+  // 选择器与处理链路
+  must(/TWITCH_ROW/.test(content), '缺少弹幕行选择器');
+  must(/chat-line-message/.test(content), '弹幕行选择器不是 data-a-target="chat-line-message"');
+  must(/function extractTwitchText\(/.test(content), '缺少 extractTwitchText');
+  must(/function processTwitchRow\(/.test(content), '缺少 processTwitchRow');
+  must(/function twitchScan\(/.test(content), '缺少 twitchScan');
+  must(/twitchScan\(force\);/.test(content), 'scanAll 没有分流到 twitchScan');
+  must(/isTwitch\(\)[\s\S]{0,120}?processTwitchRow/.test(content), 'MutationObserver 没有处理新增弹幕');
+
+  // 一句话被表情切成多段时必须合并（否则出现半句译文）
+  must(/parts\.join\(''\)/.test(content), '多个文本片段没有按行合并');
+  // 用户名 / 徽章 / 时间要排除
+  must(/TWITCH_USER/.test(content) && /TWITCH_SKIP/.test(content), '缺少用户名/徽章/时间的排除规则');
+  // 译文独占一行
+  must(/\.dxt-twitch-trans/.test(css), 'content.css 缺少 .dxt-twitch-trans 样式');
+  must(/flex:\s*1 1 100%/.test(css), '弹幕译文没有独占一行');
+
+  // 诊断
+  must(/function collectTwitchDiagnostics\(/.test(content), '缺少 Twitch 诊断');
+  must(/data-a-target/.test(content), '诊断没有输出 data-a-target 清单');
+
+  // mock 覆盖：多段文本、中文、纯表情
+  must(/chat-message-text/.test(mock), 'mock-twitch.html 缺少文本片段');
+  must(/chat-message-username/.test(mock), 'mock-twitch.html 缺少用户名');
+  must(/这条是中文/.test(mock), 'mock-twitch.html 缺少中文弹幕（用于验证跳过）');
+
+  return '弹幕合并 + 用户名排除 + 独占一行';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

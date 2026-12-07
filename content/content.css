@@ -1022,3 +1022,19 @@
 .dxt-panel.dxt-light .dxt-p-ver-note {
   color: #6b7280;
 }
+
+/* ---------- Twitch 直播弹幕 ---------- */
+/* 弹幕行是 flex + wrap 布局，译文要独占一整行，否则会和用户名挤在一起 */
+.dxt-trans.dxt-twitch-trans {
+  flex: 1 1 100%;
+  width: 100%;
+  margin: 2px 0 4px;
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+/* 弹幕列表本身有内边距，译文块不要再额外缩进 */
+.dxt-trans.dxt-twitch-trans .dxt-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}

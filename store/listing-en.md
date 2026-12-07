@@ -22,10 +22,11 @@ Foreign-language messages fly by in Discord, Telegram Web and Fluxer. By the tim
 
 This extension puts the translation right where the message is: it detects content that is not in your target language, translates it, and attaches the result as a small "译" block under the original message. The original stays untouched, so nothing interrupts your reading.
 
-■ Three sites supported
+■ Four sites supported
 · Discord (discord.com)
 · Telegram Web (both the K and A interfaces)
-· Fluxer (fluxer.app / fluxer.com)
+· Fluxer (fluxer.app / fluxer.com): message bodies, replies and forum post lists
+· Twitch live chat (www.twitch.tv): a message split into several runs by emotes is merged back into one translation
 
 ■ What it does
 · Automatic translation: new messages are translated as they arrive; channel switches, infinite scroll and edited messages are all followed
@@ -162,7 +163,7 @@ https://mrc2333.github.io/discord-web-translator/docs/privacy.html
 
 | Field | Value |
 | --- | --- |
-| Extension name | `Discord / Telegram / Fluxer 外语翻译器` |
+| Extension name | `Discord / Telegram / Fluxer / Twitch 外语翻译器` |
 | Category | `Productivity` |
 | Languages | `Chinese (Simplified)`, optionally add `English` |
 | Website | `https://github.com/MrC2333/discord-web-translator` |

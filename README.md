@@ -1,4 +1,4 @@
-# Discord / Telegram / Fluxer 外语翻译器
+# Discord / Telegram / Fluxer / Twitch 外语翻译器
 
 **简体中文** | [English](README.en.md)
 
@@ -18,7 +18,8 @@
 | --- | --- | --- |
 | Discord | `discord.com` | 消息正文、引用、已编辑、链接卡片、划词翻译、发送前翻译 |
 | Telegram Web | `web.telegram.org`（K / A） | 消息正文、媒体说明、划词翻译、发送前翻译 |
-| Fluxer | `fluxer.app` / `fluxer.com` | 消息正文、引用消息、划词翻译、发送前翻译 |
+| Fluxer | `fluxer.app` / `fluxer.com` | 消息正文、引用消息、**论坛帖子列表**、划词翻译、发送前翻译 |
+| Twitch | `www.twitch.tv` | **直播弹幕**（正文、被表情切分的句子、纯表情跳过） |
 
 ## 目录
 
@@ -28,7 +29,7 @@
 
 ## 功能
 
-- **三站点支持**：Discord 网页版 + Telegram Web（K / A 两套界面）+ Fluxer
+- **四站点支持**：Discord 网页版 + Telegram Web（K / A 两套界面）+ Fluxer + Twitch 直播弹幕
 - **频道列表翻译**：可开启左侧频道名翻译，切换服务器/展开分类时自动补译
 - **自动翻译**：新消息出现即翻译，译文显示在原文下方；中文、纯 emoji、纯链接会自动跳过
 - **发送前翻译**：在聊天框输入母语、按回车发送前自动翻译成设定语言，可选附带原文；`en: 你好` 前缀可临时指定目标语言
@@ -77,7 +78,7 @@
 1. 下载最新的 Release 压缩包并解压
 2. 打开 `chrome://extensions`（Edge 用 `edge://extensions`），开启右上角「开发者模式」
 3. 点「加载已解压的扩展程序」，选择解压后的文件夹（含 `manifest.json` 那一层）
-4. 打开并刷新 Discord / Telegram / Fluxer 页面，右下角出现「译」按钮即成功
+4. 打开并刷新 Discord / Telegram / Fluxer / Twitch 页面，右上角出现角色图标即成功
 
 ### 方式一：下载 Release（推荐给普通用户）
 

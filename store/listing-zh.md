@@ -22,10 +22,11 @@
 
 这个扩展把翻译放在消息本身：识别出不是目标语言的内容，翻译好，以一条带「译」标记的浅色区块贴在原消息下面。原文照旧保留，译文随手可读，不打断你的阅读节奏。
 
-■ 支持三个站点
+■ 支持四个站点
 · Discord 网页版（discord.com）
 · Telegram Web（Web K 与 Web A 两种界面）
-· Fluxer（fluxer.app / fluxer.com）
+· Fluxer（fluxer.app / fluxer.com）：消息正文、引用、论坛帖子列表
+· Twitch 直播弹幕（www.twitch.tv）：一条弹幕被表情切成多段也会合并成一条译文
 
 ■ 主要能力
 · 自动翻译：新消息出现即翻译，切换频道、滚动加载、消息被编辑都会跟上
@@ -179,7 +180,7 @@ https://mrc2333.github.io/discord-web-translator/docs/privacy.html
 
 | 字段 | 值 |
 | --- | --- |
-| 扩展名称 | `Discord / Telegram / Fluxer 外语翻译器` |
+| 扩展名称 | `Discord / Telegram / Fluxer / Twitch 外语翻译器` |
 | 类别（Category） | `Productivity`（生产力工具） |
 | 语言 | `中文（简体）`，可选再加 `English` |
 | 网站 | `https://github.com/MrC2333/discord-web-translator` |

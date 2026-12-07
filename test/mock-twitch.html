@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="twitch" />
+  <title>Mock Twitch — 弹幕翻译测试</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0e0e10; color: #efeff1; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    #chat {
+      position: fixed; right: 0; top: 0; bottom: 0; width: 420px;
+      background: #18181b; padding: 8px 10px; overflow-y: auto;
+    }
+    .chat-line__message {
+      display: flex; flex-wrap: wrap; align-items: baseline;
+      padding: 3px 0; font-size: 13px; line-height: 1.5;
+    }
+    .chat-line__timestamp { color: #adadb8; margin-right: 4px; font-size: 11px; }
+    .chat-badge { width: 14px; height: 14px; background: #5865f2; border-radius: 3px; margin-right: 3px; display: inline-block; }
+    .chat-author__display-name { font-weight: 700; margin-right: 4px; }
+    .chat-line__message-body { flex: 1 1 100%; }
+    .text-fragment { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+
+<div id="chat">
+  <!-- 单段文本 -->
+  <div class="chat-line__message" data-a-target="chat-line-message">
+    <span class="chat-line__timestamp">18:30</span>
+    <span class="chat-badge"></span>
+    <span class="chat-author__display-name" data-a-target="chat-message-username">itsjustluks</span>
+    <span class="chat-line__message-body" data-a-target="chat-line-message-body">
+      <span class="text-fragment" data-a-target="chat-message-text">mitoosis</span>
+    </span>
+  </div>
+
+  <!-- 一句话被表情切成两段：必须合并成一条译文 -->
+  <div class="chat-line__message" data-a-target="chat-line-message">
+    <span class="chat-line__timestamp">18:30</span>
+    <span class="chat-badge"></span>
+    <span class="chat-author__display-name" data-a-target="chat-message-username">Stormblsd</span>
+    <span class="chat-line__message-body" data-a-target="chat-line-message-body">
+      <span class="text-fragment" data-a-target="chat-message-text">Se reproducen por mitoosis </span>
+      <img class="chat-image chat-line__message--emote" alt="xdd" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+    </span>
+  </div>
+
+  <!-- 较长的一句 -->
+  <div class="chat-line__message" data-a-target="chat-line-message">
+    <span class="chat-line__timestamp">18:31</span>
+    <span class="chat-badge"></span>
+    <span class="chat-author__display-name" data-a-target="chat-message-username">Lordextruction</span>
+    <span class="chat-line__message-body" data-a-target="chat-line-message-body">
+      <span class="text-fragment" data-a-target="chat-message-text">Lo que tendrian que hacer es darle alguna utilidad real a los caballos</span>
+    </span>
+  </div>
+
+  <!-- 中文弹幕：不应被翻译 -->
+  <div class="chat-line__message" data-a-target="chat-line-message">
+    <span class="chat-line__timestamp">18:31</span>
+    <span class="chat-badge"></span>
+    <span class="chat-author__display-name" data-a-target="chat-message-username">monikaconti</span>
+    <span class="chat-line__message-body" data-a-target="chat-line-message-body">
+      <span class="text-fragment" data-a-target="chat-message-text">这条是中文，不应该被翻译。</span>
+    </span>
+  </div>
+
+  <!-- 只有表情：没有正文，应该跳过 -->
+  <div class="chat-line__message" data-a-target="chat-line-message">
+    <span class="chat-line__timestamp">18:31</span>
+    <span class="chat-badge"></span>
+    <span class="chat-author__display-name" data-a-target="chat-message-username">AngryToast_</span>
+    <span class="chat-line__message-body" data-a-target="chat-line-message-body">
+      <img class="chat-image chat-line__message--emote" alt="LUL" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+    </span>
+  </div>
+</div>
+
+<script src="harness.js"></script>
+<script src="../shared/langs.js"></script>
+<script src="../content/content.js"></script>
+</body>
+</html>

@@ -62,6 +62,14 @@
   // 结构兜底时排除这些：作者名、计数、时间、按钮、图标
   const FLUXER_POST_SKIP =
     '[data-flx*="author"], [data-flx*="username"], [data-flx*="footer"], [data-flx*="timestamp"], time, button, a, svg, img';
+  // Twitch 直播弹幕：React + data-a-target 标记。
+  // 一条弹幕的正文会被拆成多个 span（表情图把文本切开），要按行收集后合并再翻。
+  const TWITCH_ROW = '[data-a-target="chat-line-message"]';
+  const TWITCH_TEXT =
+    '[data-a-target="chat-message-text"], [data-a-target="chat-line-message-body"] .text-fragment, .text-fragment';
+  const TWITCH_USER = '[data-a-target="chat-message-username"], .chat-author__display-name';
+  const TWITCH_SKIP = '[data-a-target="chat-badge"], .chat-badge, button, a, img, time';
+
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -73,6 +81,7 @@
     if (h === 'fluxer.app' || h.endsWith('.fluxer.app') || h === 'fluxer.com' || h.endsWith('.fluxer.com')) {
       return 'fluxer';
     }
+    if (h === 'twitch.tv' || h.endsWith('.twitch.tv')) return 'twitch';
     return 'other';
   })();
 
@@ -1105,6 +1114,10 @@
     return SITE === 'fluxer';
   }
 
+  function isTwitch() {
+    return SITE === 'twitch';
+  }
+
   let fluxerScanTimer = null;
 
   function fluxerRows() {
@@ -1337,6 +1350,117 @@
     if (settings.channelTranslate) {
       fluxerChannelScan(force);
       ensureFluxerChannelPolling();
+    }
+  }
+
+  /* ---------------- Twitch 直播弹幕 ---------------- */
+
+  function twitchRows() {
+    return Array.from(document.querySelectorAll(TWITCH_ROW));
+  }
+
+  /**
+   * 取一条弹幕的正文：把这一行里所有文本片段按顺序拼起来。
+   * Twitch 会把一句话按表情/徽章切成多个 span，逐 span 翻会出现半句译文。
+   */
+  function extractTwitchText(row) {
+    if (!row) return '';
+    const clone = row.cloneNode(true);
+    // 去掉用户名、徽章、时间、按钮、表情图，避免人名和图片混进正文
+    clone.querySelectorAll(TWITCH_USER).forEach((n) => n.remove());
+    clone.querySelectorAll(TWITCH_SKIP).forEach((n) => n.remove());
+    const parts = Array.from(clone.querySelectorAll(TWITCH_TEXT))
+      .map((n) => (n.textContent || '').replace(/\s+/g, ' '))
+      .filter(Boolean);
+    let text = parts.length
+      ? parts.join('')
+      : (clone.textContent || '').replace(/\s+/g, ' ');
+    return text.replace(/\s+/g, ' ').trim();
+  }
+
+  /** 译文挂在弹幕行末尾（独占一行），不塞进正文节点里 */
+  function twitchHostFor(row) {
+    const body = row.querySelector('[data-a-target="chat-line-message-body"]');
+    return body || row;
+  }
+
+  async function processTwitchRow(row, force = false) {
+    if (!alive || !row || !row.isConnected) return;
+    if (!force && !settings.enabled) return;
+    if (row.querySelector('.' + TRANS_CLS)) return;
+    if (row.dataset.dxtState === 'busy' || row.dataset.dxtState === 'done') return;
+    if (row.dataset.dxtState === 'skip') return;
+
+    const text = extractTwitchText(row);
+    if (!text || !shouldTranslate(text)) {
+      row.dataset.dxtState = 'skip';
+      return;
+    }
+
+    const gen = generation;
+    const priority = isVisible(row);
+    row.dataset.dxtState = 'busy';
+    row.dataset.dxtBusyAt = String(Date.now());
+    try {
+      const res = await requestTranslation(text, priority);
+      if (!alive || gen !== generation) return;
+      if (!res || !res.ok) {
+        row.dataset.dxtState = 'fail';
+        row.dataset.dxtFailAt = String(Date.now());
+        row.dataset.dxtFails = String(Number(row.dataset.dxtFails || 0) + 1);
+        onFailure((res && res.error) || '翻译失败');
+        return;
+      }
+      const translated = String(res.text || '').trim();
+      if (!translated || normalize(translated) === normalize(text)) {
+        row.dataset.dxtState = 'done';
+        return;
+      }
+      // 弹幕行是 flex 布局，译文要独占一行
+      const host = twitchHostFor(row);
+      const wrap = makeTransBlock(text, translated, res.lang);
+      wrap.classList.add('dxt-twitch-trans');
+      host.appendChild(wrap);
+      row.dataset.dxtState = 'done';
+      delete row.dataset.dxtFails;
+      consecutiveFailures = 0;
+      stats.translated++;
+      updateFab();
+      if (stats.failed > 0) {
+        stats.failed = 0;
+        recoverFailedMessages();
+      }
+    } catch (e) {
+      row.dataset.dxtState = 'fail';
+      row.dataset.dxtFailAt = String(Date.now());
+      row.dataset.dxtFails = String(Number(row.dataset.dxtFails || 0) + 1);
+      onFailure(String((e && e.message) || e));
+    }
+  }
+
+  function twitchScan(force = false) {
+    if (!alive) return;
+    if (!force && !settings.enabled) return;
+    const rows = twitchRows();
+    const todo = rows.filter((r) => {
+      const st = r.dataset.dxtState;
+      return st !== 'busy' && st !== 'done' && st !== 'skip';
+    });
+    // 可见的优先，其余下一轮再补（弹幕滚动快，这里不需要攒太多）
+    const visible = [];
+    const rest = [];
+    for (const r of todo) (isVisible(r) ? visible : rest).push(r);
+
+    let budget = SCAN_BUDGET;
+    for (const r of visible) {
+      if (budget <= 0) break;
+      budget--;
+      processTwitchRow(r, force);
+    }
+    for (const r of rest) {
+      if (budget <= 0) break;
+      budget--;
+      processTwitchRow(r, force);
     }
   }
 
@@ -2062,7 +2186,61 @@
     return d;
   }
 
+  /** 把页面上出现过的 data-a-target 汇总出来：线上定位真实选择器用 */
+  function attrInventory(attr, limit = 40) {
+    const seen = new Map();
+    for (const el of document.querySelectorAll('[' + attr + ']')) {
+      const k = el.getAttribute(attr) || '';
+      if (!k) continue;
+      if (!seen.has(k)) {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        seen.set(k, { count: 0, sample: t.slice(0, 40) });
+      }
+      seen.get(k).count++;
+    }
+    return Array.from(seen.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, limit)
+      .map(([tag, info]) => ({ tag, count: info.count, sample: info.sample }));
+  }
+
+  function collectTwitchDiagnostics() {
+    const rows = twitchRows();
+    const d = {
+      ok: true,
+      site: 'twitch',
+      version: (() => {
+        try {
+          return chrome.runtime.getManifest().version;
+        } catch {
+          return '';
+        }
+      })(),
+      url: location.href.slice(0, 120),
+      enabled: settings.enabled,
+      provider: settings.provider,
+      target: settings.target,
+      fab: !!document.querySelector('.dxt-fab'),
+      counts: {
+        rows: rows.length,
+        translated: rows.filter((r) => r.querySelector('.' + TRANS_CLS)).length,
+        textNodes: document.querySelectorAll(TWITCH_TEXT).length,
+      },
+      rows: rows.slice(-12).map((r) => ({
+        state: r.dataset.dxtState || '',
+        text: extractTwitchText(r).slice(0, 60),
+        trans: ((r.querySelector('.' + TRANS_CLS) || {}).textContent || '').slice(0, 60),
+      })),
+    };
+    if (!rows.length) {
+      // 选择器没命中：把真实存在的 data-a-target 列出来，便于修正
+      d.targets = attrInventory('data-a-target', 40);
+    }
+    return d;
+  }
+
   function collectDiagnostics() {
+    if (isTwitch()) return collectTwitchDiagnostics();
     if (isTelegram()) return collectTelegramDiagnostics();
     if (isFluxer()) return collectFluxerDiagnostics();
     const all = Array.from(document.querySelectorAll(MSG_SEL)).map((li) => ({
@@ -2149,6 +2327,10 @@
       fluxerScan(force);
       return;
     }
+    if (isTwitch()) {
+      twitchScan(force);
+      return;
+    }
     // 直接按内容节点扫描：回复消息里被引用的正文与回复正文是两个独立节点
     const contents = Array.from(document.querySelectorAll(CONTENT_SEL));
     const todo = contents.filter((c) => {
@@ -2233,6 +2415,10 @@
               if (n.matches && n.matches(FLUXER_CHANNEL_LABEL)) processFluxerChannel(n);
               if (n.querySelectorAll) n.querySelectorAll(FLUXER_CHANNEL_LABEL).forEach((c) => processFluxerChannel(c));
             }
+          }
+          if (isTwitch()) {
+            if (n.matches && n.matches(TWITCH_ROW)) processTwitchRow(n);
+            if (n.querySelectorAll) n.querySelectorAll(TWITCH_ROW).forEach((r) => processTwitchRow(r));
           }
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
