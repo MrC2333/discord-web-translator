@@ -1,287 +1,519 @@
-# Discord / Telegram / Fluxer / Twitch / YouTube Foreign Language Translator
+# Five-Site Foreign Language Translator
 
-[简体中文](README.md) | **English**
+[简体中文](README.md) ｜ **English**
 
-Automatically detects foreign-language messages in **Discord**, **Telegram Web** and **Fluxer** and appends a translation below each message. Designed for Chinese users — the default target language is Simplified Chinese, and you can switch it.
+> Translates foreign-language messages, forum posts, live chat and stream chat **in place** on
+> **Discord**, **Telegram Web**, **Fluxer**, **Twitch** and **YouTube**.
+> The translation sits under the original; the original is never touched.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
+[![No Build](https://img.shields.io/badge/build-none-success.svg)](#install-from-source)
+[![Tests](https://img.shields.io/badge/tests-175%20passed-brightgreen.svg)](#tests)
 
-> Works in Chromium-based browsers such as Chrome and Edge (Manifest V3). Supports Discord Web, Telegram Web K (`web.telegram.org/k`) and Web A (`web.telegram.org/a`), Fluxer (`fluxer.app` / `fluxer.com`) and Twitch live chat (`www.twitch.tv`). Desktop clients are not supported.
+**Supported platforms**
 
-![Demo](docs/mock-demo.png)
+| Discord | Telegram Web | Fluxer | Twitch | YouTube |
+| :---: | :---: | :---: | :---: | :---: |
+| messages / replies / cards | both K and A | messages + forum posts | live chat | live chat |
 
-## Supported platforms
+Works in Chromium-based browsers (Manifest V3; **138+** for the built-in offline translator).
+**Desktop clients are not supported** — they have no web DOM to hook into.
 
-| Platform | URL | What is supported |
-| --- | --- | --- |
-| Discord | `discord.com` | Message bodies, replies, edited messages, link cards, selection translation, pre-send translation |
-| Telegram Web | `web.telegram.org` (K / A) | Message bodies, media captions, selection translation, pre-send translation |
-| Fluxer | `fluxer.app` / `fluxer.com` | Message bodies, replies, **forum post lists**, selection translation, pre-send translation |
-| Twitch | `www.twitch.tv` | **Live chat messages** (bodies, sentences split by emotes, emote-only lines skipped) |
-| YouTube | `www.youtube.com` | **Live chat** (regular messages, Super Chats and memberships; works when chat is inside an iframe) |
+![Discord in action](docs/real-discord.png)
+
+---
 
 ## Contents
 
-[Features](#features) · [Installation](#installation) · [Usage](#usage) · [Providers](#providers-and-network-requirements) · [Privacy](#privacy) · [Limitations](#known-limitations) · [FAQ](#faq) · [Development](#development)
+| What you want | Where to look |
+| --- | --- |
+| Just install it | [Quick start](#quick-start) |
+| See what it does | [Features](#features) |
+| Understand how it translates | [Translation sources](#translation-sources) |
+| Make it faster / more accurate | [Performance and accuracy](#performance-and-accuracy) |
+| Something is broken | [FAQ](#faq) |
+| Change the code / add a site | [Development](#development) · [Site adaptation notes](#site-adaptation-notes) |
 
 ---
 
-## Features
+## Quick start
 
-- **Five sites**: Discord Web + Telegram Web (both K and A interfaces) + Fluxer + Twitch live chat + YouTube live chat
-- **Automatic translation**: new messages are translated as they arrive, with the translation shown below the original; Chinese text, pure emoji and bare links are skipped
-- **Pre-send translation**: type in your own language, and the message is translated into your chosen language before it is sent; optionally keep the original below the translation; use an `en: 你好` prefix to override the target language for one message
-- **Selection translation**: select any text in a message and click the “译” button next to the selection to translate it — the result can be copied; can also be set to translate on selection
-- **Reply quote translation** (Discord / Fluxer): the quoted content of a reply is translated separately and shown under the quote
-- **Edited messages** (Discord): messages marked as edited are translated normally, and the marker/timestamp never leaks into the translation
-- **Link card translation** (Discord): titles and descriptions in link previews / bot embeds are translated and shown below the card
-- **Many providers**: Google, Tencent Translator, Bing, MyMemory, DeepL, Youdao, LibreTranslate, LLMs, Tencent Hunyuan (`hunyuan-lite` is free), and **built-in on-device translation (offline, no key)**
-- **Offline fallback**: when every network provider is down, click “Download built-in translation pack” once and the browser’s own translator works offline (Chrome/Edge 138+)
-- **Automatic failover**: if a provider fails, gets rate-limited or does not support a language pair, the next one is tried automatically; configured DeepL / Youdao / LibreTranslate / LLM endpoints join the rotation automatically
-- **Original preserved**: translations are appended in a “译” block; click it to collapse/expand
-- **Draggable floating button**: the character icon in the top-right corner (top-right by default) can be dragged anywhere with the mouse; it snaps to the nearest left/right edge on release (snapping can be turned off in settings) and remembers its position, synced across tabs
-- **In-page settings panel**: click the character icon to open a settings panel right on the page (white panel with the mascot as a watermark) — every setting visible at once (Settings / Selection & sending / Network / LLM / other providers), plus “copy diagnostics”, “check for updates” and the version number at the bottom. Changes apply immediately, **without navigating away to the extension page**. Hold Shift (or right-click) to quickly toggle translation instead
-- **Cache**: identical text is requested only once — scrolling, paging and channel switching cost nothing extra
-- **Edit tracking**: edited messages are re-translated automatically
-- **Diagnostics**: the popup can copy a diagnostic report to help debug messages that were not translated
+### Install in thirty seconds
 
-### Screenshots
+1. Grab the latest `discord-translator-*.zip` from [Releases](../../releases) and unzip it
+2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**
+3. Click **Load unpacked** and pick the unzipped folder (the one containing `manifest.json`)
+4. Refresh Discord / Telegram / Fluxer / Twitch / YouTube
 
-| In-page settings panel | Panel bottom (diagnostics / update / version) |
-| --- | --- |
-| ![In-page settings panel](docs/panel.png) | ![Panel bottom](docs/panel-bottom.png) |
+A character avatar appears in the corner — click it to open the settings panel.
 
-| Dropdown popover (rounded + translucent) |
-| --- |
-| ![Dropdown popover](docs/panel-menu.png) |
+> The **Edge Add-ons store build** updates itself through the browser, no manual file copying.
+> See [SUBMIT-EDGE.md](SUBMIT-EDGE.md) for the submission flow.
 
-| Selection translation | Settings page |
-| --- | --- |
-| ![Selection translation](docs/select-demo.png) | ![Settings](docs/options.png) |
+### Install from source
 
-| Panel in light theme |
-| --- |
-| ![Panel in light theme](docs/panel-light.png) |
-
-![Telegram Web](docs/telegram-demo.png)
-
-![Real Discord page](docs/real-discord.png)
-
----
-
-## Installation
-
-### 30-second setup
-
-1. Download the latest release zip and unzip it
-2. Open `chrome://extensions` (or `edge://extensions`) and enable “Developer mode”
-3. Click “Load unpacked” and select the unzipped folder (the one containing `manifest.json`)
-4. Open and refresh Discord / Telegram / Fluxer / Twitch / YouTube — the character icon in the top-right corner means it works
-
-### Option 1: Download a Release (recommended)
-
-1. Download the latest `discord-translator-*.zip` from [Releases](../../releases) and unzip it
-2. Open the browser’s extension page:
-   - Chrome: `chrome://extensions`
-   - Edge: `edge://extensions`
-3. Enable “Developer mode” in the top-right corner
-4. Click “Load unpacked” and select the unzipped **discord-translator** folder (the one containing `manifest.json`)
-5. Open or refresh <https://discord.com> — a blue “译” button in the bottom-right corner means it is working
-
-> Also published on the Microsoft Edge Add-ons store; the store build updates itself through the browser,
-> with no manual file copying. See [SUBMIT-EDGE.md](SUBMIT-EDGE.md) for the packaging flow.
-
-### Option 2: From source
+There is **no build step** — the source is the artifact.
 
 ```bash
 git clone https://github.com/<your-name>/discord-web-translator.git
 ```
 
-Then follow steps 2–5 above and load the `discord-web-translator` folder. There is no build step — the source is the product.
+Then follow steps 2–4 above and select the `discord-web-translator` folder.
+
+---
+
+## Features
+
+### Translation
+
+| Capability | Details |
+| --- | --- |
+| **Automatic** | New messages are translated as they arrive; text already in your target language, pure emoji and bare links are skipped |
+| **Batching** | A screenful of messages is merged into a single request — 20 messages go from 20 calls to 1 |
+| **Pre-send** | Type in your own language, and the message is translated before Enter sends it; a prefix like `en: 你好` overrides the target for one message |
+| **Selection** | Select any text in a message and click the **译** button next to it; the result can be copied. Optionally translate on selection |
+| **Channel names** | Optionally translate the channel list on the left; re-translates when you switch servers or expand categories |
+| **Ten providers** | Google, Tencent, Bing, MyMemory, DeepL, Youdao, LibreTranslate, an OpenAI-compatible LLM, Tencent Hunyuan, and the browser built-in (offline) |
+| **Automatic failover** | When a provider fails, rate-limits or lacks a language, the next one is tried; configured paid providers join the queue |
+| **Cache** | Identical text is requested once; paging, scrolling and channel switches cost nothing |
+
+### Per-site handling
+
+| Site | What is handled specially |
+| --- | --- |
+| **Discord** | Message bodies, the quoted text inside replies (translated separately, compact style), edited messages (the "(edited)" marker never leaks into the translation), link and bot cards |
+| **Telegram Web** | Both the K and A interfaces, which have completely different DOM; message bodies and media captions |
+| **Fluxer** | Message bodies, reply quotes, and **forum post lists** (card title + preview; author name and footer are excluded) |
+| **Twitch** | **Live chat**: a sentence split into several runs by emote images is merged per line before translating; usernames, badges, timestamps and emote images are all excluded |
+| **YouTube** | **Live chat**: regular messages, Super Chats and membership messages; works when chat lives inside an iframe |
+
+### Interaction
+
+| Capability | Details |
+| --- | --- |
+| **In-page panel** | Click the avatar to open the panel; every setting is visible at once and applies immediately — **no trip to the extensions page** |
+| **Draggable button** | Drag it anywhere; on release it snaps to the nearest side (snapping can be turned off). Position is remembered across tabs |
+| **Original preserved** | Translations are appended as a block with a **译** badge; click it to collapse or expand |
+| **Light / dark aware** | Picks the text colour from the page theme, and follows a mid-session theme switch |
+| **Quick toggle** | Shift-click the avatar, or right-click it, to toggle automatic translation |
+| **Diagnostics** | "Copy diagnostics" at the bottom of the panel returns structured JSON for "why is this not translated" |
+
+### Screenshots
+
+| In-page panel | Panel footer (diagnostics / update / version) |
+| --- | --- |
+| ![Panel](docs/panel.png) | ![Panel footer](docs/panel-bottom.png) |
+
+| Dropdown popover | Selection translation |
+| --- | --- |
+| ![Popover](docs/panel-menu.png) | ![Selection](docs/select-demo.png) |
+
+| Light theme panel | Options page |
+| --- | --- |
+| ![Light panel](docs/panel-light.png) | ![Options](docs/options.png) |
+
+| Telegram Web | Channel name translation |
+| --- | --- |
+| ![Telegram](docs/telegram-demo.png) | ![Channels](docs/channel-flex.png) |
 
 ---
 
 ## Usage
 
-- **Automatic mode**: just open Discord; foreign-language messages get translations automatically
-- **Manual translation**: click the toolbar icon → “Translate messages on this page”
-- **Selection translation**: select text in a message → click “译” → a translation card appears (copyable, Esc to close)
-- **Temporarily disable**: click the “译” button in the bottom-right corner (grey means off)
-- **Change settings**: toolbar icon → “More settings”, or “Extension options” on the extensions page
+| I want to | Do this |
+| --- | --- |
+| Turn auto-translation on/off | Click the avatar (or Shift-click, or right-click) |
+| Change settings | Click the avatar → edit in the panel, applies immediately |
+| Translate the whole page | Extension icon → "Translate messages on this page" |
+| Translate a selection | Select text → click **译** → a card appears (copyable, Esc closes) |
+| Pre-send translation | Enable it in settings, then just press Enter in the chat box |
+| Change target language | Pick it in the panel, or use a prefix like `ja: 你好` |
 
----
+### Common settings
 
-## Providers and network requirements
-
-| Provider | Key required | Notes |
+| Setting | Default | Notes |
 | --- | --- | --- |
-| Google | No | Reliable quality, but **not directly reachable from mainland China**; a proxy is required. Rate-limited requests are skipped automatically |
-| Tencent Translator | No | **Works from mainland China without a proxy**; supports Chinese/English/Japanese/Korean/French/German/Spanish and more. A few languages such as Russian are unsupported and fall back automatically |
-| Bing | No | Uses Edge’s web translation endpoint; may break when Microsoft changes it |
-| MyMemory | No | Free quota of about 5,000 characters/day; fine for occasional use |
-| DeepL | Yes | Official API, high quality; the free key allows 500k characters/month (api-free.deepl.com) |
-| Youdao | Yes | Official API, reachable from mainland China, small free quota; good for users without a proxy |
-| LibreTranslate | Depends on instance | Self-hosted or private instance; URL is configurable |
-| Tencent Hunyuan | Yes | Hunyuan’s OpenAI-compatible endpoint (`api.hunyuan.cloud.tencent.com/v1`); one API key, `hunyuan-lite` is free |
-| LLM | Yes | Any OpenAI-compatible endpoint; DeepSeek is recommended (`https://api.deepseek.com/v1` + `deepseek-chat`) for the best quality |
-| Built-in | No | Browser on-device translation; download the pack once, then it works fully offline (Chrome/Edge 138+) |
-
-“Automatic” tries providers in this order: **built-in (when ready) → Google → Tencent → Bing → MyMemory → (configured DeepL / Youdao / LibreTranslate / Hunyuan / LLM)**. If a provider fails, does not support the language pair, or echoes the input unchanged, the next one is tried.
-
-> For the best results, choose “LLM” in the settings and enter a DeepSeek or OpenAI API key.
+| Automatic translation | on | When off, only manual translation runs |
+| Target language | Simplified Chinese | Traditional Chinese, English, Japanese, Korean, Russian… |
+| Provider | Auto | See [translation sources](#translation-sources) |
+| Pre-send translation | off | Translates the composer before Enter sends |
+| Channel name translation | on | Translates the channel list |
+| Translate on selection | off | No button needed, selecting is enough |
+| Snap button to edge | on | Snaps after dragging |
 
 ---
 
-## Performance design
+## Translation sources
 
-- **Circuit breaker**: after 2 consecutive failures a provider cools down (3 minutes for normal errors, 30 seconds for rate limits) and “Automatic” mode skips it
-- **Token-bucket rate limiting**: 2 burst requests and one token every 160 ms — concurrent but polite
-- **Visible first**: messages on screen are translated first, so long channels do not waste quota on off-screen history
-- **Backoff and retry**: failed messages retry with exponential backoff starting at 10 seconds; switching back to the tab, clicking “Translate messages on this page” or the “译” button resets the breakers and retries immediately
-- **Echo fallback**: if a provider returns slang/abbreviations unchanged (e.g. `thank u`), the next provider is tried
-- **Fast failure**: network-level errors (blocked/DNS) are attempted once; only 429/5xx responses are retried
+| Provider | Key required | Direct from mainland China | Notes |
+| --- | :---: | :---: | --- |
+| **Browser built-in** | no | — | On-device, fully offline, no quota (Chrome / Edge 138+) |
+| **Google** | no | ✗ | Stable quality, needs a proxy in mainland China; a mirror URL can be configured |
+| **Tencent** | no | ✓ | Fine for common languages; Russian and a few others are unsupported and fall back |
+| **Bing** | no | ✓ | Uses the web translator's free endpoint; may break when Microsoft changes it |
+| **MyMemory** | no | ✓ | About 5,000 characters/day free |
+| **DeepL** | yes | ✗ | Official API, high quality, 500k characters/month free |
+| **Youdao** | yes | ✓ | Official API, reachable from mainland China, small free quota |
+| **LibreTranslate** | depends | depends | Self-hosted or private instance, URL configurable |
+| **Tencent Hunyuan** | yes | ✓ | OpenAI-compatible endpoint, `hunyuan-lite` is free |
+| **LLM** | yes | depends | Any OpenAI-compatible endpoint, DeepSeek recommended; **best quality** |
+
+### Order tried in "Auto" mode
+
+```
+browser built-in (when ready) → Google → Tencent → Bing → MyMemory
+  → (configured DeepL / Youdao / LibreTranslate / Hunyuan / LLM)
+```
+
+A provider is skipped when it fails, does not support the language, or echoes the input back.
+
+> **For the best results**, choose the LLM provider and fill in a DeepSeek key
+> (`https://api.deepseek.com/v1` + `deepseek-chat`).
+> In batch mode the LLM also receives neighbouring messages as context, so short replies
+> like `same`, `yeah` or `gg` are translated correctly.
+
+---
+
+## Performance and accuracy
+
+Everything below is implemented, not aspirational.
+
+### Batching: one request per screen
+
+A chat screen often holds 15–25 messages. Translating them one by one costs several network round trips;
+batching brings the call count from O(messages) down to O(1).
+
+- The content script batches with a **90 ms window / up to 20 messages**, grouped by target language
+- The service worker picks the best path per provider:
+
+| Path | Providers | How |
+| --- | --- | --- |
+| Native batch | Tencent, DeepL | Tencent via its `text_list` array, DeepL via repeated `text` parameters |
+| JSON batch | LLM, Hunyuan | One prompt, a `{"translations":[...]}` array back |
+| Marker join | Google / Bing / MyMemory / LibreTranslate / Youdao | Join with `[[1]] [[2]]`, split back **by index** (order-independent) |
+
+**If any path fails** (count mismatch, swallowed markers) it falls back to per-message requests, so results
+are unaffected. The built-in translator stays per-message: it is a local call, and joining would only add overhead.
+
+Measured with 20 messages and a simulated 200 ms round trip:
+
+```
+  Mode        Backend calls   Translated   Wall time
+  Per-message 20              20           1522 ms
+  Batched     1               20           542 ms
+```
+
+**20 → 1 calls is exact**; the timings are an order-of-magnitude reference under simulated latency.
+
+### Scan budget and visibility
+
+A channel's DOM can hold hundreds of messages; queueing them all would fire hundreds of requests at once.
+
+- Each scan starts **at most 30 new translations**, visible ones first; the rest wait for the next pass
+- Visibility is cached with `IntersectionObserver` instead of calling `getBoundingClientRect` per element,
+  which avoids layout thrash during a batch scan
+
+### Circuit breaking and rate limiting
+
+| Mechanism | Parameters |
+| --- | --- |
+| Circuit breaker | 2 consecutive failures open the circuit (3 min for errors, 30 s for rate limits) |
+| Probing | Every 10 s one broken provider is let through, so it can recover |
+| Token bucket | Google 2 burst / 160 ms, Tencent 1 / 280 ms, Bing 2 / 180 ms, MyMemory 1 / 1500 ms |
+| Backoff | Starts at 10 s, doubles up to 60 s |
+| Fast fail | Network-level errors (blocked / DNS) are tried once; only 429 / 5xx retry |
+
+### Accuracy details
+
+- **Context**: in batch mode the LLM receives the whole batch, described as consecutive chat messages,
+  and is told to translate only the current one
+- **Prompt**: conversational tone rather than formal prose; game names, people and product names are kept
+  as-is; `@mentions`, `#channels`, links, code and emoji are preserved
+- **Echo fallback**: when a provider returns slang unchanged (`thank u` → `thank u`) the next provider is
+  tried; but replies of 3 characters or fewer (`ok`, `gg`, `lol`) are accepted directly to avoid wasted calls
+- **Long messages are kept**: the limit is 8,000 characters, and anything longer is chunked at sentence boundaries
+- **Cache key excludes the provider**: a sentence's translation does not depend on which provider produced it,
+  so switching providers still hits the cache
+
+### Light / dark detection
+
+Light text on a light page is unreadable, so theme detection has four layers:
+
+1. Read the site's own theme marker (`<html dark>`, a `theme-dark` / `theme-light` class)
+2. Walk up the ancestor chain to the first element with a **solid** background and measure its luminance
+   (YouTube's `body` is transparent — the background is painted on `ytd-app` / `#chat`)
+3. Probe the container the translation will actually be inserted into, first
+4. If nothing can be measured, derive the theme from the body text colour
+
+The result is cached for 3 seconds, so switching theme mid-session is picked up.
 
 ---
 
 ## Privacy
 
-- Message text is only sent to **the translation service you selected** (Google / Tencent / Bing / MyMemory / DeepL / Youdao / your own LibreTranslate or LLM endpoint)
-- The extension collects and uploads nothing else; no analytics, no remote configuration
-- The translation cache lives in `chrome.storage.local`, expires after 30 days and holds at most 1,200 entries
-- See `host_permissions` in `manifest.json` for the domains that are accessed
+- Message text goes only to **the translation service you chose** — there is no relay server
+- No analytics, no telemetry, no remote config; nothing else is collected or uploaded
+- Translations are cached locally (`chrome.storage.local`), expiring after 30 days, at most 1,200 entries
+- Every domain the extension touches is listed in `manifest.json` under `host_permissions`
+- Privacy policy: [docs/privacy.html](docs/privacy.html)
 
 ---
 
 ## Known limitations
 
-- **Code blocks**: a message is translated as a whole, including code; most providers preserve code, but comments may be translated
-- **Spoilers**: spoiler text is never translated (to avoid leaking spoilers)
-- **Image/attachment-only messages**: nothing to translate, so they are skipped
-- **Translation identical to the original**: for typos (`goos`) or proper nouns the provider may echo the input, in which case no translation is shown
-- **Discord redesigns**: selectors rely on stable `id` prefixes (`chat-messages-*`, `message-content-*`, `message-reply-context-*`). If Discord overhauls its DOM, the constants at the top of `content/content.js` may need updating
-- **Virtualized lists**: messages scrolled out of view are recycled; translations are restored from the cache when they scroll back, essentially seamlessly
-- **Web only**: Discord / Telegram desktop clients are not supported
-- **Telegram quotes and cards**: only message bodies and media captions are translated; Discord-specific reply-quote and link-card translation is not yet available on Telegram
-- **Telegram virtualized list**: recycled messages restore their translation from the cache when scrolled back
-- **Built-in translation needs Chrome/Edge 138+**: the language pack is downloaded once via “Download built-in translation pack”, after which it works offline
-- **Google needs a proxy or mirror**: some networks/exit IPs get redirected to Google’s CAPTCHA page; a “Google mirror URL” (e.g. a Cloudflare Worker reverse proxy) can be configured in the settings
-- **Fluxer selectors**: based on stable `data-flx` markers (rows `data-flx-message-id`, bodies `channel.user-message.render-message-content.div`); a major Fluxer DOM change may require updating the constants at the top of `content/content.js`
+**Platform level**
+
+- Web only; the Discord / Telegram / Twitch / YouTube desktop and mobile clients are not supported
+- **YouTube chat lives in an iframe**: YouTube gets its own `all_frames: true` injection rule. Sub-frames only
+  translate and never inject UI
+- **Twitch and YouTube composers are rich-text editors**: pre-send translation relies on simulated paste or
+  `execCommand`. A redesign on their side can break it — the diagnostics are there to locate the cause
+
+**Translation level**
+
+- **Code blocks**: the whole message is sent, code usually survives but comments may be translated
+- **Spoilers** (Discord) are not translated, so nothing is revealed
+- **Image- or attachment-only messages** have no text and are skipped
+- **Identical output** is not rendered (common for typos and proper nouns)
+- **Built-in translation needs Chrome / Edge 138+**; the language pack is downloaded once, then works offline
+
+**Maintenance level**
+
+- **Selectors break when sites redesign**: Discord uses stable `id` prefixes; Telegram, Fluxer, Twitch and
+  YouTube each have their own convention — see [site adaptation notes](#site-adaptation-notes)
+- A major DOM change may require updating the constants at the top of `content/content.js`; the inventories in
+  the diagnostics exist precisely for that
 
 ---
 
 ## FAQ
 
-**No translation under a message?**
-Check that the toggle in the toolbar popup is on and refresh the page. If only some messages are missing, use “Copy diagnostics” and look at the `reason` field: `same-language` means it is already in the target language, `empty` means there is no translatable text, `fail` means the request failed.
+**No translation under the message?**
 
-**Every provider fails and the page says all free providers are unavailable?**
-Your network cannot reach them. Click “Download built-in translation pack” in the on-page prompt to use the browser’s offline translator, or configure an API key for DeepSeek / Tencent Hunyuan in the settings.
+First make sure the toggle in the panel is on, then refresh. If only some messages are missing, open
+"Copy diagnostics" and read `rows[].state`:
+
+| state | Meaning |
+| --- | --- |
+| `done` | Translated (the output may have been identical and therefore skipped) |
+| `skip` | Judged to be the target language, emoji-only, or link-only |
+| `fail` | Translation failed — check `error` |
+| `busy` | Still queued |
+
+**Every provider fails with "no free provider available"?**
+
+Your network cannot reach them. Either click "download the built-in language pack" in the prompt to translate
+offline, or configure a DeepSeek / Hunyuan key in settings.
 
 **Google keeps failing?**
-Google is not directly reachable from mainland China, and some exit IPs get redirected to a CAPTCHA page. Set a “Google mirror URL” (e.g. a Cloudflare Worker reverse proxy) in the settings.
 
-**Pre-send translation sends the original, or the composer gets stuck?**
-Make sure you are on 1.6.0+ and that the Discord page was refreshed after updating. Pre-send translation updates the editor via a simulated paste; if the host refuses the write, sending is cancelled with a toast instead of sending mixed content.
+Google is unreachable from mainland China, and some egress IPs get a CAPTCHA page. A "Google mirror URL"
+(Cloudflare Worker and similar) can be configured.
+
+**Pre-send translation sends the original text?**
+
+Check the version:
+
+- **Before 1.7.1**: YouTube's composer is `<div contenteditable>` (the empty-value form) and the old code only
+  matched `="true"`, so no composer was found at all. Fixed in 1.7.1
+- **Still sending the original**: copy diagnostics and look at `outgoing.composerCount`
+  - `0` → composer not found; send `outgoing.editables` and `frames`
+  - `1` → found; the problem is in the write or send step, check `outgoing.strategy`
+
+**Two floating buttons on YouTube?**
+
+Fixed in 1.7.1 (sub-frames no longer inject UI). If it still happens, check the version and reload the
+extension in `edge://extensions`.
+
+**Translations are hard to read on a light page?**
+
+Fixed in 1.7.1 (theme detection now walks up the ancestor chain). If it persists, check that `site` in the
+diagnostics is correct.
 
 **Fluxer does nothing?**
-You need to be logged in and inside a channel. Fluxer support relies on `data-flx` markers; a major DOM change may require an extension update.
 
-**Why are Telegram quoted messages not translated?**
-On Telegram only message bodies and media captions are translated; quotes and link cards are not supported yet.
+You need to be logged in with a channel open. Fluxer's post list uses the `forum.forum-post-card.*` markers;
+if it changes, send the `flxTags` section from the diagnostics.
 
-**What does the auto updater (`install-autoupdate.bat`) do?**
-Run it once and, at every logon (plus an optional scheduled task), it checks the latest GitHub release and copies the new
-files over the extension folder. It only replaces files — **it cannot click "Reload" for you**, because the extensions
-page does not accept automation. After an update, click Reload on `chrome://extensions` or `edge://extensions` and refresh
-the chat page. Logs live in `%LOCALAPPDATA%\dxt-updater\update.log`. If you get an access-denied error, right-click the bat
-and run it as administrator, or call `tools/install-autoupdate.ps1` from PowerShell directly.
+**What does the auto-update script (`install-autoupdate.bat`) do?**
+
+Run it once and, on every boot (plus an optional scheduled task), it checks the latest GitHub Release and copies
+the new files into the extension directory. It **cannot click "Reload" for you** — the browser's extension page
+does not accept external automation. So after an update, reload the extension in
+`chrome://extensions` / `edge://extensions` and refresh the chat page.
+
+The log lives at `%LOCALAPPDATA%\dxt-updater\update.log`. If you get "Access denied", run the bat as
+administrator or run `tools/install-autoupdate.ps1` directly.
 
 ---
 
 ## Development
 
-There is no build step — load the source directly in the browser to debug.
+No build step — load the source directly in the browser to debug.
+
+### Commands
 
 ```bash
-# Static validation + unit tests (no network needed)
-npm test
-
-# Real-browser end-to-end tests (requires Edge installed)
-npm run test:e2e
-
-# Store-build smoke test: package, then load the artifact in Edge
-npm run test:store
-
-# Regenerate store assets (logo, tiles, 1280x800 screenshots)
-npm run assets
+npm test              # static checks + unit tests (no network)
+npm run test:e2e      # real browser end-to-end (needs Edge installed)
+npm run test:store    # store package smoke test (pack, then load into Edge)
+npm run assets        # generate store assets (icons, tiles, 1280x800 shots)
 ```
 
-- `test/validate.cjs`: manifest, file references, script syntax, UTF-8 encoding, permission domains, store asset dimensions
-- `test/background.test.cjs`: provider parsing, fallback, circuit breaking, caching, etc. (mocked fetch)
-- `test/e2e-extension.mjs`: loads the extension in real Edge and verifies the service worker, options page, discord.com injection, replies/edited messages, selection translation and Telegram
-- `test/store-e2e.mjs`: loads the packaged store build from `dist-store/` and verifies `store=true` takes effect, GitHub is never contacted, and `downloads` is absent
-- End-to-end runs headless by default; use `set E2E_HEADFUL=1` to verify real providers (headless browsers are blocked by Bing and others with HTTP 401)
-- `test/mock-discord.html`: interactive Discord-DOM mock (ships a chrome API shim; open it directly in a browser)
-- `test/mock-telegram-k.html` / `test/mock-telegram-a.html`: Telegram Web K / A message-structure mocks
+### Tests
 
-> `e2e-extension.mjs` may not be able to launch Chromium in restricted containers/sandboxes; run it on a normal desktop.
+| File | Covers | Count |
+| --- | --- | :---: |
+| `test/validate.cjs` | manifest, file references, syntax, UTF-8, permission domains, asset sizes, README consistency, structural constraints | 46 |
+| `test/background.test.cjs` | provider parsing, failover, circuit breaking, cache, batch join/split | 43 |
+| `test/e2e-extension.mjs` | real Edge: service worker, options page, discord.com injection, replies / edits, selection, Telegram | 17 |
+| `test/store-e2e.mjs` | store build: `store=true`, no GitHub requests, no `downloads` permission | 8 |
+| `tools/test-panel.cjs` | in-page panel: popover, scrolling, light theme, avatar | 14 |
+| `tools/test-fab-drag.cjs` | button dragging and snapping, window resize | 8 |
+| `tools/test-fluxer-posts.cjs` | Fluxer post cards, structural fallback, author exclusion | 8 |
+| `tools/test-twitch-chat.cjs` | Twitch message merging, username exclusion, skip rules | 7 |
+| `tools/test-youtube-chat.cjs` | YouTube chat, Super Chats, light/dark contrast | 12 |
+| `tools/test-outgoing-yt-twitch.cjs` | pre-send translation, model sync, diagnostics, iframe reporting | 12 |
+| `tools/bench-batch.cjs` | per-message vs batched throughput benchmark | — |
 
-### Directory layout
+> End-to-end runs headless by default; use `set E2E_HEADFUL=1` to hit real providers (headless browsers get
+> a 401 from Bing and friends). `e2e-extension.mjs` may fail to start Chromium in a restricted container — run
+> it on a normal desktop.
+
+### Project layout
 
 ```
 discord-translator/
 ├── manifest.json               # MV3 manifest
 ├── background/
-│   └── service-worker.js       # Translation orchestration: failover, breakers, rate limiting, cache
+│   └── service-worker.js       # provider dispatch, batching, circuit breaker, rate limit, cache
 ├── content/
-│   ├── content.js              # Message discovery, language detection, rendering, selection translation
-│   └── content.css             # Translation block / selection card styles
-├── popup/                      # Toolbar popup
-├── options/                    # Options page
-├── shared/langs.js             # Shared language and provider lists
-├── icons/                      # Icons (generated by tools/make-icons.py)
-├── test/                       # Unit tests, static validation, E2E, mock pages
-├── tools/                      # Icon and preview generation scripts
-├── docs/                       # README screenshots
-├── .github/workflows/ci.yml    # GitHub Actions: npm test
-├── package.json
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-└── LICENSE
+│   ├── content.js              # message discovery, batch queue, rendering, selection, pre-send
+│   └── content.css             # translation blocks, panel, selection card
+├── popup/                      # toolbar popup
+├── options/                    # options page
+├── shared/
+│   ├── langs.js                # shared language and provider lists
+│   └── build.js                # build flag (rewritten by the store packer)
+├── icons/                      # icons (generated by tools/make-icons.py)
+├── store/                      # store assets and listing copy (listing-zh/en.md)
+├── test/                       # unit tests, static checks, E2E, per-site mock pages
+├── tools/                      # test scripts, benchmark, store packing, screenshots
+├── docs/                       # README screenshots + privacy policy page
+├── .github/workflows/ci.yml    # GitHub Actions: npm test + store build check
+├── SUBMIT-EDGE.md              # Edge Add-ons submission manual
+├── CHANGELOG.md / CONTRIBUTING.md / LICENSE
 ```
 
-### Notes on adapting to Discord
+### Site adaptation notes
 
-Discord’s `className` values are build hashes (e.g. `messageContent_2i8Bfm`) and must not be used as selectors. The extension relies only on stable `id` prefixes:
+Every selector relies on a stable convention, never on hashed class names.
 
-- Message rows: `li[id^="chat-messages-"]`
-- Message body: `[id^="message-content-"]` (a reply may contain two: the quoted body and the reply body)
-- Reply context: `[id^="message-reply-context-"]`
+**Discord** — class names are build hashes (`messageContent_2i8Bfm`), so only `id` prefixes work:
 
-A `MutationObserver` watches for new and edited messages, with a fallback scan every 3 seconds to catch virtualized-list recycling and SPA route changes.
+```
+message row   li[id^="chat-messages-"]
+message body  [id^="message-content-"]        (a reply has two: quoted text + reply text)
+reply context [id^="message-reply-context-"]
+```
+
+**Telegram Web** — K and A are completely different:
+
+```
+Web K    .bubble[data-mid]:not(.is-date) → .bubble-content .message / .caption
+Web A    [data-message-id]               → .message-content
+```
+
+**Fluxer** — React with semantic `data-flx` markers:
+
+```
+message row   [data-flx-message-id]
+message body  channel.user-message.render-message-content.div
+post card     forum.forum-post-card.card / card-title / preview-text
+              card-author (skipped) / card-footer (skipped)
+channel name  app.channel-item.channel-item-core.channel-item-label
+```
+
+> The card selector **must not use a bare `*="thread"`**: the outer `threads.thread-split-view.split` would make
+> every card look nested and skip them all.
+
+**Twitch** — official `data-a-target` attributes:
+
+```
+message   [data-a-target="chat-line-message"]
+body      [data-a-target="chat-message-text"] / .text-fragment
+username  [data-a-target="chat-message-username"] (excluded)
+```
+
+> A sentence is split into several runs by emote images and must be **merged per line** before translating,
+> otherwise half-sentence translations appear.
+
+**YouTube** — custom elements plus fixed ids:
+
+```
+message        yt-live-chat-text-message-renderer
+Super Chat     yt-live-chat-paid-message-renderer
+membership     yt-live-chat-membership-item-renderer
+body           #message
+excluded       #author-name / #author-photo / #timestamp / #chat-badges / img.emoji
+```
+
+> Chat lives in an iframe (`youtube.com/live_chat`), so YouTube has its own `all_frames: true` rule.
+> The composer is `<div id="input" contenteditable>` — the **empty-value** form, so the selector must accept
+> `[contenteditable=""]`, `="true"`, `="plaintext-only"` and the bare attribute.
+
+### Adding a new site
+
+1. Add selector constants at the top of `content/content.js` and detect the host in `SITE`
+2. Write `xxxScan()` and `processXxxRow()`, dispatch them from `scanAll()`
+3. Hook new nodes in the `MutationObserver`
+4. Add `collectXxxDiagnostics()` to `collectDiagnostics()` (include a `data-*` inventory for live debugging)
+5. Add `matches` and `web_accessible_resources` entries in `manifest.json` (otherwise images 404)
+6. Add `test/mock-xxx.html` — it **must declare `<meta name="dxt-site">`**, or the content script will not start
+7. Add `tools/test-xxx.cjs` for regression and a static check in `test/validate.cjs`
 
 ---
 
-## Publishing to GitHub
+## Releasing
 
-```bash
-git init
-git add .
-git commit -m "feat: Discord translator v1.5.0"
-git branch -M main
-git remote add origin https://github.com/<your-name>/discord-web-translator.git
-git push -u origin main
+### Two channels
+
+| | Self-hosted (GitHub Release) | Store (Microsoft Edge Add-ons) |
+| --- | --- | --- |
+| Updates | `install-autoupdate.bat` on boot | Browser auto-update |
+| In-extension update prompt | yes | no (`DXT_BUILD.store` disables it) |
+| `downloads` permission | required | removed when packing |
+| Packing | whole directory | `node tools/pack-store.cjs` |
+| Artifact | `discord-translator-1.7.1.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
+
+See [SUBMIT-EDGE.md](SUBMIT-EDGE.md) for the store submission flow.
+
+### Version bump checklist
+
+`test/validate.cjs` checks these stay consistent:
+
+```
+manifest.json                  "version"
+package.json                   "version"
+popup/popup.html               <span class="ver">
+background/service-worker.js   the version in the ping response
+test/harness.js                the mock manifest version
+README.md / README.en.md       badges and download links
+store/listing-zh.md / listing-en.md   the version the copy matches
 ```
 
-For a release, zip the repository root as `discord-translator-1.7.1.zip` (it only needs `manifest.json` and the files it references) and upload it to Releases. CI runs `npm test` on every push/PR.
+Auto-update reads GitHub's `/releases/latest`, and `latest` **excludes pre-releases** — a Release marked as
+prerelease is skipped.
 
 ---
 
 ## Contributing
 
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and PRs are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Attaching the JSON from "Copy diagnostics" makes triage much faster.
 
 ## License
 
@@ -289,4 +521,6 @@ Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer
 
-This is a personal learning/hobby project and is not affiliated with Discord, Rockstar/Take-Two, Google, Tencent, Microsoft, DeepL or Youdao. The free translation endpoints are internal web APIs of those sites and may change or be rate-limited at any time. Please respect the respective terms of service and do not use it commercially.
+A personal learning tool. Not affiliated with Discord, Telegram, Fluxer, Twitch, YouTube, Google, Tencent,
+Microsoft, DeepL or Youdao. The free translation endpoints are the providers' internal web APIs and may change
+or throttle at any time; please respect their terms of service and do not use this commercially.

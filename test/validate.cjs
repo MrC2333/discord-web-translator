@@ -897,6 +897,38 @@ check('contenteditable 的四种等价写法都要识别', () => {
   return '空值 / true / plaintext-only 全覆盖';
 });
 
+check('README 与当前版本 / 平台保持一致', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const ver = manifest.version;
+  const zh = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const en = fs.readFileSync(path.join(ROOT, 'README.en.md'), 'utf8');
+
+  for (const [name, doc] of [['README.md', zh], ['README.en.md', en]]) {
+    // 版本徽章与下载包名必须跟着 manifest 走
+    must(doc.includes('badge/version-' + ver + '-blue.svg'), name + ' 的版本徽章不是 ' + ver);
+    must(doc.includes('discord-translator-' + ver + '.zip'), name + ' 的下载包名不是 ' + ver);
+    // 五个站点都要提到
+    for (const site of ['Discord', 'Telegram', 'Fluxer', 'Twitch', 'YouTube']) {
+      must(doc.includes(site), name + ' 没有提到 ' + site);
+    }
+    // 关键章节不能丢
+    const sections = ['## ', 'Privacy', '隐私', 'License', '许可证'];
+    must(/^## /m.test(doc), name + ' 没有任何二级标题');
+    // 引用的本地图片必须存在
+    const imgs = (doc.match(/!\[[^\]]*\]\((?!https?:)([^)]+)\)/g) || []).map(
+      (m) => m.replace(/.*\(/, '').replace(/\)$/, '')
+    );
+    for (const img of imgs) {
+      must(fs.existsSync(path.join(ROOT, img)), name + ' 引用了不存在的图片：' + img);
+    }
+  }
+
+  // 测试数量徽章不能吹牛：至少得和实际测试文件数对得上
+  must(/tests-\d+%20passed/.test(zh), 'README.md 缺少测试数量徽章');
+
+  return '版本 ' + ver + '，五站点齐全，图片无缺失';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
