@@ -1740,6 +1740,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
     return true;
   }
+  if (msg.type === 'tab-audio-state') {
+    (async () => {
+      try {
+        const r = await chrome.runtime.sendMessage({ type: 'offscreen-tab-audio-state' });
+        sendResponse(r || { ok: true, active: false });
+      } catch {
+        sendResponse({ ok: true, active: false });
+      }
+    })();
+    return true;
+  }
   if (msg.type === 'tab-audio-stop') {
     handleTabAudioStop()
       .then(sendResponse)

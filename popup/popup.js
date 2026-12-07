@@ -208,6 +208,27 @@ async function init() {
     }, 1500);
   });
 
+  // 抓标签页音频必须有「用户调用过扩展」这个前提，popup 里的点击正好满足；
+  // 内容脚本里的点击不算，所以这条兜底入口放在这里。
+  $('tabAudio').addEventListener('click', async () => {
+    $('tabAudio').disabled = true;
+    try {
+      const r = await chrome.runtime.sendMessage({ type: 'tab-audio-start', tabId: tab.id });
+      if (r && r.ok) {
+        // 顺便把这个开关打开，页面才会把识别结果接进字幕条
+        await chrome.storage.sync.set({ speechEnabled: true });
+        setStatus('已开始抓取本标签页音频，主播说话会显示字幕。', 'ok');
+      } else {
+        setStatus('抓取失败：' + ((r && r.error) || '未知原因'), 'err');
+      }
+    } catch (e) {
+      setStatus('抓取失败：' + ((e && e.message) || e), 'err');
+    }
+    setTimeout(() => {
+      $('tabAudio').disabled = false;
+    }, 1500);
+  });
+
   $('diagnose').addEventListener('click', async () => {
     $('diagnose').disabled = true;
     try {

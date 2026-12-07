@@ -1886,6 +1886,9 @@
   const SPEECH_ASR_TIMEOUT_MS = 45000;
 
   let speechMode = ''; // '' | 'element'（页面内接管） | 'tab'（tabCapture 兜底）
+  let speechPeakRms = 0; // 采到的最大音量，用来判断「是不是一路静音」
+  let speechVoiced = 0; // 有声帧数
+  let speechSilentTimer = null;
   let speechCtx = null;
   let speechNode = null;
   let speechSrc = null;
@@ -1895,6 +1898,24 @@
 
   function audioLib() {
     return window.DXT_AUDIO || null;
+  }
+
+  /**
+   * 媒体资源是不是跨域的。
+   * 跨域且没开 CORS 时，Web Audio 的 MediaElementSource 会输出静音（规范行为），
+   * 所以这种情况不该走「页面内接管」，直接用 tabCapture。
+   */
+  function isCrossOriginMedia(el) {
+    if (!el) return false;
+    const src = el.currentSrc || el.src || '';
+    if (!src) return false;
+    try {
+      const u = new URL(src, location.href);
+      if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
+      return u.origin !== location.origin;
+    } catch {
+      return false;
+    }
   }
 
   /** 找页面上正在播的媒体元素（YouTube / Twitch 的 <video> 都在主文档里） */
@@ -1917,6 +1938,8 @@
   }
 
   async function stopSpeech() {
+    clearTimeout(speechSilentTimer);
+    speechSilentTimer = null;
     await stopTabSpeech();
     try {
       if (speechNode) speechNode.disconnect();
@@ -2055,6 +2078,18 @@
     const el = findSpeakingMedia();
     if (!el) return { ok: false, error: '没找到正在播放的视频/音频' };
 
+    // 跨域媒体走页面内接管只会拿到静音，直接改用标签页音频
+    if (isCrossOriginMedia(el)) {
+      const viaTab = await startTabSpeech();
+      if (viaTab && viaTab.ok) return viaTab;
+      return {
+        ok: false,
+        error:
+          '这个站点的视频是跨域资源，页面内拿不到声音；改用标签页音频也没成功：' +
+          ((viaTab && viaTab.error) || '未知原因'),
+      };
+    }
+
     let ctx = null;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -2074,10 +2109,14 @@
         minMs: SPEECH_MIN_MS,
       });
       const frameMs = (SPEECH_FRAME / SPEECH_RATE) * 1000;
+      speechPeakRms = 0;
+      speechVoiced = 0;
       node.onaudioprocess = (ev) => {
         if (!settings.speechEnabled) return;
         const buf = ev.inputBuffer.getChannelData(0);
         const rms = lib.rmsOf(buf);
+        if (rms > speechPeakRms) speechPeakRms = rms;
+        if (rms >= SPEECH_SILENCE_RMS) speechVoiced++;
         const done = seg.push(new Float32Array(buf), rms, frameMs);
         if (done) sendSpeechChunk(done);
       };
@@ -2088,6 +2127,21 @@
       speechSeg = seg;
       speechMedia = el;
       speechMode = 'element';
+
+      // 有些页面媒体看着是同源、实际音频仍被静音（或根本没声音）。
+      // 6 秒内一帧都没超过阈值，就自动改用标签页音频，不让用户干等。
+      clearTimeout(speechSilentTimer);
+      speechSilentTimer = setTimeout(async () => {
+        if (!alive || speechMode !== 'element' || !settings.speechEnabled) return;
+        if (speechVoiced > 0) return; // 采到声音了，正常
+        toast('页面内没采到声音，正在改用标签页音频…');
+        await stopSpeech();
+        const viaTab = await startTabSpeech();
+        if (!viaTab || !viaTab.ok) {
+          toast('改用标签页音频也失败了：' + ((viaTab && viaTab.error) || '未知原因'));
+        }
+      }, 6000);
+
       return { ok: true, mode: 'element' };
     } catch (e) {
       try {
@@ -2936,6 +2990,9 @@
         asrModel: settings.asrModel || '',
         hasKey: !!(settings.asrKey && String(settings.asrKey).trim()),
         mode: speechMode, // element = 页面内接管，tab = tabCapture 兜底
+        peakRms: Number(speechPeakRms.toFixed(4)),
+        voicedFrames: speechVoiced,
+        silent: speechMode === 'element' && speechVoiced === 0,
         media: speechMedia
           ? (speechMedia.tagName || '').toLowerCase() + (speechMedia.paused ? '(暂停)' : '(播放中)')
           : '',
@@ -4939,8 +4996,16 @@
         // 主播语音开关：打开就抓音轨，关掉就停
         if ('speechEnabled' in changes) {
           if (settings.speechEnabled) {
-            startSpeech().then((r) => {
-              if (r && !r.ok) toast('主播语音：' + r.error);
+            // popup 里点「用标签页音频翻译主播」时后台已经在抓了，别重复启动
+            chrome.runtime.sendMessage({ type: 'tab-audio-state' }, (r) => {
+              void chrome.runtime.lastError;
+              if (r && r.active) {
+                speechMode = 'tab';
+                return;
+              }
+              startSpeech().then((res) => {
+                if (res && !res.ok) toast('主播语音：' + res.error);
+              });
             });
           } else {
             stopSpeech();
@@ -4993,6 +5058,7 @@
         }
         // 后台用 tabCapture 抓到的语音：识别出的文字回传到这里
         if (msg.type === 'dxt-speech-text') {
+          if (!speechMode) speechMode = 'tab'; // 后台抓的音频
           onSpeechText(msg.text);
           respond({ ok: true });
           return;

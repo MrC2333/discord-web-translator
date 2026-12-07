@@ -1079,6 +1079,30 @@ check('主播语音（抓页面音轨 → ASR → 字幕条）', () => {
   return '页面音轨 + 静音切句 + OpenAI 兼容 ASR';
 });
 
+check('跨域媒体与静音自愈', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const popup = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+
+  // 跨域媒体走 Web Audio 只会得到静音（规范行为），必须直接改用 tabCapture
+  must(/function isCrossOriginMedia\(/.test(content), '缺少跨域媒体判定');
+  must(/u\.origin !== location\.origin/.test(content), '没有比较媒体与页面的 origin');
+  must(/if \(isCrossOriginMedia\(el\)\)/.test(content), '跨域时没有改走标签页音频');
+
+  // 采到静音时自动切换，不让用户干等
+  must(/speechPeakRms/.test(content) && /speechVoiced/.test(content), '没有统计采集到的音量');
+  must(/speechSilentTimer/.test(content), '缺少静音自愈定时器');
+  must(/页面内没采到声音，正在改用标签页音频/.test(content), '静音时没有提示并切换');
+
+  // tabCapture 需要「扩展被用户调用过」，内容脚本的点击不算 → popup 必须有入口
+  must(/tabAudio/.test(popup), 'popup 没有提供抓标签页音频的按钮');
+  must(/tab-audio-start/.test(popup), 'popup 按钮没有调用 tab-audio-start');
+
+  // 诊断要能看出「是不是一路静音」
+  must(/peakRms/.test(content) && /voicedFrames/.test(content), '诊断没有音量统计');
+
+  return '跨域直连兜底 + 静音自愈 + popup 入口';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
