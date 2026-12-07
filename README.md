@@ -6,7 +6,7 @@
 > 译文贴在原文下方，原文一个字都不动。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.7.2-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.7.3-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#从源码安装)
 [![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#测试)
@@ -166,7 +166,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | 按钮吸附边缘 | 开 | 拖动松手后自动贴边 |
 | 主播字幕翻译 | 关 | 仅 YouTube，读 CC 字幕；不抓音频 |
 | 没字幕时自动开 CC | 开 | 只点一次播放器的 CC 按钮 |
-| 主播语音翻译 | 关 | 抓页面音轨送语音识别，需要接口地址与 Key |
+| 主播语音翻译 | 关 | 抓音轨送语音识别，需要接口地址与 Key；接管失败会自动改用标签页音频 |
 | 语音识别接口 | `https://api.openai.com/v1` | 兼容 OpenAI `/audio/transcriptions` 的任意服务 |
 | 语音识别模型 | `whisper-1` | 例如 `whisper-1`、`whisper-large-v3` |
 
@@ -265,7 +265,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | --- | --- | --- |
 | 适用 | YouTube 有自动字幕的直播 | Twitch，以及没有 CC 的 YouTube |
 | 成本 | **0** | 按你选的 ASR 服务计费 |
-| 权限 | 不需要 | **也不需要**（在页面内用 WebAudio 取音轨） |
+| 权限 | 不需要 | 默认不需要（页面内 WebAudio）；接管失败时退回 `tabCapture` |
 | 延迟 | ~1 秒 | 2–4 秒（要等一句话说完） |
 | 需要 Key | 否 | **是**（自建服务可免） |
 
@@ -278,7 +278,9 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 
 几个实现上的取舍：
 
-- **不用 `tabCapture`**：那要多一个敏感权限，还要 offscreen 文档；改成在页面里直接接管媒体元素的音轨，权限上更干净
+- **优先在页面内接管媒体元素的音轨**：不需要额外权限；只有当该元素已被网站自己的 WebAudio 图占用、
+  同一元素无法再建 MediaElementSource 时，才**自动退回 `tabCapture` + offscreen 文档**兜底
+  （此时浏览器会要求你先点一次扩展图标，这是浏览器的硬性要求）
 - **抓到的声音要接回扬声器**，否则用户会听不到
 - **按静音切句**（静音 700ms 算一句结束），比固定时长切片更贴合说话节奏；一直不停说就按 9 秒强制切
 - **过短片段丢弃**（<1.2 秒），避免把咳嗽、音效送去识别
@@ -407,7 +409,7 @@ npm run shot:sites    # 重新生成 Fluxer / Twitch / YouTube 的展示截图
 | 文件 | 覆盖 | 数量 |
 | --- | --- | :---: |
 | `test/validate.cjs` | manifest、文件引用、脚本语法、UTF-8、权限域名三处一致、商店素材尺寸、README 一致性、各类结构约束 | 47 |
-| `test/background.test.cjs` | 翻译源解析、回退、熔断、缓存、批量拼接与切分、语音识别请求 | 48 |
+| `test/background.test.cjs` | 翻译源解析、回退、熔断、缓存、批量拼接与切分、语音识别请求、标签页音频兜底 | 53 |
 | `test/audio.test.cjs` | WAV 编码、音量、按静音切句、过短丢弃、超长强制切 | 11 |
 | `test/e2e-extension.mjs` | 真实 Edge：Service Worker、设置页、discord.com 注入、引用 / 已编辑、划词、Telegram | 17 |
 | `test/store-e2e.mjs` | 商店包：`store=true` 生效、不请求 GitHub、无 `downloads` 权限 | 8 |
@@ -526,7 +528,7 @@ Web A    [data-message-id]               → .message-content
 | 扩展内更新提示 | 有 | 无（`DXT_BUILD.store` 为真时关闭） |
 | `downloads` 权限 | 需要 | 不需要，打包时移除 |
 | 打包 | 全量目录 | `node tools/pack-store.cjs` |
-| 产物 | `discord-translator-1.7.2.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
+| 产物 | `discord-translator-1.7.3.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
 
 商店版的上架流程见 [SUBMIT-EDGE.md](SUBMIT-EDGE.md)。
 

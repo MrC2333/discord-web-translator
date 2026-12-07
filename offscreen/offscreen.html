@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>主播语音采集（offscreen）</title>
+</head>
+<body>
+  <!-- 这个页面不可见，只用来持有 tabCapture 的音频流并切段。
+       MV3 的 Service Worker 里没有 DOM，拿不到 AudioContext / MediaStream。 -->
+  <script src="../shared/audio.js"></script>
+  <script src="offscreen.js"></script>
+</body>
+</html>

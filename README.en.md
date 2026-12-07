@@ -7,7 +7,7 @@
 > The translation sits under the original; the original is never touched.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.7.2-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.7.3-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#install-from-source)
 [![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#tests)
@@ -168,7 +168,7 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | Snap button to edge | on | Snaps after dragging |
 | Streamer subtitles | off | YouTube only; reads CC, no audio capture |
 | Auto-enable CC | on | Clicks the player's CC button once when no captions are found |
-| Streamer speech | off | Captures page audio and sends it to speech recognition |
+| Streamer speech | off | Captures audio and sends it to speech recognition; falls back to tab audio when takeover fails |
 | ASR endpoint | `https://api.openai.com/v1` | Any service compatible with OpenAI `/audio/transcriptions` |
 | ASR model | `whisper-1` | For example `whisper-1`, `whisper-large-v3` |
 
@@ -274,7 +274,7 @@ There are two ways to get "what the streamer says", and both are implemented —
 | --- | --- | --- |
 | Works on | YouTube streams with auto-captions | Twitch, and YouTube streams without CC |
 | Cost | **0** | Billed by whichever ASR service you use |
-| Permissions | none | **also none** (WebAudio inside the page) |
+| Permissions | none | none by default (WebAudio in the page); falls back to `tabCapture` when takeover fails |
 | Latency | ~1 s | 2–4 s (waits for a sentence to finish) |
 | Key needed | no | **yes** (a self-hosted service removes that) |
 
@@ -287,8 +287,10 @@ page <video> → WebAudio PCM → cut on silence → 16 kHz mono WAV
 
 A few deliberate choices:
 
-- **No `tabCapture`**: that would add a sensitive permission plus an offscreen document; instead the content script
-  takes over the media element's audio inside the page
+- **The media element's audio is taken over inside the page first**, which needs no extra permission; only when that
+  element is already wired into the site's own WebAudio graph (a `MediaElementSource` can be created once per element)
+  does it **fall back to `tabCapture` plus an offscreen document** — and the browser then requires you to click the
+  extension icon once, which is a hard requirement
 - **The captured audio is routed back to the speakers**, otherwise the user hears nothing
 - **Cutting on silence** (700 ms of quiet ends a sentence) matches speech rhythm better than fixed-length chunks;
   continuous speech is force-cut at 9 s
@@ -433,7 +435,7 @@ npm run shot:sites    # regenerate the Fluxer / Twitch / YouTube showcase screen
 | File | Covers | Count |
 | --- | --- | :---: |
 | `test/validate.cjs` | manifest, file references, syntax, UTF-8, host-permission consistency, asset sizes, README consistency, structural constraints | 47 |
-| `test/background.test.cjs` | provider parsing, failover, circuit breaking, cache, batch join/split, ASR requests | 48 |
+| `test/background.test.cjs` | provider parsing, failover, circuit breaking, cache, batch join/split, ASR requests, tab-audio fallback | 53 |
 | `test/audio.test.cjs` | WAV encoding, RMS, silence segmentation, short-drop, force-cut | 11 |
 | `test/e2e-extension.mjs` | real Edge: service worker, options page, discord.com injection, replies / edits, selection, Telegram | 17 |
 | `test/store-e2e.mjs` | store build: `store=true`, no GitHub requests, no `downloads` permission | 8 |
@@ -555,7 +557,7 @@ excluded       #author-name / #author-photo / #timestamp / #chat-badges / img.em
 | In-extension update prompt | yes | no (`DXT_BUILD.store` disables it) |
 | `downloads` permission | required | removed when packing |
 | Packing | whole directory | `node tools/pack-store.cjs` |
-| Artifact | `discord-translator-1.7.2.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
+| Artifact | `discord-translator-1.7.3.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
 
 See [SUBMIT-EDGE.md](SUBMIT-EDGE.md) for the store submission flow.
 

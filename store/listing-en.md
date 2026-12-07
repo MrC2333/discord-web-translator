@@ -1,7 +1,7 @@
 # Edge Add-ons · Store listing copy (English)
 
 > Paste-ready text for the Partner Center form. The bracketed notes are for you, not for the form.
-> Matches extension version 1.7.2.
+> Matches extension version 1.7.3.
 
 ---
 
@@ -96,6 +96,18 @@ This extension is not affiliated with, endorsed by, or sponsored by Discord, Tel
 
 ```
 Stores user preferences (target language, provider, toggles, user-supplied API keys) and a short-lived translation cache to avoid re-requesting the same text. All data stays in the browser's local extension storage; nothing is uploaded to any server.
+```
+
+**tabCapture (capture tab audio)**
+
+```
+Used by exactly one optional feature: turning the streamer's speech into subtitles. It is off by default and only starts when the user enables it in the panel; the browser additionally requires a user action (clicking the extension icon) before capture actually begins. Captured audio is cut into 1-9 second chunks and sent only to the speech-recognition endpoint the user configured. Nothing is stored, nothing else is uploaded, and only the tab the user is currently on is captured. Turning the switch off stops capture immediately and releases the stream.
+```
+
+**offscreen (offscreen document)**
+
+```
+A Manifest V3 service worker has no DOM, so it cannot create an AudioContext to split audio. The offscreen document hosts "receive tab audio -> cut on silence -> encode as WAV". It renders no UI, makes no network requests and reads no page content; its only job is to slice audio for the extension's own background logic.
 ```
 
 **Host permission: https://*.discord.com/***

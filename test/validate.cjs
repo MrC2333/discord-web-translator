@@ -1026,11 +1026,23 @@ check('主播语音（抓页面音轨 → ASR → 字幕条）', () => {
   must(/function encodeWav\(/.test(audio), 'shared/audio.js 缺少 encodeWav');
   must(/function createSegmenter\(/.test(audio), 'shared/audio.js 缺少按静音切句');
 
-  // 采集走页面内的 WebAudio，不申请 tabCapture（少一个敏感权限）
+  // 首选：页面内的 WebAudio 接管（不需要额外权限）
   must(/createMediaElementSource/.test(content), '没有从页面媒体元素取音轨');
   must(/createScriptProcessor/.test(content), '没有取 PCM');
-  must(!/tabCapture/.test(JSON.stringify(manifest.permissions || [])), '不应申请 tabCapture 权限');
-  must(!/offscreen/.test(JSON.stringify(manifest.permissions || [])), '不应申请 offscreen 权限');
+
+  // 兜底：页面内接管失败时用 tabCapture + offscreen（需要这两个权限）
+  const perms = manifest.permissions || [];
+  must(perms.includes('tabCapture'), '兜底路径需要 tabCapture 权限');
+  must(perms.includes('offscreen'), '兜底路径需要 offscreen 权限');
+  must(fs.existsSync(path.join(ROOT, 'offscreen/offscreen.html')), '缺少 offscreen 页面');
+  must(fs.existsSync(path.join(ROOT, 'offscreen/offscreen.js')), '缺少 offscreen 脚本');
+  const off = fs.readFileSync(path.join(ROOT, 'offscreen/offscreen.js'), 'utf8');
+  must(/chromeMediaSource: 'tab'/.test(off), 'offscreen 没有用 tab 作为音频源');
+  must(/source\.connect\(ctx\.destination\)/.test(off), 'offscreen 没有把音频接回扬声器');
+  must(/type: 'dxt-speech-text'/.test(off), 'offscreen 没有把识别文字回传给标签页');
+  // 必须是「页面内失败才兜底」，不能一上来就抓整页音频
+  must(/const fallback = await startTabSpeech\(\)/.test(content), '页面内接管失败时没有走兜底');
+  must(/needInvoke/.test(sw), '没有处理「浏览器要求用户先操作扩展」这种失败');
   // 抓到的声音要放回去，否则用户听不到
   must(/src\.connect\(node\);\s*\n\s*node\.connect\(ctx\.destination\);/.test(content),
     '取到音轨后没有接回扬声器');

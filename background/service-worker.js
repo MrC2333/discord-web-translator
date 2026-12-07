@@ -1322,6 +1322,98 @@ async function handleTranslateBatch(msg) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 标签页音频兜底（tabCapture + offscreen）                              */
+/*                                                                     */
+/* 页面内的 WebAudio 接管在有些站点会失败（媒体元素已被站点自己的音频图   */
+/* 占用，同一元素只能建一次 MediaElementSource）。这时改用 tabCapture：   */
+/* 由 Service Worker 取 streamId，交给 offscreen 文档换出真实音频流。     */
+/* ------------------------------------------------------------------ */
+
+const OFFSCREEN_PATH = 'offscreen/offscreen.html';
+let offscreenCreating = null;
+
+async function hasOffscreen() {
+  try {
+    if (chrome.offscreen && typeof chrome.offscreen.hasDocument === 'function') {
+      return await chrome.offscreen.hasDocument();
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+async function ensureOffscreen() {
+  if (await hasOffscreen()) return true;
+  if (offscreenCreating) {
+    await offscreenCreating;
+    return true;
+  }
+  offscreenCreating = chrome.offscreen
+    .createDocument({
+      url: OFFSCREEN_PATH,
+      reasons: ['USER_MEDIA'],
+      justification: '把标签页音频切成小段送去语音识别',
+    })
+    .finally(() => {
+      offscreenCreating = null;
+    });
+  await offscreenCreating;
+  return true;
+}
+
+async function closeOffscreen() {
+  try {
+    if (await hasOffscreen()) await chrome.offscreen.closeDocument();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 开始抓某个标签页的音频（需要用户刚刚操作过扩展） */
+async function handleTabAudioStart(tabId) {
+  if (!tabId) return { ok: false, error: '不知道要抓哪个标签页' };
+  let streamId = '';
+  try {
+    streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    // 浏览器要求「扩展刚被用户调用过」，否则拒绝
+    if (/invoked|gesture|activeTab|not allowed/i.test(msg)) {
+      return {
+        ok: false,
+        needInvoke: true,
+        error: '浏览器要求先点一次扩展图标再试（抓标签页音频必须有用户操作）',
+      };
+    }
+    return { ok: false, error: msg };
+  }
+
+  try {
+    await ensureOffscreen();
+    const r = await chrome.runtime.sendMessage({
+      type: 'offscreen-tab-audio-start',
+      streamId,
+      tabId,
+    });
+    if (!r || !r.ok) return { ok: false, error: (r && r.error) || '离屏文档无响应' };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+async function handleTabAudioStop() {
+  try {
+    await chrome.runtime.sendMessage({ type: 'offscreen-tab-audio-stop' });
+  } catch {
+    /* 离屏文档可能已经不在了 */
+  }
+  await closeOffscreen();
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
 /* 主播语音：把一段 WAV 送去语音识别                                     */
 /*                                                                     */
 /* 接口按 OpenAI 的 /audio/transcriptions 约定做，所以以下都能直接用：   */
@@ -1641,6 +1733,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
     return true; // 异步响应
   }
+  if (msg.type === 'tab-audio-start') {
+    const tabId = (sender && sender.tab && sender.tab.id) || msg.tabId;
+    handleTabAudioStart(tabId)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
+  }
+  if (msg.type === 'tab-audio-stop') {
+    handleTabAudioStop()
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: true }));
+    return true;
+  }
   if (msg.type === 'asr') {
     handleAsr(msg)
       .then(sendResponse)
@@ -1654,7 +1759,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.7.2' });
+    sendResponse({ ok: true, version: '1.7.3' });
     return;
   }
   if (msg.type === 'check-update') {
@@ -1695,6 +1800,8 @@ globalThis.__DXT_TEST__ = {
   translateTextBatch,
   handleTranslateBatch,
   handleAsr,
+  handleTabAudioStart,
+  handleTabAudioStop,
   handleTranslate,
   planProviders,
   joinWithMarkers,

@@ -15,7 +15,26 @@ const localStore = {};
 let fetchCalls = [];
 
 globalThis.chrome = {
-  runtime: { onMessage: { addListener() {} } },
+  runtime: {
+    onMessage: { addListener() {} },
+    // 离屏文档的消息通道：测试里默认返回成功，需要时用 __offscreenReply 改
+    sendMessage: async (msg) => {
+      if (msg && msg.type === 'offscreen-tab-audio-start') return globalThis.__offscreenReply || { ok: true };
+      if (msg && msg.type === 'offscreen-tab-audio-stop') return { ok: true };
+      return { ok: false, error: 'unsupported' };
+    },
+  },
+  tabCapture: {
+    // 默认模拟「扩展没有被用户调用过」的拒绝；测试里可替换
+    getMediaStreamId: async () => {
+      throw new Error('Extension has not been invoked for the current page');
+    },
+  },
+  offscreen: {
+    hasDocument: async () => false,
+    createDocument: async () => {},
+    closeDocument: async () => {},
+  },
   storage: {
     sync: {
       get: async (defaults) => ({ ...defaults, ...syncStore }),
@@ -870,6 +889,57 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.text, '', '空白结果应被 trim 成空串');
     ok('主播语音：空白结果处理');
+  }
+
+  /* 标签页音频兜底（tabCapture + offscreen） */
+
+  /* 1. 浏览器拒绝（没被用户调用过）要给出可操作的提示 */
+  {
+    const r = await T.handleTabAudioStart(123);
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.needInvoke, true, '应标记 needInvoke，提示用户先点扩展图标');
+    assert.ok(/点一次扩展图标/.test(r.error), '提示应告诉用户怎么办：' + r.error);
+    ok('兜底：浏览器拒绝时给出可操作提示');
+  }
+
+  /* 2. 没给 tabId 直接拒绝 */
+  {
+    const r = await T.handleTabAudioStart(0);
+    assert.strictEqual(r.ok, false);
+    assert.ok(/哪个标签页/.test(r.error), r.error);
+    ok('兜底：缺少 tabId 时拒绝');
+  }
+
+  /* 3. 拿到 streamId 后交给 offscreen，成功则返回 ok */
+  {
+    const orig = chrome.tabCapture.getMediaStreamId;
+    chrome.tabCapture.getMediaStreamId = async () => 'stream-abc';
+    globalThis.__offscreenReply = { ok: true };
+    const r = await T.handleTabAudioStart(456);
+    chrome.tabCapture.getMediaStreamId = orig;
+    globalThis.__offscreenReply = null;
+    assert.strictEqual(r.ok, true, '应成功');
+    ok('兜底：拿到 streamId 后交给离屏文档');
+  }
+
+  /* 4. 离屏文档失败要如实上报 */
+  {
+    const orig = chrome.tabCapture.getMediaStreamId;
+    chrome.tabCapture.getMediaStreamId = async () => 'stream-abc';
+    globalThis.__offscreenReply = { ok: false, error: '获取标签页音频失败：NotAllowedError' };
+    const r = await T.handleTabAudioStart(789);
+    chrome.tabCapture.getMediaStreamId = orig;
+    globalThis.__offscreenReply = null;
+    assert.strictEqual(r.ok, false);
+    assert.ok(/NotAllowedError/.test(r.error), r.error);
+    ok('兜底：离屏文档失败时如实上报');
+  }
+
+  /* 5. 停止接口不应抛错 */
+  {
+    const r = await T.handleTabAudioStop();
+    assert.strictEqual(r.ok, true);
+    ok('兜底：停止接口可用');
   }
 
   console.log(`\n全部通过：${passed} 项`);

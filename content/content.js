@@ -1885,6 +1885,7 @@
   const SPEECH_MIN_MS = 1200; // 太短不发
   const SPEECH_ASR_TIMEOUT_MS = 45000;
 
+  let speechMode = ''; // '' | 'element'（页面内接管） | 'tab'（tabCapture 兜底）
   let speechCtx = null;
   let speechNode = null;
   let speechSrc = null;
@@ -1916,6 +1917,7 @@
   }
 
   async function stopSpeech() {
+    await stopTabSpeech();
     try {
       if (speechNode) speechNode.disconnect();
     } catch {
@@ -2004,8 +2006,50 @@
     showSubtitle(t, translated);
   }
 
+  /** 兜底：让后台用 tabCapture 抓这个标签页的音频（页面内接管失败时用） */
+  async function startTabSpeech() {
+    const res = await new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        resolve(v);
+      };
+      const timer = setTimeout(() => finish({ ok: false, error: '抓取标签页音频超时' }), 20000);
+      try {
+        chrome.runtime.sendMessage({ type: 'tab-audio-start' }, (r) => {
+          clearTimeout(timer);
+          if (chrome.runtime.lastError) {
+            finish({ ok: false, error: chrome.runtime.lastError.message || '后台无响应' });
+            return;
+          }
+          finish(r && typeof r === 'object' ? r : { ok: false, error: '后台无响应' });
+        });
+      } catch {
+        clearTimeout(timer);
+        finish({ ok: false, error: '扩展已更新，请刷新页面' });
+      }
+    });
+    if (res && res.ok) {
+      speechMode = 'tab';
+      return { ok: true, mode: 'tab' };
+    }
+    return res || { ok: false, error: '抓取标签页音频失败' };
+  }
+
+  async function stopTabSpeech() {
+    if (speechMode !== 'tab') return;
+    speechMode = '';
+    try {
+      chrome.runtime.sendMessage({ type: 'tab-audio-stop' }, () => void chrome.runtime.lastError);
+    } catch {
+      /* ignore */
+    }
+  }
+
   async function startSpeech() {
     if (speechCtx) return { ok: true };
+    if (speechMode === 'tab') return { ok: true };
     const lib = audioLib();
     if (!lib) return { ok: false, error: '音频模块未加载，请刷新页面' };
     const el = findSpeakingMedia();
@@ -2043,7 +2087,8 @@
       speechNode = node;
       speechSeg = seg;
       speechMedia = el;
-      return { ok: true };
+      speechMode = 'element';
+      return { ok: true, mode: 'element' };
     } catch (e) {
       try {
         if (ctx && ctx.state !== 'closed') await ctx.close();
@@ -2051,8 +2096,16 @@
         /* ignore */
       }
       const msg = String((e && e.message) || e);
-      // 常见原因：站点已经把这个媒体元素接进了自己的 WebAudio 图
-      return { ok: false, error: '无法接管该页面的音轨（' + msg + '）' };
+      // 常见原因：站点已经把这个媒体元素接进了自己的 WebAudio 图。
+      // 这时自动退回 tabCapture（需要用户刚操作过扩展）。
+      const fallback = await startTabSpeech();
+      if (fallback && fallback.ok) return fallback;
+      return {
+        ok: false,
+        error:
+          '无法接管该页面的音轨（' + msg + '）；改用标签页音频也没成功：' +
+          ((fallback && fallback.error) || '未知原因'),
+      };
     }
   }
 
@@ -2878,10 +2931,11 @@
       // 主播语音的状态
       d.speech = {
         enabled: !!settings.speechEnabled,
-        active: !!speechCtx,
+        active: !!speechCtx || speechMode === 'tab',
         asrBase: settings.asrBase || '',
         asrModel: settings.asrModel || '',
         hasKey: !!(settings.asrKey && String(settings.asrKey).trim()),
+        mode: speechMode, // element = 页面内接管，tab = tabCapture 兜底
         media: speechMedia
           ? (speechMedia.tagName || '').toLowerCase() + (speechMedia.paused ? '(暂停)' : '(播放中)')
           : '',
@@ -4935,6 +4989,12 @@
           recoverFailedMessages();
           scanAll(true);
           respond({ ok: true, translated: stats.translated });
+          return;
+        }
+        // 后台用 tabCapture 抓到的语音：识别出的文字回传到这里
+        if (msg.type === 'dxt-speech-text') {
+          onSpeechText(msg.text);
+          respond({ ok: true });
           return;
         }
         if (msg.type === 'get-stats') {

@@ -202,6 +202,20 @@ class CDP {
       fed ? fed.orig : '无'
     );
 
+    // 兜底路径的「回程」：后台用 tabCapture 抓音频、识别完把文字回传给页面
+    await cdp.eval(`(async () => {
+      const fn = chrome && chrome._onMessage;
+      if (typeof fn !== 'function') return false;
+      fn({ type: 'dxt-speech-text', text: 'Hey everyone, welcome back to the stream' }, {}, () => {});
+      return true;
+    })()`);
+    await sleep(1800);
+    const viaTab = await cdp.eval(`(() => {
+      const el = document.getElementById('dxt-subtitle');
+      return el ? (el.querySelector('.dxt-sub-trans') || {}).textContent || '' : '';
+    })()`);
+    record(/欢迎回到直播间/.test(viaTab), '兜底路径回传的文字也能出字幕', viaTab || '无');
+
     // 诊断里能看到语音状态
     const diag = await cdp.eval(`(() => {
       const fn = chrome && chrome._onMessage;
