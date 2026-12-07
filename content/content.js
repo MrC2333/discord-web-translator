@@ -78,6 +78,16 @@
   const YOUTUBE_SKIP =
     '#author-name, #author-photo, #timestamp, #chat-badges, #menu, #menu-button, yt-img-shadow, img.emoji, button';
 
+  // 是否运行在子框架里。YouTube 的聊天在 iframe 中（manifest 开了 all_frames），
+  // 那个框架里只需要翻译，不需要再长出一个悬浮按钮。
+  const IN_FRAME = (() => {
+    try {
+      return window.top !== window.self;
+    } catch {
+      return true; // 跨域访问 top 抛错，也按子框架处理
+    }
+  })();
+
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -4053,11 +4063,12 @@
       /* ignore */
     }
 
-    if (settings.showFab !== false) ensureFab();
+    // 子框架只负责翻译，不注入任何界面元素（否则 iframe 里会多出一个悬浮按钮）
+    if (!IN_FRAME && settings.showFab !== false) ensureFab();
     applyEnabled();
 
     // 打开页面后静默检查更新，并定期复查（SPA 常驻时也能发现新版本）
-    scheduleUpdateChecks();
+    if (!IN_FRAME) scheduleUpdateChecks();
 
     // Fluxer 的侧边栏在登录后才出现，页面加载时先启动频道轮询
     if (isFluxer() && settings.channelTranslate) ensureFluxerChannelPolling();

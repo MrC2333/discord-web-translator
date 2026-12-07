@@ -45,6 +45,14 @@
   - 背景都测不出来时，用正文文字颜色反推（深字 → 浅色主题）
   - 主题判断不再永久缓存，改成 3 秒过期——用户中途切换深浅色也能跟上
   - YouTube / Twitch / Fluxer 会优先探测「译文真正要放进去的那个容器」的背景
+- **发送前翻译覆盖 YouTube 与 Twitch**：在直播聊天框里用母语打字，按回车前自动翻成目标语言再发出
+  - 输入框识别用的是通用的 `[contenteditable="true"]`（只排除搜索框），所以这两家的聊天框天然可用
+  - 写回仍走「模拟粘贴」，再派发 Enter，避免只改 DOM 导致发出去的还是原文
+  - 设置页的说明补上了五个站点的支持范围
+- **修复 YouTube 页面出现两个悬浮按钮**
+  - 原因：YouTube 的聊天在 iframe 里，manifest 对它是 `all_frames: true`，
+    那个框架也执行了内容脚本，于是又长出一个悬浮按钮
+  - 改为子框架只负责翻译、不注入任何界面元素（悬浮按钮、更新检查都不做）
 - **诊断新增 data-flx 清单**：`复制诊断信息` 会带上页面上出现过的 `data-flx` 值（最多 40 条，
   含出现次数与文本样例），线上确认真实选择器时直接用这份清单
 - **每轮扫描预算**：`scanAll` 每轮最多新起 30 条翻译，可见的优先；
@@ -66,9 +74,12 @@
 ### 测试
 - `test/background.test.cjs`：35 → **43 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **40 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别）
+- `test/validate.cjs`：32 → **42 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
+- 新增 `tools/test-outgoing-yt-twitch.cjs`：YouTube / Twitch 输入框识别、发出译文而非原文、
+  悬浮按钮不重复 —— **5/5** 通过
+- 新增 `test/mock-youtube-send.html` / `test/mock-twitch-send.html`：带 paste 与 Enter 的发送 mock
 - 新增 `test/mock-youtube-light.html`：白底深字的浅色版，用于验证主题切换
 - 新增 `tools/test-youtube-chat.cjs`：普通消息、超级留言、带表情消息、中文跳过、诊断 —— **9/9** 通过
 - 新增 `test/mock-youtube.html`：模拟 YouTube 直播聊天结构

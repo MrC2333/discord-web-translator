@@ -1,0 +1,210 @@
+/* YouTube / Twitch 的「发送前翻译」验证
+ *
+ * 流程：打开设置 → 输入一段外语 → 按回车 → 应发出译文而不是原文
+ *
+ * 用法：node tools/test-outgoing-yt-twitch.cjs
+ */
+'use strict';
+
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+
+const ROOT = path.resolve(__dirname, '..');
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const PORT = 9955 + (process.pid % 80);
+const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'dxt-out-'));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function httpJson(url) {
+  return new Promise((resolve, reject) => {
+    http
+      .get(url, (res) => {
+        let d = '';
+        res.on('data', (c) => (d += c));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(d));
+          } catch (e) {
+            reject(e);
+          }
+        });
+      })
+      .on('error', reject);
+  });
+}
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws;
+    this.id = 0;
+    this.pending = new Map();
+    ws.addEventListener('message', (ev) => {
+      let raw = ev.data;
+      if (typeof raw !== 'string') raw = Buffer.from(raw).toString('utf8');
+      let msg;
+      try {
+        msg = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      }
+    });
+  }
+  static connect(url) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(url);
+      ws.addEventListener('open', () => resolve(new CDP(ws)));
+      ws.addEventListener('error', () => reject(new Error('WebSocket 连接失败')));
+    });
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+      setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error('CDP 超时: ' + method));
+        }
+      }, 25000);
+    });
+  }
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', {
+      expression: expr,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || '求值异常');
+    return r.result.value;
+  }
+}
+
+(async () => {
+  const results = [];
+  const record = (ok, name, detail) => {
+    results.push({ ok, name, detail });
+    console.log((ok ? '✓ ' : '✗ ') + name + (detail ? ' — ' + detail : ''));
+  };
+
+  const child = spawn(
+    EDGE,
+    [
+      '--user-data-dir=' + PROFILE,
+      '--remote-debugging-port=' + PORT,
+      '--headless=new',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--window-size=1280,900',
+      'about:blank',
+    ],
+    { stdio: 'ignore', windowsHide: true }
+  );
+
+  let cdp = null;
+  try {
+    const deadline = Date.now() + 25000;
+    let page = null;
+    while (Date.now() < deadline) {
+      try {
+        const list = await httpJson(`http://127.0.0.1:${PORT}/json/list`);
+        page = list.find((t) => t.type === 'page');
+        if (page) break;
+      } catch {
+        /* 还没起来 */
+      }
+      await sleep(300);
+    }
+    if (!page) throw new Error('浏览器没有就绪');
+
+    cdp = await CDP.connect(page.webSocketDebuggerUrl);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+
+    async function run(site, file) {
+      await cdp.send('Page.navigate', {
+        url: 'file:///' + path.join(ROOT, 'test', file).replace(/\\/g, '/'),
+      });
+      await sleep(2600);
+
+      // 打开「发送前翻译」，目标语言中文。
+      // 注意：mock 的 storage 是页面内存，navigate 会重置，所以不能"设置后再刷新"，
+      // 而是直接写 storage 让内容脚本的 onChanged 把设置同步进去。
+      await cdp.eval(`(async () => {
+        await chrome.storage.sync.set({ outgoingEnabled: true, outgoingTarget: 'zh-CN', enabled: true });
+        return true;
+      })()`);
+      await sleep(600);
+
+      const r = await cdp.eval(`(async () => {
+        const input = document.getElementById('input');
+        if (!input) return { ok: false, reason: 'no input' };
+        window.__sent = [];
+        input.focus();
+        input.innerText = 'Hello everyone, are you ready for the update?';
+        await new Promise((res) => setTimeout(res, 120));
+        // 模拟用户按回车（keydown 冒泡到 window，内容脚本在捕获阶段处理）
+        input.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+          bubbles: true, cancelable: true,
+        }));
+        // 等翻译 + 写回 + 派发 Enter
+        await new Promise((res) => setTimeout(res, 2500));
+        return { ok: true, sent: window.__sent.slice(), left: input.innerText };
+      })()`);
+      record(!!(r && r.ok), site + '：输入框可识别', r && r.reason ? r.reason : '');
+      const sentText = (r && r.sent && r.sent[0]) || '';
+      // 判定标准：发出的不是原文，且含有中文（目标语言）
+      const isTranslated = !!sentText && !/^Hello everyone/i.test(sentText) && /[\u4e00-\u9fff]/.test(sentText);
+      record(isTranslated, site + '：发出的是译文而不是原文', sentText.slice(0, 60) || '没有发出任何内容');
+    }
+
+    await run('YouTube', 'mock-youtube-send.html');
+    await run('Twitch', 'mock-twitch-send.html');
+
+    // 悬浮按钮不应在子框架里重复出现：这里检查主页面只有 1 个
+    await cdp.send('Page.navigate', {
+      url: 'file:///' + path.join(ROOT, 'test', 'mock-youtube.html').replace(/\\/g, '/'),
+    });
+    await sleep(2600);
+    const fabCount = await cdp.eval(`document.querySelectorAll('.dxt-fab').length`);
+    record(fabCount === 1, '主页面只有一个悬浮按钮', '数量=' + fabCount);
+  } catch (e) {
+    record(false, '发送前翻译测试', e.message);
+  } finally {
+    try {
+      cdp?.ws.close();
+    } catch {
+      /* ignore */
+    }
+    child.kill();
+    await sleep(400);
+    try {
+      fs.rmSync(PROFILE, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\n结果：${results.length - failed}/${results.length} 通过`);
+  process.exit(failed ? 1 : 0);
+})();

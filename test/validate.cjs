@@ -772,6 +772,50 @@ check('深浅色主题识别（译文对比度）', () => {
   return '祖先链取底色 + 主题标记 + 3 秒过期';
 });
 
+check('发送前翻译覆盖 YouTube / Twitch', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const options = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+
+  // 输入框识别要能覆盖 contenteditable（YouTube / Twitch 的聊天框都是）
+  must(/function composerFromTarget\(/.test(content), '缺少 composerFromTarget');
+  must(/\[contenteditable="true"\]/.test(content), '输入框选择器不是 contenteditable');
+  // 只排除了搜索框，没有按站点写死，所以新站点天然可用
+  must(!/role.*searchbox.*discord/i.test(content), '输入框识别里写死了站点判断');
+
+  // 设置页要说明支持哪些站点
+  must(/发送前翻译/.test(options), '设置页缺少发送前翻译');
+  must(/Twitch 弹幕/.test(options) && /YouTube 直播聊天/.test(options), '设置页没有说明 YouTube / Twitch 也支持');
+
+  // 发送流程：模拟粘贴写回 + 派发 Enter（不能只改 DOM）
+  must(/new ClipboardEvent\('paste'/.test(content), '写回输入框没有用模拟粘贴');
+  must(/KeyboardEvent\('keydown'/.test(content), '发送没有派发 Enter');
+
+  // 回归用例存在
+  must(fs.existsSync(path.join(ROOT, 'test/mock-youtube-send.html')), '缺少 YouTube 发送 mock');
+  must(fs.existsSync(path.join(ROOT, 'test/mock-twitch-send.html')), '缺少 Twitch 发送 mock');
+
+  return 'contenteditable 识别 + 模拟粘贴 + 派发 Enter';
+});
+
+check('子框架不重复注入悬浮按钮', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+
+  must(/const IN_FRAME = /.test(content), '缺少 IN_FRAME 判断');
+  must(/window\.top !== window\.self/.test(content), 'IN_FRAME 没有用 top/self 比较');
+  must(/if \(!IN_FRAME && settings\.showFab !== false\) ensureFab\(\);/.test(content),
+    '子框架里仍会创建悬浮按钮');
+  must(/if \(!IN_FRAME\) scheduleUpdateChecks\(\);/.test(content), '子框架里仍在检查更新');
+
+  // YouTube 那条注入规则是 all_frames，所以这个守卫必须有
+  const yt = (manifest.content_scripts || []).find((c) =>
+    (c.matches || []).some((m) => m.includes('youtube.com'))
+  );
+  must(yt && yt.all_frames === true, 'YouTube 的注入规则应开启 all_frames');
+
+  return 'iframe 内只翻译、不出界面';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="twitch" />
+  <title>Mock Twitch — 发送前翻译测试</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; background: #fff; color: #0f0f0f; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    #chat { position: fixed; right: 0; top: 0; bottom: 0; width: 400px; background: #fff; padding: 10px; }
+    #input {
+      min-height: 28px; border: 1px solid #d3d3d3; border-radius: 4px;
+      padding: 4px 8px; outline: none; font-size: 13px;
+    }
+    #sent { margin-top: 12px; font-size: 12px; color: #606060; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+
+<div id="chat">
+  <div id="input" contenteditable="true" data-a-target="chat-input" role="textbox" aria-label="聊天" class="chat-input__textarea"></div>
+  <div id="sent"></div>
+</div>
+
+<script src="harness.js"></script>
+<script src="../shared/langs.js"></script>
+<script src="../content/content.js"></script>
+<script>
+  // 模拟 Twitch 的发送逻辑：在自己的输入框上监听 Enter
+  (function () {
+    const input = document.getElementById('input');
+    const log = document.getElementById('sent');
+    window.__sent = [];
+    // 真实站点（YouTube / Twitch）都会自己处理 paste 把内容写进编辑器，
+    // 这里也模拟一份，否则合成的 paste 事件不会真的插入文本
+    input.addEventListener('paste', function (e) {
+      e.preventDefault();
+      const dt = e.clipboardData || window.clipboardData;
+      const text = dt ? dt.getData('text/plain') : '';
+      input.innerText = text;
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.shiftKey) return;
+      e.preventDefault();
+      const text = (input.innerText || '').trim();
+      window.__sent.push(text);
+      log.textContent = window.__sent.map((t, i) => i + 1 + '. ' + t).join('\n');
+      input.innerText = '';
+    });
+  })();
+</script>
+</body>
+</html>
