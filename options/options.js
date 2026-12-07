@@ -28,6 +28,10 @@ const DEFAULTS = {
   subtitleEnabled: false,
   subtitleShowOriginal: true,
   subtitleAutoCC: true,
+  speechEnabled: false,
+  asrBase: 'https://api.openai.com/v1',
+  asrKey: '',
+  asrModel: 'whisper-1',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -83,6 +87,10 @@ function readForm() {
     subtitleEnabled: $('subtitleEnabled').checked,
     subtitleShowOriginal: $('subtitleShowOriginal').checked,
     subtitleAutoCC: $('subtitleAutoCC').checked,
+    speechEnabled: $('speechEnabled').checked,
+    asrBase: $('asrBase').value.trim(),
+    asrKey: $('asrKey').value.trim(),
+    asrModel: $('asrModel').value.trim(),
   };
 }
 
@@ -169,6 +177,10 @@ async function init() {
   $('subtitleEnabled').checked = settings.subtitleEnabled === true;
   $('subtitleShowOriginal').checked = settings.subtitleShowOriginal !== false;
   $('subtitleAutoCC').checked = settings.subtitleAutoCC !== false;
+  $('speechEnabled').checked = settings.speechEnabled === true;
+  $('asrBase').value = settings.asrBase || 'https://api.openai.com/v1';
+  $('asrKey').value = settings.asrKey || '';
+  $('asrModel').value = settings.asrModel || 'whisper-1';
   fillSelect($('outgoingTarget'), window.DXT_LANGS, settings.outgoingTarget || 'en');
   $('llmBase').value = settings.llmBase;
   $('llmKey').value = settings.llmKey;

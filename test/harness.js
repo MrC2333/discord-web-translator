@@ -186,6 +186,15 @@
             });
             return;
           }
+          // 语音识别：固定返回一句，方便验证「音频 → 识别 → 翻译 → 字幕条」这条链路
+          if (msg && msg.type === 'asr') {
+            if (!msg.b64) {
+              cb({ ok: false, error: 'no audio' });
+              return;
+            }
+            cb({ ok: true, text: 'Hey everyone, welcome back to the stream' });
+            return;
+          }
           if (!msg || msg.type !== 'translate') {
             cb({ ok: false, error: 'unsupported' });
             return;

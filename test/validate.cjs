@@ -973,7 +973,8 @@ check('YouTube 主播字幕翻译（读 CC → 字幕条）', () => {
   // 读的是播放器已经渲染出来的字幕，不抓音频
   must(/\.ytp-caption-segment/.test(content), '没有读取 .ytp-caption-segment');
   must(/\.caption-window/.test(content), '没有处理 .caption-window（切句时会残留上一句）');
-  must(!/tabCapture|getUserMedia/.test(content), '不应抓音频（本功能只读字幕 DOM）');
+  // 字幕这条链路只读 DOM，不能顺手去抓音频（抓音频是另一套开关，见「主播语音」）
+  must(!/chrome\.tabCapture|mediaDevices\.getUserMedia/.test(content), '字幕链路不应调用音频采集 API');
   must(!/SpeechRecognition/.test(content), '不应调用语音识别');
 
   // 触发与防抖
@@ -1010,6 +1011,60 @@ check('YouTube 主播字幕翻译（读 CC → 字幕条）', () => {
   must(fs.existsSync(path.join(ROOT, 'tools/test-youtube-caption.cjs')), '缺少字幕回归脚本');
 
   return '读 CC + 防抖 + 底部字幕条';
+});
+
+check('主播语音（抓页面音轨 → ASR → 字幕条）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  const audio = fs.readFileSync(path.join(ROOT, 'shared/audio.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const options = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+
+  // 音频工具必须注入到页面（否则内容脚本拿不到 encodeWav）
+  const injected = (manifest.content_scripts || []).some((c) => (c.js || []).includes('shared/audio.js'));
+  must(injected, 'manifest 的 content_scripts 没有注入 shared/audio.js');
+  must(/function encodeWav\(/.test(audio), 'shared/audio.js 缺少 encodeWav');
+  must(/function createSegmenter\(/.test(audio), 'shared/audio.js 缺少按静音切句');
+
+  // 采集走页面内的 WebAudio，不申请 tabCapture（少一个敏感权限）
+  must(/createMediaElementSource/.test(content), '没有从页面媒体元素取音轨');
+  must(/createScriptProcessor/.test(content), '没有取 PCM');
+  must(!/tabCapture/.test(JSON.stringify(manifest.permissions || [])), '不应申请 tabCapture 权限');
+  must(!/offscreen/.test(JSON.stringify(manifest.permissions || [])), '不应申请 offscreen 权限');
+  // 抓到的声音要放回去，否则用户听不到
+  must(/src\.connect\(node\);\s*\n\s*node\.connect\(ctx\.destination\);/.test(content),
+    '取到音轨后没有接回扬声器');
+
+  // 后台按 OpenAI /audio/transcriptions 约定发请求
+  must(/audio\/transcriptions/.test(sw), '后台没有调用 /audio/transcriptions');
+  must(/async function handleAsr\(/.test(sw), '缺少 handleAsr');
+  must(/msg\.type === 'asr'/.test(sw), '后台没有处理 asr 消息');
+  must(/form\.append\('model'/.test(sw), '请求里没有 model 字段');
+  must(/new Blob\(\[bytes\], \{ type: 'audio\/wav' \}\)/.test(sw), '没有以 WAV 形式上传');
+
+  // 内容侧：识别结果要接回现有翻译与字幕条
+  must(/function onSpeechText\(/.test(content), '缺少 onSpeechText');
+  must(/function startSpeech\(/.test(content), '缺少 startSpeech');
+  must(/function stopSpeech\(/.test(content), '缺少 stopSpeech');
+  must(/showSubtitle\(t, translated\)/.test(content), '识别结果没有走字幕条');
+  // 关掉开关要能停下来
+  must(/'speechEnabled' in changes/.test(content), '设置变化时没有启停采集');
+
+  // 字幕轮询不能把语音产生的字幕条清掉
+  must(/!settings\.speechEnabled && subtitleEl/.test(content), '字幕轮询会把语音的字幕条清掉');
+
+  // 设置项：面板与设置页
+  for (const key of ['speechEnabled', 'asrBase', 'asrKey', 'asrModel']) {
+    must(content.includes(key), 'content.js 缺少设置项 ' + key);
+    must(options.includes('id="' + key + '"'), 'options.html 缺少 ' + key);
+  }
+
+  // 诊断与回归
+  must(/d\.speech = \{/.test(content), '诊断没有输出主播语音状态');
+  must(fs.existsSync(path.join(ROOT, 'test/audio.test.cjs')), '缺少音频单测');
+  must(fs.existsSync(path.join(ROOT, 'tools/test-speech.cjs')), '缺少语音链路回归脚本');
+
+  return '页面音轨 + 静音切句 + OpenAI 兼容 ASR';
 });
 
 check('四处版本号与 manifest 一致', () => {

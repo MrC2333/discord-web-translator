@@ -25,6 +25,12 @@ const DEFAULTS = {
   googleUrl: '', // 可选：Google 反向代理 / 镜像地址（本机网络被验证码拦截时用）
   showFab: true,
   skipSameLang: true,
+  // 主播语音（抓页面音轨 → 语音识别）：兼容 OpenAI /audio/transcriptions 的任意服务
+  speechEnabled: false,
+  asrBase: 'https://api.openai.com/v1',
+  asrKey: '',
+  asrModel: 'whisper-1',
+  asrLang: '', // 留空=自动
 };
 
 const LANG_NAMES = {
@@ -1315,6 +1321,72 @@ async function handleTranslateBatch(msg) {
   return { ok: true, results };
 }
 
+/* ------------------------------------------------------------------ */
+/* 主播语音：把一段 WAV 送去语音识别                                     */
+/*                                                                     */
+/* 接口按 OpenAI 的 /audio/transcriptions 约定做，所以以下都能直接用：   */
+/*   · OpenAI whisper-1 / gpt-4o-transcribe                             */
+/*   · 自建 faster-whisper / whisper.cpp server / Qwen3-ASR 等兼容服务   */
+/*   · 各类中转站                                                       */
+/* 音频只在用户主动开启时才发送，关掉即停。                              */
+/* ------------------------------------------------------------------ */
+
+const ASR_MAX_BYTES = 6 * 1024 * 1024; // 单段上限，防止误传超大音频
+
+async function handleAsr(msg) {
+  const b64 = String(msg.b64 || '');
+  if (!b64) return { ok: false, error: '没有音频数据' };
+
+  let settings = DEFAULTS;
+  try {
+    settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
+  } catch {
+    /* ignore */
+  }
+
+  const base = String(msg.base || settings.asrBase || '').trim().replace(/\/+$/, '');
+  const key = String(settings.asrKey || '').trim();
+  const model = String(msg.model || settings.asrModel || 'whisper-1').trim();
+  const lang = String(settings.asrLang || '').trim();
+  if (!base) return { ok: false, error: '未配置语音识别接口地址（设置 → 主播语音）' };
+
+  let bytes;
+  try {
+    const bin = atob(b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch {
+    return { ok: false, error: '音频数据解码失败' };
+  }
+  if (bytes.length > ASR_MAX_BYTES) return { ok: false, error: '音频片段过大' };
+
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'chunk.wav');
+  form.append('model', model);
+  if (lang) form.append('language', lang);
+
+  try {
+    const res = await fetchWithTimeout(
+      base + '/audio/transcriptions',
+      {
+        method: 'POST',
+        headers: key ? { Authorization: 'Bearer ' + key } : {},
+        body: form,
+      },
+      45000
+    );
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 160);
+      throw new Error('语音识别 HTTP ' + res.status + (detail ? '：' + detail : ''));
+    }
+    const data = await res.json();
+    const text = String((data && (data.text || (data.data && data.data.text))) || '').trim();
+    return { ok: true, text };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
 async function handleTranslate(msg) {
   const text = String(msg.text || '').trim();
   if (!text) return { ok: false, error: '空文本' };
@@ -1569,6 +1641,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
     return true; // 异步响应
   }
+  if (msg.type === 'asr') {
+    handleAsr(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true; // 异步响应
+  }
   if (msg.type === 'translate-batch') {
     handleTranslateBatch(msg)
       .then(sendResponse)
@@ -1616,6 +1694,7 @@ globalThis.__DXT_TEST__ = {
   isNewer,
   translateTextBatch,
   handleTranslateBatch,
+  handleAsr,
   handleTranslate,
   planProviders,
   joinWithMarkers,

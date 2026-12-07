@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node test/validate.cjs && node test/background.test.cjs",
+    "test": "node test/validate.cjs && node test/audio.test.cjs && node test/background.test.cjs",
     "test:e2e": "node test/e2e-extension.mjs",
     "test:store": "node tools/pack-store.cjs --keep && node test/store-e2e.mjs",
     "preview": "node tools/gen-preview.cjs",

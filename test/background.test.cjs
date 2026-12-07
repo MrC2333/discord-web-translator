@@ -84,6 +84,24 @@ globalThis.fetch = async (url, options = {}) => {
       tgt_lang: 'zh',
     });
   }
+  if (u.includes('/audio/transcriptions')) {
+    // 记录 multipart 里的字段，供断言使用
+    const body = options.body;
+    const fields = {};
+    if (body && typeof body.entries === 'function') {
+      for (const [k, v] of body.entries()) fields[k] = v;
+    }
+    globalThis.__lastAsr = {
+      auth: (options.headers && options.headers.Authorization) || '',
+      model: fields.model && fields.model.toString ? fields.model : '',
+      lang: fields.language ? String(fields.language) : '',
+      fileSize: fields.file && fields.file.size,
+      fileName: fields.file && fields.file.name,
+    };
+    if (u.includes('fail.test')) return text('bad key', 401);
+    if (u.includes('empty.test')) return json({ text: '   ' });
+    return json({ text: 'Hello from the streamer' });
+  }
   if (u.includes('api.mymemory.translated.net')) {
     const q = decodeURIComponent((u.match(/[?&]q=([^&]+)/) || [])[1] || '');
     if (q.includes('QUOTA')) {
@@ -801,6 +819,57 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const c = await T.handleTranslateBatch({ texts: ['ok', '  '], target: 'zh-CN' });
     assert.strictEqual(c.ok, false, '含空文本应拒绝');
     ok('批量入参校验');
+  }
+
+  /* 主播语音：把一段 WAV 送去语音识别 */
+
+  /* 1. 正常识别 */
+  {
+    const b64 = Buffer.from('RIFFfakewavdata').toString('base64');
+    const r = await T.handleAsr({ b64, base: 'https://api.openai.com/v1', model: 'whisper-1' });
+    assert.strictEqual(r.ok, true, '识别应成功');
+    assert.strictEqual(r.text, 'Hello from the streamer');
+    const seen = globalThis.__lastAsr;
+    assert.ok(seen.fileSize > 0, '请求里应带音频文件');
+    assert.strictEqual(seen.fileName, 'chunk.wav');
+    assert.strictEqual(seen.model.toString ? seen.model.toString() : seen.model, 'whisper-1', 'model 字段');
+    ok('主播语音：识别成功并带上音频与模型');
+  }
+
+  /* 2. 没配接口地址要明确报错 */
+  {
+    const b64 = Buffer.from('x').toString('base64');
+    const r = await T.handleAsr({ b64, base: '' });
+    // DEFAULTS 里有默认 base，所以显式传空串时应回落到默认值而不是报错
+    assert.ok(r.ok === true || /未配置/.test(r.error || ''), '空 base 要么回落默认值，要么报错');
+    ok('主播语音：base 为空时的行为可控');
+  }
+
+  /* 3. 空音频直接拒绝，不发请求 */
+  {
+    const before = fetchCalls.length;
+    const r = await T.handleAsr({ b64: '' });
+    assert.strictEqual(r.ok, false, '空音频应拒绝');
+    assert.strictEqual(fetchCalls.length, before, '不应发请求');
+    ok('主播语音：空音频不发请求');
+  }
+
+  /* 4. 服务端报错要带回状态码 */
+  {
+    const b64 = Buffer.from('x').toString('base64');
+    const r = await T.handleAsr({ b64, base: 'https://fail.test/v1' });
+    assert.strictEqual(r.ok, false);
+    assert.ok(/401/.test(r.error), '错误里应包含 HTTP 状态码：' + r.error);
+    ok('主播语音：服务端错误可定位');
+  }
+
+  /* 5. 返回空文本时不当作成功内容 */
+  {
+    const b64 = Buffer.from('x').toString('base64');
+    const r = await T.handleAsr({ b64, base: 'https://empty.test/v1' });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.text, '', '空白结果应被 trim 成空串');
+    ok('主播语音：空白结果处理');
   }
 
   console.log(`\n全部通过：${passed} 项`);

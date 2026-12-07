@@ -76,6 +76,7 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | **Selection** | Select any text in a message and click the **译** button next to it; the result can be copied. Optionally translate on selection |
 | **Channel names** | Optionally translate the channel list on the left; re-translates when you switch servers or expand categories |
 | **Streamer subtitles** (YouTube) | Reads the CC captions the player already renders and translates them into a subtitle bar at the bottom of the video; no audio capture, no extra cost |
+| **Streamer speech** | Captures the page's audio, runs speech recognition, and shows the translation as a subtitle bar. For streams without CC (Twitch etc.); needs your own ASR endpoint |
 | **Ten providers** | Google, Tencent, Bing, MyMemory, DeepL, Youdao, LibreTranslate, an OpenAI-compatible LLM, Tencent Hunyuan, and the browser built-in (offline) |
 | **Automatic failover** | When a provider fails, rate-limits or lacks a language, the next one is tried; configured paid providers join the queue |
 | **Cache** | Identical text is requested once; paging, scrolling and channel switches cost nothing |
@@ -88,7 +89,7 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | **Telegram Web** | Both the K and A interfaces, which have completely different DOM; message bodies and media captions |
 | **Fluxer** | Message bodies, reply quotes, and **forum post lists** (card title + preview; author name and footer are excluded) |
 | **Twitch** | **Live chat**: a sentence split into several runs by emote images is merged per line before translating; usernames, badges, timestamps and emote images are all excluded |
-| **YouTube** | **Live chat**: regular messages, Super Chats and membership messages; works when chat lives inside an iframe. Plus **streamer subtitles**: reads CC and shows a translated subtitle bar |
+| **YouTube** | **Live chat**: regular messages, Super Chats and membership messages; works when chat lives inside an iframe. Plus two ways to translate the streamer: **subtitles** (read CC) and **speech** (listen to the audio) |
 
 ### Interaction
 
@@ -150,7 +151,8 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | Translate the whole page | Extension icon → "Translate messages on this page" |
 | Translate a selection | Select text → click **译** → a card appears (copyable, Esc closes) |
 | Pre-send translation | Enable it in settings, then just press Enter in the chat box |
-| Translate the streamer | Enable "translate the streamer's captions" in the panel (YouTube only; the stream needs CC) |
+| Translate the streamer (CC available) | Enable "translate the streamer's captions" in the panel (YouTube only; the stream needs CC) |
+| Translate the streamer (no CC) | Enable "translate the streamer's speech" in the panel and fill in an ASR endpoint and key |
 | Change target language | Pick it in the panel, or use a prefix like `ja: 你好` |
 
 ### Common settings
@@ -166,6 +168,9 @@ Then follow steps 2–4 above and select the `discord-web-translator` folder.
 | Snap button to edge | on | Snaps after dragging |
 | Streamer subtitles | off | YouTube only; reads CC, no audio capture |
 | Auto-enable CC | on | Clicks the player's CC button once when no captions are found |
+| Streamer speech | off | Captures page audio and sends it to speech recognition |
+| ASR endpoint | `https://api.openai.com/v1` | Any service compatible with OpenAI `/audio/transcriptions` |
+| ASR model | `whisper-1` | For example `whisper-1`, `whisper-large-v3` |
 
 ---
 
@@ -260,6 +265,42 @@ A channel's DOM can hold hundreds of messages; queueing them all would fire hund
 - **Long messages are kept**: the limit is 8,000 characters, and anything longer is chunked at sentence boundaries
 - **Cache key excludes the provider**: a sentence's translation does not depend on which provider produced it,
   so switching providers still hits the cache
+
+### Two ways to translate the streamer
+
+There are two ways to get "what the streamer says", and both are implemented — pick by whether captions exist:
+
+| | Route A: read CC | Route B: capture audio and run ASR |
+| --- | --- | --- |
+| Works on | YouTube streams with auto-captions | Twitch, and YouTube streams without CC |
+| Cost | **0** | Billed by whichever ASR service you use |
+| Permissions | none | **also none** (WebAudio inside the page) |
+| Latency | ~1 s | 2–4 s (waits for a sentence to finish) |
+| Key needed | no | **yes** (a self-hosted service removes that) |
+
+Route B in one picture:
+
+```
+page <video> → WebAudio PCM → cut on silence → 16 kHz mono WAV
+  → service worker POST /audio/transcriptions → text → translate → subtitle bar
+```
+
+A few deliberate choices:
+
+- **No `tabCapture`**: that would add a sensitive permission plus an offscreen document; instead the content script
+  takes over the media element's audio inside the page
+- **The captured audio is routed back to the speakers**, otherwise the user hears nothing
+- **Cutting on silence** (700 ms of quiet ends a sentence) matches speech rhythm better than fixed-length chunks;
+  continuous speech is force-cut at 9 s
+- **Very short segments are dropped** (<1.2 s) so coughs and sound effects are not sent
+- The endpoint follows **OpenAI `/audio/transcriptions`**, so OpenAI, self-hosted faster-whisper / whisper.cpp /
+  Qwen3-ASR and most proxies work as-is
+
+> This design was informed by [Cicada](https://github.com/wquguru/cicada) (Apache-2.0), an open-source desktop app
+> that does system-audio → segmented ASR → translation → subtitle bar very well, and also supports any
+> OpenAI-compatible service. It is a Swift desktop app relying on OS-level recording permissions, so it cannot be
+> ported directly; here the capture happens inside the page with WebAudio, and segmentation and requests were
+> re-implemented around browser limits.
 
 ### Light / dark detection
 
@@ -392,7 +433,8 @@ npm run shot:sites    # regenerate the Fluxer / Twitch / YouTube showcase screen
 | File | Covers | Count |
 | --- | --- | :---: |
 | `test/validate.cjs` | manifest, file references, syntax, UTF-8, host-permission consistency, asset sizes, README consistency, structural constraints | 47 |
-| `test/background.test.cjs` | provider parsing, failover, circuit breaking, cache, batch join/split | 43 |
+| `test/background.test.cjs` | provider parsing, failover, circuit breaking, cache, batch join/split, ASR requests | 48 |
+| `test/audio.test.cjs` | WAV encoding, RMS, silence segmentation, short-drop, force-cut | 11 |
 | `test/e2e-extension.mjs` | real Edge: service worker, options page, discord.com injection, replies / edits, selection, Telegram | 17 |
 | `test/store-e2e.mjs` | store build: `store=true`, no GitHub requests, no `downloads` permission | 8 |
 | `tools/test-panel.cjs` | in-page panel: popover, scrolling, light theme, avatar | 14 |
@@ -401,6 +443,8 @@ npm run shot:sites    # regenerate the Fluxer / Twitch / YouTube showcase screen
 | `tools/test-twitch-chat.cjs` | Twitch message merging, username exclusion, skip rules | 7 |
 | `tools/test-youtube-chat.cjs` | YouTube chat, Super Chats, light/dark contrast | 12 |
 | `tools/test-outgoing-yt-twitch.cjs` | pre-send translation, model sync, diagnostics, iframe reporting | 12 |
+| `tools/test-youtube-caption.cjs` | streamer subtitles: CC reading, debounce, bar, auto-hide | 9 |
+| `tools/test-speech.cjs` | streamer speech: missing-audio hint, audio→ASR→translate→bar, diagnostics | 11 |
 | `tools/bench-batch.cjs` | per-message vs batched throughput benchmark | — |
 
 > End-to-end runs headless by default; use `set E2E_HEADFUL=1` to hit real providers (headless browsers get

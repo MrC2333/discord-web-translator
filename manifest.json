@@ -53,6 +53,7 @@
       "js": [
         "shared/build.js",
         "shared/langs.js",
+        "shared/audio.js",
         "content/content.js"
       ],
       "css": [
@@ -69,6 +70,7 @@
       "js": [
         "shared/build.js",
         "shared/langs.js",
+        "shared/audio.js",
         "content/content.js"
       ],
       "css": [

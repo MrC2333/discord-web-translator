@@ -121,6 +121,11 @@
     subtitleEnabled: false,
     subtitleShowOriginal: true,
     subtitleAutoCC: true,
+    // 主播语音：抓页面音轨送语音识别（需要用户自己填 ASR 接口）
+    speechEnabled: false,
+    asrBase: 'https://api.openai.com/v1',
+    asrKey: '',
+    asrModel: 'whisper-1',
   };
 
   let settings = { ...DEFAULTS };
@@ -1821,7 +1826,8 @@
   function tickCaption() {
     if (!alive || !isYouTube()) return;
     if (!settings.subtitleEnabled) {
-      if (subtitleEl) removeSubtitle();
+      // 主播语音也会用这条字幕条，两个开关都关掉才清
+      if (!settings.speechEnabled && subtitleEl) removeSubtitle();
       return;
     }
     if (document.visibilityState === 'hidden') return;
@@ -1863,6 +1869,191 @@
       subtitleEl.style.bottom = pos.bottom + 'px';
       subtitleEl.style.maxWidth = pos.maxWidth + 'px';
     });
+  }
+
+  /* ---------------- 主播语音（抓页面音轨 → 语音识别 → 字幕条） ---------------- */
+  // 和「读 CC 字幕」不同，这条链路是自己听声音：
+  //   页面里的 <video>/<audio> → WebAudio 取 PCM → 按静音切句 → WAV → 后台送 ASR
+  // 之所以在页面里抓而不是 tabCapture：不用额外权限，也不用 offscreen 文档；
+  // 代价是如果站点已经把这个媒体元素接进自己的 WebAudio 图，我们就接不上（会给出提示）。
+
+  const SPEECH_RATE = 16000; // 送 ASR 的采样率，WAV 单声道
+  const SPEECH_FRAME = 4096; // ScriptProcessor 的缓冲区大小
+  const SPEECH_SILENCE_RMS = 0.012; // 静音阈值
+  const SPEECH_SILENCE_MS = 700; // 静音多久算一句说完
+  const SPEECH_MAX_MS = 9000; // 单段上限
+  const SPEECH_MIN_MS = 1200; // 太短不发
+  const SPEECH_ASR_TIMEOUT_MS = 45000;
+
+  let speechCtx = null;
+  let speechNode = null;
+  let speechSrc = null;
+  let speechSeg = null;
+  let speechMedia = null;
+  let speechSending = 0; // 正在识别的段数，避免堆积
+
+  function audioLib() {
+    return window.DXT_AUDIO || null;
+  }
+
+  /** 找页面上正在播的媒体元素（YouTube / Twitch 的 <video> 都在主文档里） */
+  function findSpeakingMedia() {
+    const list = Array.from(document.querySelectorAll('video, audio'));
+    let best = null;
+    let bestScore = -1;
+    for (const el of list) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 60 || r.height < 40) continue;
+      let score = r.width * r.height;
+      if (el.paused) score *= 0.2;
+      if (el.muted) score *= 0.2;
+      if (score > bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+    return best;
+  }
+
+  async function stopSpeech() {
+    try {
+      if (speechNode) speechNode.disconnect();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (speechSrc) speechSrc.disconnect();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (speechCtx && speechCtx.state !== 'closed') await speechCtx.close();
+    } catch {
+      /* ignore */
+    }
+    // 关掉后把媒体元素的声音放回去（MediaElementSource 会把音频接管）
+    try {
+      if (speechMedia) {
+        speechMedia.muted = speechMedia.muted;
+      }
+    } catch {
+      /* ignore */
+    }
+    speechCtx = null;
+    speechNode = null;
+    speechSrc = null;
+    speechSeg = null;
+    speechMedia = null;
+    speechSending = 0;
+  }
+
+  async function sendSpeechChunk(samples) {
+    const lib = audioLib();
+    if (!lib || !samples || !samples.length) return;
+    if (speechSending >= 2) return; // 后台还没消化完，丢掉这段，避免越积越多
+    speechSending++;
+    try {
+      const wav = lib.encodeWav(samples, SPEECH_RATE);
+      const b64 = lib.toBase64(wav);
+      const res = await new Promise((resolve) => {
+        let done = false;
+        const finish = (v) => {
+          if (done) return;
+          done = true;
+          resolve(v);
+        };
+        const timer = setTimeout(() => finish({ ok: false, error: '语音识别超时' }), SPEECH_ASR_TIMEOUT_MS);
+        try {
+          chrome.runtime.sendMessage({ type: 'asr', b64 }, (r) => {
+            clearTimeout(timer);
+            if (chrome.runtime.lastError) {
+              finish({ ok: false, error: chrome.runtime.lastError.message || '后台无响应' });
+              return;
+            }
+            finish(r && typeof r === 'object' ? r : { ok: false, error: '后台无响应' });
+          });
+        } catch {
+          clearTimeout(timer);
+          finish({ ok: false, error: '扩展已更新，请刷新页面' });
+        }
+      });
+      if (!alive) return;
+      if (!res || !res.ok || !res.text) return;
+      onSpeechText(res.text);
+    } finally {
+      speechSending--;
+    }
+  }
+
+  /** 识别出的一句话：翻译后贴到字幕条（复用 CC 字幕那套渲染） */
+  async function onSpeechText(text) {
+    const t = String(text || '').trim();
+    if (!t || t.length < 2) return;
+    if (!shouldTranslate(t)) return;
+    const gen = generation;
+    let res = null;
+    try {
+      res = await requestTranslation(t, true);
+    } catch {
+      return;
+    }
+    if (!alive || gen !== generation) return;
+    if (!res || !res.ok) return;
+    const translated = String(res.text || '').trim();
+    if (!translated || normalize(translated) === normalize(t)) return;
+    showSubtitle(t, translated);
+  }
+
+  async function startSpeech() {
+    if (speechCtx) return { ok: true };
+    const lib = audioLib();
+    if (!lib) return { ok: false, error: '音频模块未加载，请刷新页面' };
+    const el = findSpeakingMedia();
+    if (!el) return { ok: false, error: '没找到正在播放的视频/音频' };
+
+    let ctx = null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC({ sampleRate: SPEECH_RATE });
+      if (ctx.state === 'suspended') await ctx.resume();
+      const src = ctx.createMediaElementSource(el);
+      const node = ctx.createScriptProcessor(SPEECH_FRAME, 1, 1);
+      // 抓到的声音还要放回扬声器，否则用户会听不到
+      src.connect(node);
+      node.connect(ctx.destination);
+      src.connect(ctx.destination);
+
+      const seg = lib.createSegmenter({
+        silenceRms: SPEECH_SILENCE_RMS,
+        silenceMs: SPEECH_SILENCE_MS,
+        maxMs: SPEECH_MAX_MS,
+        minMs: SPEECH_MIN_MS,
+      });
+      const frameMs = (SPEECH_FRAME / SPEECH_RATE) * 1000;
+      node.onaudioprocess = (ev) => {
+        if (!settings.speechEnabled) return;
+        const buf = ev.inputBuffer.getChannelData(0);
+        const rms = lib.rmsOf(buf);
+        const done = seg.push(new Float32Array(buf), rms, frameMs);
+        if (done) sendSpeechChunk(done);
+      };
+
+      speechCtx = ctx;
+      speechSrc = src;
+      speechNode = node;
+      speechSeg = seg;
+      speechMedia = el;
+      return { ok: true };
+    } catch (e) {
+      try {
+        if (ctx && ctx.state !== 'closed') await ctx.close();
+      } catch {
+        /* ignore */
+      }
+      const msg = String((e && e.message) || e);
+      // 常见原因：站点已经把这个媒体元素接进了自己的 WebAudio 图
+      return { ok: false, error: '无法接管该页面的音轨（' + msg + '）' };
+    }
   }
 
   /* ---------------- Fluxer 论坛 / 帖子列表 ---------------- */
@@ -2684,6 +2875,19 @@
           atarget: e.getAttribute('data-a-target') || '',
         }));
       }
+      // 主播语音的状态
+      d.speech = {
+        enabled: !!settings.speechEnabled,
+        active: !!speechCtx,
+        asrBase: settings.asrBase || '',
+        asrModel: settings.asrModel || '',
+        hasKey: !!(settings.asrKey && String(settings.asrKey).trim()),
+        media: speechMedia
+          ? (speechMedia.tagName || '').toLowerCase() + (speechMedia.paused ? '(暂停)' : '(播放中)')
+          : '',
+        sending: speechSending,
+      };
+
       // 主播字幕（YouTube）的状态
       d.subtitle = {
         enabled: !!settings.subtitleEnabled,
@@ -3404,6 +3608,21 @@
     sub.appendChild(panelToggle('字幕条同时显示原文', 'subtitleShowOriginal'));
     sub.appendChild(panelToggle('没字幕时自动打开 CC', 'subtitleAutoCC'));
     body.appendChild(sub);
+
+    const voice = panelSection('主播语音（抓页面音轨）');
+    voice.appendChild(panelToggle('翻译主播说话的声音', 'speechEnabled'));
+    voice.appendChild(
+      panelInput(
+        '语音识别接口',
+        'asrBase',
+        'https://api.openai.com/v1',
+        'url',
+        '兼容 OpenAI /audio/transcriptions 的服务：OpenAI、自建 faster-whisper、Qwen3-ASR 等。'
+      )
+    );
+    voice.appendChild(panelInput('语音识别 Key', 'asrKey', 'sk-...', 'password'));
+    voice.appendChild(panelInput('语音识别模型', 'asrModel', 'whisper-1', 'text', '例如 whisper-1、whisper-large-v3。'));
+    body.appendChild(voice);
 
     const net = panelSection('网络与接口');
     net.appendChild(
@@ -4521,6 +4740,24 @@
     if (!IN_FRAME && settings.showFab !== false) ensureFab();
     startFrameReporting();
     startCaptionPolling();
+    if (settings.speechEnabled) {
+      // 页面加载时开关就是开的（比如刷新过），等媒体元素就绪再接管
+      setTimeout(() => {
+        if (alive && settings.speechEnabled && !speechCtx) {
+          startSpeech().then((r) => {
+            if (r && !r.ok) toast('主播语音：' + r.error);
+          });
+        }
+      }, 2500);
+    }
+    // 调试/测试用：没有真实音轨时也能把「识别文本 → 翻译 → 字幕条」这段跑通
+    try {
+      window.__DXT_FEED_SPEECH__ = (text) => onSpeechText(text);
+      // 直接喂一段 PCM，验证「编码 → 送 ASR → 翻译 → 字幕条」整条链路（不需要真实音轨）
+      window.__DXT_FEED_AUDIO__ = (samples) => sendSpeechChunk(samples);
+    } catch {
+      /* ignore */
+    }
     applyEnabled();
 
     // 打开页面后静默检查更新，并定期复查（SPA 常驻时也能发现新版本）
@@ -4623,6 +4860,16 @@
         // 面板自己写入的改动不回灌，否则会重建控件、丢输入焦点
         if (panelRoot && !panelRoot.hidden && !panelSelfSave) {
           loadPanelVals().then(() => syncPanel());
+        }
+        // 主播语音开关：打开就抓音轨，关掉就停
+        if ('speechEnabled' in changes) {
+          if (settings.speechEnabled) {
+            startSpeech().then((r) => {
+              if (r && !r.ok) toast('主播语音：' + r.error);
+            });
+          } else {
+            stopSpeech();
+          }
         }
         // 频道列表翻译开关：关闭时清掉，开启时立即翻译
         if ('channelTranslate' in changes) {

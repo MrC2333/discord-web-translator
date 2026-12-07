@@ -75,6 +75,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **划词翻译** | 选中消息里的任意文字，点选区旁的「译」按钮翻译，结果可复制；也可设「选中即翻译」 |
 | **频道名翻译** | 可开启左侧频道列表翻译，切换服务器 / 展开分类时自动补译 |
 | **主播字幕翻译**（YouTube） | 读播放器已有的 CC 字幕并翻译，贴在视频底部做字幕条；不抓音频、不额外花钱 |
+| **主播语音翻译** | 抓页面音轨 → 语音识别 → 翻译成字幕条。适合没有 CC 的直播（Twitch 等），需要你自备语音识别接口 |
 | **十种翻译源** | Google、腾讯、Bing、MyMemory、DeepL、有道、LibreTranslate、大模型、腾讯混元、浏览器内置（离线） |
 | **自动切换** | 某个源失败、限流或语种不支持时自动换下一个，已配置的付费源自动加入切换队列 |
 | **缓存** | 相同文本只请求一次，翻页 / 滚动 / 切换频道不重复消耗额度 |
@@ -87,7 +88,7 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **Telegram Web** | K 与 A 两套完全不同的 DOM 都支持；消息正文与媒体说明 |
 | **Fluxer** | 消息正文、引用消息、**论坛帖子列表**（卡片标题 + 摘要，作者名与页脚不参与翻译） |
 | **Twitch** | **直播弹幕**：一句话被表情图切成多段时先按行合并再翻；用户名、徽章、时间戳、表情图全部排除 |
-| **YouTube** | **直播聊天**：普通消息、超级留言（Super Chat）、会员消息；聊天在 iframe 里也生效。另有**主播字幕**：读 CC 字幕翻译成底部字幕条 |
+| **YouTube** | **直播聊天**：普通消息、超级留言（Super Chat）、会员消息；聊天在 iframe 里也生效。另有**主播字幕**（读 CC）与**主播语音**（听声音）两条路 |
 
 ### 交互与界面
 
@@ -148,7 +149,8 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | 手动翻整页 | 工具栏扩展图标 → 「翻译当前页消息」 |
 | 划词翻译 | 选中文字 → 点选区旁的「译」 → 弹出译文卡片（可复制，Esc 关闭） |
 | 发送前翻译 | 设置里打开「发送前翻译」，在聊天框打完字直接回车 |
-| 翻译主播说话 | 面板里打开「翻译主播说话的字幕」（仅 YouTube，需要直播开着 CC） |
+| 翻译主播说话（有 CC） | 面板里打开「翻译主播说话的字幕」（仅 YouTube，需要直播开着 CC） |
+| 翻译主播说话（没 CC） | 面板里打开「翻译主播说话的声音」，填好语音识别接口与 Key |
 | 换目标语言 | 面板里选，或用 `ja: 你好` 这样的前缀临时指定 |
 
 ### 常用设置
@@ -164,6 +166,9 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | 按钮吸附边缘 | 开 | 拖动松手后自动贴边 |
 | 主播字幕翻译 | 关 | 仅 YouTube，读 CC 字幕；不抓音频 |
 | 没字幕时自动开 CC | 开 | 只点一次播放器的 CC 按钮 |
+| 主播语音翻译 | 关 | 抓页面音轨送语音识别，需要接口地址与 Key |
+| 语音识别接口 | `https://api.openai.com/v1` | 兼容 OpenAI `/audio/transcriptions` 的任意服务 |
+| 语音识别模型 | `whisper-1` | 例如 `whisper-1`、`whisper-large-v3` |
 
 ---
 
@@ -251,6 +256,38 @@ git clone https://github.com/<your-name>/discord-web-translator.git
   但 `ok` / `gg` / `lol` 这类 ≤3 字符的直接接受，不白跑请求
 - **长消息不丢**：上限 8000 字符，超长按句子边界切块翻译
 - **缓存键不含翻译源**：同一句话的译文与用哪个源翻的无关，切换源后仍能命中
+
+### 主播说话怎么翻：两条路线
+
+直播里「主播说的话」有两种拿法，本扩展两条都做了，按有没有字幕自动选：
+
+| | 路线 A：读 CC 字幕 | 路线 B：抓音轨做语音识别 |
+| --- | --- | --- |
+| 适用 | YouTube 有自动字幕的直播 | Twitch，以及没有 CC 的 YouTube |
+| 成本 | **0** | 按你选的 ASR 服务计费 |
+| 权限 | 不需要 | **也不需要**（在页面内用 WebAudio 取音轨） |
+| 延迟 | ~1 秒 | 2–4 秒（要等一句话说完） |
+| 需要 Key | 否 | **是**（自建服务可免） |
+
+路线 B 的链路：
+
+```
+页面 <video> → WebAudio 取 PCM → 按静音切句 → 16k 单声道 WAV
+  → 后台 POST /audio/transcriptions → 文字 → 翻译 → 字幕条
+```
+
+几个实现上的取舍：
+
+- **不用 `tabCapture`**：那要多一个敏感权限，还要 offscreen 文档；改成在页面里直接接管媒体元素的音轨，权限上更干净
+- **抓到的声音要接回扬声器**，否则用户会听不到
+- **按静音切句**（静音 700ms 算一句结束），比固定时长切片更贴合说话节奏；一直不停说就按 9 秒强制切
+- **过短片段丢弃**（<1.2 秒），避免把咳嗽、音效送去识别
+- 接口按 **OpenAI `/audio/transcriptions`** 约定做，所以 OpenAI、自建 faster-whisper / whisper.cpp / Qwen3-ASR、各类中转站都能直接用
+
+> 这套思路参考了开源项目 [知了 Cicada](https://github.com/wquguru/cicada)（Apache-2.0）：
+> 它把「系统声音 → 分段识别 → 翻译 → 字幕条」这条链路做得很完整，也支持任意的 OpenAI 兼容服务。
+> 但它是桌面应用（Swift，靠系统级录音权限），浏览器里拿不到系统声音，所以这里换成了页面内 WebAudio，
+> 并按浏览器的限制重新实现了切句与请求。
 
 ### 深浅色识别
 
@@ -370,7 +407,8 @@ npm run shot:sites    # 重新生成 Fluxer / Twitch / YouTube 的展示截图
 | 文件 | 覆盖 | 数量 |
 | --- | --- | :---: |
 | `test/validate.cjs` | manifest、文件引用、脚本语法、UTF-8、权限域名三处一致、商店素材尺寸、README 一致性、各类结构约束 | 47 |
-| `test/background.test.cjs` | 翻译源解析、回退、熔断、缓存、批量拼接与切分 | 43 |
+| `test/background.test.cjs` | 翻译源解析、回退、熔断、缓存、批量拼接与切分、语音识别请求 | 48 |
+| `test/audio.test.cjs` | WAV 编码、音量、按静音切句、过短丢弃、超长强制切 | 11 |
 | `test/e2e-extension.mjs` | 真实 Edge：Service Worker、设置页、discord.com 注入、引用 / 已编辑、划词、Telegram | 17 |
 | `test/store-e2e.mjs` | 商店包：`store=true` 生效、不请求 GitHub、无 `downloads` 权限 | 8 |
 | `tools/test-panel.cjs` | 页内面板：下拉浮层、滚动、浅色主题、头像 | 14 |
@@ -379,6 +417,8 @@ npm run shot:sites    # 重新生成 Fluxer / Twitch / YouTube 的展示截图
 | `tools/test-twitch-chat.cjs` | Twitch 弹幕合并、用户名排除、跳过规则 | 7 |
 | `tools/test-youtube-chat.cjs` | YouTube 聊天、超级留言、深浅色对比度 | 12 |
 | `tools/test-outgoing-yt-twitch.cjs` | 发送前翻译、模型同步、诊断、iframe 回传 | 12 |
+| `tools/test-youtube-caption.cjs` | 主播字幕：CC 读取、防抖、字幕条、自动收起 | 9 |
+| `tools/test-speech.cjs` | 主播语音：音轨缺失提示、音频→识别→翻译→字幕条、诊断 | 11 |
 | `tools/bench-batch.cjs` | 逐条 vs 攒批的性能对比基准 | — |
 
 > 端到端默认无头运行；要验证真实翻译源用 `set E2E_HEADFUL=1`（无头浏览器会被 Bing 等站点风控返回 401）。

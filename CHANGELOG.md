@@ -95,6 +95,17 @@
   - 没检测到字幕时，自动点一次播放器的 CC 按钮（只点一次，不和用户抢）
   - 可调：是否显示原文、是否自动开 CC
   - 面板与设置页都有开关，诊断信息里也带字幕状态
+- **主播语音翻译**：抓页面音轨 → 语音识别 → 翻成字幕条（适合没有 CC 的 Twitch 等直播）
+  - 实现方式：页面内的 `<video>` → WebAudio 取 PCM → 按静音切句 → 16k 单声道 WAV → 后台送 ASR
+  - **不申请 `tabCapture` / `offscreen`**：在页面里直接接管媒体元素音轨，权限上更干净
+  - 抓到的声音会接回扬声器，不会把直播静音
+  - 静音 700ms 算一句说完，一直不停说按 9 秒强制切；短于 1.2 秒的片段丢弃
+  - 接口按 OpenAI `/audio/transcriptions` 约定，OpenAI、自建 faster-whisper / whisper.cpp / Qwen3-ASR、
+    各类中转站都能直接用；识别结果复用现有的翻译管线与字幕条
+  - 面板与设置页可配接口地址 / Key / 模型，诊断信息里也带语音状态
+  - 设计参考了开源项目 [知了 Cicada](https://github.com/wquguru/cicada)（Apache-2.0）的
+    「系统声音 → 分段识别 → 翻译 → 字幕条」链路；它是桌面应用、靠系统录音权限，
+    浏览器拿不到系统声音，因此改为页面内 WebAudio 并重写了切句与请求
 - **诊断信息新增「发送框」与「子框架」两块**
   - `outgoing`：发送前翻译开关、目标语言、找到的输入框（标签/`id`/class/`data-a-target`）、
     写回策略顺序、有没有发送按钮；找不到输入框时列出页面上所有 `contenteditable`
@@ -121,11 +132,15 @@
 - 内容脚本与后台的文本长度上限统一为 `MAX_TEXT_LEN`
 
 ### 测试
-- `test/background.test.cjs`：35 → **43 项**（新增标记拼接、切分异常安全失败、按长度切组、
+- `test/background.test.cjs`：35 → **48 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **48 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法、README 一致性、域名三处一致、主播字幕）
+- `test/validate.cjs`：32 → **49 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法、README 一致性、域名三处一致、主播字幕、主播语音）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
+- 新增 `shared/audio.js` + `test/audio.test.cjs` —— **11/11** 通过：WAV 头字段、采样量化与削顶、
+  NaN 安全、RMS、base64、PCM 拼接、静音切句、过短丢弃、超长强制切、flush、全程静音不出句
+- 新增 `tools/test-speech.cjs` —— **11/11** 通过：调试钩子、音轨缺失提示、音频→识别→翻译→字幕条、
+  诊断状态、关闭后停止采集
 - 新增 `tools/test-youtube-caption.cjs` —— **9/9** 通过：字幕条创建、译文命中完整句、
   同时显示原文、贴在视频底部、关开关后移除、无新字幕自动收起、诊断状态
 - 新增 `test/mock-youtube-caption.html`：模拟播放器 + CC 字幕节点
