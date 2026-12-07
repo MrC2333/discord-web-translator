@@ -70,6 +70,15 @@
   - 原因：YouTube 的聊天在 iframe 里，manifest 对它是 `all_frames: true`，
     那个框架也执行了内容脚本，于是又长出一个悬浮按钮
   - 改为子框架只负责翻译、不注入任何界面元素（悬浮按钮、更新检查都不做）
+- **补齐声明与文案，全部对齐五个站点**
+  - GitHub 仓库 About：描述与 topics 补上 Fluxer / Twitch / YouTube / live-chat
+  - `manifest.json` 的 `host_permissions` 补上 YouTube 三个域名
+    （`content_scripts` 早就覆盖了，但 `host_permissions` 漏了，声明不完整）
+  - 商店文案（中英）：「单一用途说明」与「描述」首段补上 Twitch / YouTube；
+    权限理由新增 twitch.tv 与 youtube.com 两段；搜索关键词补上弹幕翻译
+  - 隐私政策页的站点访问权限补上 twitch / youtube
+  - `test/validate.cjs` 新增一致性检查：站点域名必须在
+    `content_scripts` / `host_permissions` / `web_accessible_resources` 三处都覆盖
 - **README 重写并补上各站点截图**
   - 中英两版结构对齐：目录、快速开始、功能（分四块）、翻译源、性能与精度设计、
     已知限制、常见问题、开发、站点适配笔记、加新站点七步
@@ -105,7 +114,7 @@
 ### 测试
 - `test/background.test.cjs`：35 → **43 项**（新增标记拼接、切分异常安全失败、按长度切组、
   腾讯原生批量一次请求、Google 标记批量、批量命中缓存、批量入参校验、极短消息不重复试源）
-- `test/validate.cjs`：32 → **46 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法、README 一致性）
+- `test/validate.cjs`：32 → **47 项**（新增批量链路、扫描预算与可见性缓存、缓存键与长文本、Fluxer 帖子列表、Twitch 弹幕、YouTube 聊天、主题识别、发送前翻译、子框架守卫、写回策略、诊断内容、contenteditable 写法、README 一致性、域名三处一致）
 - `tools/test-youtube-chat.cjs` 增加到 **12 项**：新增「深色页面用浅色文字」「浅色页面自动切深色文字」
   「浅色页面文字对比度足够」三条
 - `tools/test-outgoing-yt-twitch.cjs` —— **12/12** 通过：输入框识别、发出译文而非原文、

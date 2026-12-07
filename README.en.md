@@ -10,7 +10,7 @@
 [![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#install-from-source)
-[![Tests](https://img.shields.io/badge/tests-175%20passed-brightgreen.svg)](#tests)
+[![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#tests)
 
 **Supported platforms**
 
@@ -383,7 +383,7 @@ npm run shot:sites    # regenerate the Fluxer / Twitch / YouTube showcase screen
 
 | File | Covers | Count |
 | --- | --- | :---: |
-| `test/validate.cjs` | manifest, file references, syntax, UTF-8, permission domains, asset sizes, README consistency, structural constraints | 46 |
+| `test/validate.cjs` | manifest, file references, syntax, UTF-8, host-permission consistency, asset sizes, README consistency, structural constraints | 47 |
 | `test/background.test.cjs` | provider parsing, failover, circuit breaking, cache, batch join/split | 43 |
 | `test/e2e-extension.mjs` | real Edge: service worker, options page, discord.com injection, replies / edits, selection, Telegram | 17 |
 | `test/store-e2e.mjs` | store build: `store=true`, no GitHub requests, no `downloads` permission | 8 |

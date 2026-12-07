@@ -8,17 +8,17 @@
 ## 一、单一用途说明（Single purpose，必填，一两句话）
 
 ```
-在 Discord、Telegram Web 和 Fluxer 的网页版聊天界面中，把非目标语言的消息自动翻译成用户选择的语言，并把译文显示在原消息下方。
+在 Discord、Telegram Web、Fluxer、Twitch、YouTube 的网页版聊天、帖子与弹幕界面中，把非目标语言的内容自动翻译成用户选择的语言，并把译文显示在原内容下方。
 ```
 
 ---
 
 ## 二、扩展说明（Description，必填，250–10000 字符）
 
-【整段复制下面代码块里的内容，粘进「描述」输入框。当前 1808 字符，在 250–10000 区间内。】
+【整段复制下面代码块里的内容，粘进「描述」输入框。当前约 1950 字符，在 250–10000 区间内。】
 
 ```
-在 Discord、Telegram Web 和 Fluxer 的网页版里，外语消息常常一闪而过，等你切到翻译工具再切回来，话题已经翻篇了。
+在 Discord、Telegram Web、Fluxer、Twitch、YouTube 的网页版里，外语消息常常一闪而过，等你切到翻译工具再切回来，话题已经翻篇了。
 
 这个扩展把翻译放在消息本身：识别出不是目标语言的内容，翻译好，以一条带「译」标记的浅色区块贴在原消息下面。原文照旧保留，译文随手可读，不打断你的阅读节奏。
 
@@ -116,6 +116,18 @@
 同上：在 Fluxer 网页版中读取待翻译文本并显示译文，包括左侧频道列表名称的翻译。
 ```
 
+**主机权限：https://www.twitch.tv/***
+
+```
+同上：在 Twitch 直播页的聊天面板里读取弹幕文本并显示译文。扩展只处理聊天消息节点，不读取视频、不介入播放，也不采集观看行为。
+```
+
+**主机权限：https://www.youtube.com/*、https://youtube.com/*、https://m.youtube.com/***
+
+```
+同上：在 YouTube 直播页的聊天面板里读取消息文本并显示译文。YouTube 的聊天常位于 youtube.com/live_chat 这个同源 iframe 中，因此该注入规则开启了 all_frames；子框架只做翻译，不注入任何界面元素（悬浮按钮、更新提示都只在顶层页面出现）。
+```
+
 **主机权限：翻译服务域名（translate.googleapis.com、transmart.qq.com、cn.bing.com、www.bing.com、api.mymemory.translated.net、api-free.deepl.com、api.deepl.com、openapi.youdao.com、api.hunyuan.cloud.tencent.com）**
 
 ```
@@ -193,7 +205,7 @@ https://mrc2333.github.io/discord-web-translator/docs/privacy.html
 **搜索词（最多 7 个，逗号分隔）**
 
 ```
-翻译, 聊天翻译, Discord, Telegram, Fluxer, translate, 网页翻译
+翻译, 聊天翻译, 弹幕翻译, Discord, Telegram, Fluxer, Twitch, YouTube, translate, 网页翻译
 ```
 
 **图片素材**
@@ -210,7 +222,8 @@ https://mrc2333.github.io/discord-web-translator/docs/privacy.html
 | 截图 5 | `store/shot-4-options.png` | 1280×800 |
 | 截图 6 | `store/shot-6-menu.png` | 1280×800 |
 
-截图顺序建议就按 1→6 上传：Discord 效果 → Telegram 效果 → Fluxer 效果 → 页内设置面板 → 设置页 → 下拉浮层。
+截图顺序建议就按 1→6 上传：Discord 效果 → Telegram 效果 → Fluxer 论坛帖子效果 → 页内设置面板 → 设置页 → 下拉浮层。
+Twitch 弹幕与 YouTube 聊天的展示图在 `docs/twitch-demo.png`、`docs/youtube-demo.png`，需要时可以替换其中任意一张。
 
 ---
 

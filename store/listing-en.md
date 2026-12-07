@@ -8,7 +8,7 @@
 ## 1. Single purpose
 
 ```
-Translates non-target-language messages into the user's chosen language inside the Discord, Telegram Web and Fluxer web chat interfaces, and displays the translation beneath the original message.
+Translates non-target-language content into the user's chosen language inside the Discord, Telegram Web, Fluxer, Twitch and YouTube web chat, post and live-chat interfaces, and displays the translation beneath the original.
 ```
 
 ---
@@ -114,6 +114,21 @@ Same as above, for the Telegram Web chat interface (both K and A variants).
 
 ```
 Same as above, for the Fluxer web app, including channel names in the sidebar.
+```
+
+**Host permission: https://www.twitch.tv/***
+
+```
+Same as above: reads chat messages in the Twitch live chat panel and shows the translation. Only chat message nodes are
+touched; the video is never accessed, playback is never interfered with, and no viewing behaviour is collected.
+```
+
+**Host permissions: https://www.youtube.com/* / https://youtube.com/* / https://m.youtube.com/***
+
+```
+Same as above: reads chat messages in the YouTube live chat panel and shows the translation. YouTube chat usually lives in
+the same-origin youtube.com/live_chat iframe, so this injection rule enables all_frames; the sub-frame only translates and
+injects no UI (the floating button and update notice appear in the top frame only).
 ```
 
 **Host permissions: translation service origins**

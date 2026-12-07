@@ -929,6 +929,41 @@ check('README 与当前版本 / 平台保持一致', () => {
   return '版本 ' + ver + '，五站点齐全，图片无缺失';
 });
 
+check('站点域名在 content_scripts / host_permissions / 资源放行三处一致', () => {
+  const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const csHosts = new Set();
+  for (const cs of m.content_scripts || []) {
+    for (const mm of cs.matches || []) {
+      // 只取站点域名，忽略通配符层级差异
+      const host = mm.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
+      csHosts.add(host);
+    }
+  }
+  const hp = (m.host_permissions || []).map((h) => h.replace(/^https?:\/\//, '').replace(/\/\*$/, ''));
+  const war = ((m.web_accessible_resources || [])[0] || {}).matches || [];
+
+  const missingHp = [];
+  for (const host of csHosts) {
+    // 翻译服务域名不需要在 host_permissions 里逐个核对
+    if (/translate|qq\.com|bing|mymemory|deepl|youdao|hunyuan|github|deepseek|openai/.test(host)) continue;
+    const covered = hp.some((h) => h === host || h.endsWith(host) || host.endsWith(h));
+    if (!covered) missingHp.push(host);
+  }
+  must(!missingHp.length, 'content_scripts 里有域名没写进 host_permissions：' + missingHp.join(', '));
+
+  const missingWar = [];
+  for (const host of csHosts) {
+    const covered = war.some((w) => {
+      const wh = w.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
+      return wh === host || wh.endsWith(host) || host.endsWith(wh);
+    });
+    if (!covered) missingWar.push(host);
+  }
+  must(!missingWar.length, 'web_accessible_resources 没覆盖：' + missingWar.join(', ') + '（角色图会 404）');
+
+  return [...csHosts].length + ' 个站点域名三处一致';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

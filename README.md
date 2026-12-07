@@ -9,7 +9,7 @@
 [![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#从源码安装)
-[![Tests](https://img.shields.io/badge/tests-175%20passed-brightgreen.svg)](#测试)
+[![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#测试)
 
 **支持平台**
 
@@ -361,7 +361,7 @@ npm run shot:sites    # 重新生成 Fluxer / Twitch / YouTube 的展示截图
 
 | 文件 | 覆盖 | 数量 |
 | --- | --- | :---: |
-| `test/validate.cjs` | manifest、文件引用、脚本语法、UTF-8、权限域名、商店素材尺寸、README 一致性、各类结构约束 | 46 |
+| `test/validate.cjs` | manifest、文件引用、脚本语法、UTF-8、权限域名三处一致、商店素材尺寸、README 一致性、各类结构约束 | 47 |
 | `test/background.test.cjs` | 翻译源解析、回退、熔断、缓存、批量拼接与切分 | 43 |
 | `test/e2e-extension.mjs` | 真实 Edge：Service Worker、设置页、discord.com 注入、引用 / 已编辑、划词、Telegram | 17 |
 | `test/store-e2e.mjs` | 商店包：`store=true` 生效、不请求 GitHub、无 `downloads` 权限 | 8 |
