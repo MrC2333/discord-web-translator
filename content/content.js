@@ -3498,13 +3498,22 @@
   async function refreshOriginPerm() {
     try {
       const base = String(settings.asrBase || '').trim();
-      if (!base || !chrome.permissions || !chrome.permissions.contains) {
+      if (!base) {
         originPermState = null;
         return;
       }
-      const u = new URL(base);
-      const origin = u.origin + '/*';
-      originPermState = await chrome.permissions.contains({ origins: [origin] });
+      const origin = new URL(base).origin + '/*';
+      // 内容脚本里没有 chrome.permissions，只能问后台
+      originPermState = await new Promise((resolve) => {
+        try {
+          chrome.runtime.sendMessage({ type: 'origin-perm', origin }, (r) => {
+            void chrome.runtime.lastError;
+            resolve(r && typeof r.granted === 'boolean' ? r.granted : null);
+          });
+        } catch {
+          resolve(null);
+        }
+      });
     } catch {
       originPermState = null;
     }
@@ -3512,15 +3521,18 @@
 
   /** 给自定义接口地址申请访问权限（自建的 ASR 常在本机 / 局域网） */
   async function ensureOriginPermission(url) {
+    // 内容脚本没有 chrome.permissions，只能查状态；真正的申请要在设置页做
     try {
       const u = new URL(url);
       if (u.protocol !== 'https:' && u.protocol !== 'http:') return true;
       const origin = u.origin + '/*';
-      if (!chrome.permissions || !chrome.permissions.request) return true;
-      if (await chrome.permissions.contains({ origins: [origin] })) return true;
-      return await chrome.permissions.request({ origins: [origin] });
+      return await new Promise((resolve) => {
+        chrome.runtime.sendMessage({ type: 'origin-perm', origin }, (r) => {
+          void chrome.runtime.lastError;
+          resolve(!(r && r.granted === false));
+        });
+      });
     } catch {
-      // 拿不到用户手势时 request 会抛错，交给设置页补授权即可
       return false;
     }
   }

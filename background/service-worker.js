@@ -1770,6 +1770,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch(() => sendResponse({ ok: true }));
     return true;
   }
+  if (msg.type === 'origin-perm') {
+    (async () => {
+      try {
+        if (!chrome.permissions || !msg.origin) return sendResponse({ ok: true, granted: null });
+        const granted = await chrome.permissions.contains({ origins: [msg.origin] });
+        sendResponse({ ok: true, granted });
+      } catch {
+        sendResponse({ ok: true, granted: null });
+      }
+    })();
+    return true;
+  }
   if (msg.type === 'asr-ping') {
     (async () => {
       let settings = DEFAULTS;
