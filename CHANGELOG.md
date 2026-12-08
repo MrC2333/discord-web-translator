@@ -41,12 +41,22 @@
   - 顺带修了诊断里 `permOk` 一直是 `null` 的问题：`chrome.permissions` 在内容脚本里不存在，
     改成向后台查询
 
+- **修复面板里「开了却显示关了」**
+  - 原因：面板读初值用的是 `PANEL_DEFAULTS` 这张表，而新加的主播字幕 / 主播语音相关
+    7 个键（`subtitleEnabled`、`subtitleShowOriginal`、`subtitleAutoCC`、`speechEnabled`、
+    `asrBase`、`asrKey`、`asrModel`）没同步进去，打开面板时这些控件一律显示为「关」或空
+  - 现在 `loadPanelVals()` 同时合并 `DEFAULTS` 与 `PANEL_DEFAULTS`，任何一个键都不会漏
+- **修复「测试语音识别连接」看不出结果**
+  - 结果原本写在面板底部的状态行，容易滚出视野；现在直接显示在按钮下方，失败时还会 toast
+  - 测试前会先显示正在测的地址，地址没填也能立刻看出来
+
 ### 测试
 - `test/background.test.cjs`：48 → **53 项**（新增兜底路径：浏览器拒绝提示、缺少 tabId、成功交接、
   离屏失败上报、停止接口）
 - `tools/test-speech.cjs`：11 → **12 项**（新增「兜底回传的文字也能出字幕」）
-- `test/validate.cjs`：49 → **50 项**（新增 offscreen 文件、tab 音频源、音频回接扬声器、
-  兜底只在失败时触发、跨域判定、静音自愈、popup 入口、音量诊断）
+- `test/validate.cjs`：49 → **51 项**（新增 offscreen 文件、tab 音频源、音频回接扬声器、
+  兜底只在失败时触发、跨域判定、静音自愈、popup 入口、音量诊断、面板控件默认值完整性）
+- `tools/test-panel.cjs`：14 → **17 项**（新增开关是否反映真实设置的回归）
 
 ## [1.7.2] - 2026-12-07
 

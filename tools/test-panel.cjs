@@ -155,6 +155,58 @@ class CDP {
     })()`);
     record(!!(opened && opened.ok), '面板可打开');
 
+    // 1b) 开关必须反映真实设置（曾经因为 PANEL_DEFAULTS 漏项，开着却显示关了）
+    {
+      await cdp.eval(`(async () => {
+        await chrome.storage.sync.set({
+          speechEnabled: true,
+          subtitleEnabled: true,
+          subtitleAutoCC: false,
+          subtitleShowOriginal: true,
+        });
+        return true;
+      })()`);
+      await sleep(300);
+      // 关掉再打开，强制重新读一遍设置
+      await cdp.eval(`(async () => {
+        const fab = document.querySelector('.dxt-fab');
+        fab.click();
+        await new Promise((r) => setTimeout(r, 200));
+        fab.click();
+        await new Promise((r) => setTimeout(r, 600));
+        return true;
+      })()`);
+
+      const states = await cdp.eval(`(() => {
+        const out = {};
+        document.querySelectorAll('.dxt-p-check').forEach((cb) => {
+          if (cb.dataset.k) out[cb.dataset.k] = cb.checked;
+        });
+        return out;
+      })()`);
+      record(
+        !!states && states.speechEnabled === true,
+        '面板开关反映真实值（主播语音开）',
+        JSON.stringify({ speechEnabled: states && states.speechEnabled })
+      );
+      record(
+        !!states && states.subtitleEnabled === true,
+        '面板开关反映真实值（主播字幕开）',
+        JSON.stringify({ subtitleEnabled: states && states.subtitleEnabled })
+      );
+      record(
+        !!states && states.subtitleAutoCC === false,
+        '面板开关反映真实值（自动 CC 关）',
+        JSON.stringify({ subtitleAutoCC: states && states.subtitleAutoCC })
+      );
+      // 复原，避免影响后面的用例
+      await cdp.eval(`(async () => {
+        await chrome.storage.sync.set({ speechEnabled: false, subtitleEnabled: false, subtitleAutoCC: true });
+        return true;
+      })()`);
+    }
+
+
     // 1) 版本号
     const ver = await cdp.eval(`(() => {
       const el = document.querySelector('.dxt-p-ver');

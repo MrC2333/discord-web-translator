@@ -1114,6 +1114,46 @@ check('跨域媒体与静音自愈', () => {
   return '跨域直连兜底 + 静音自愈 + popup 入口';
 });
 
+check('面板控件用到的设置项都有默认值', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 面板控件的 key 是第二个参数；如果这个 key 不在默认值表里，
+  // 打开面板时就会显示成「关」或空（曾经的 bug：开了却显示关了）
+  const keys = new Set();
+  const patterns = [
+    /panelToggle\(\s*'[^']*'\s*,\s*'([A-Za-z0-9_]+)'/g,
+    /panelSelect\(\s*'[^']*'\s*,\s*'([A-Za-z0-9_]+)'/g,
+    /panelInput\(\s*'[^']*'\s*,\s*'([A-Za-z0-9_]+)'/g,
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(content))) keys.add(m[1]);
+  }
+  must(keys.size >= 10, '没解析到面板控件（正则可能失效）：' + keys.size);
+
+  // 默认值表：DEFAULTS 与 PANEL_DEFAULTS 两块
+  const grab = (name) => {
+    const i = content.indexOf('const ' + name + ' = {');
+    if (i < 0) return '';
+    const j = content.indexOf('\n  };', i);
+    return j < 0 ? '' : content.slice(i, j);
+  };
+  const merged = grab('DEFAULTS') + grab('PANEL_DEFAULTS');
+  must(merged.length > 200, '没解析到默认值表');
+
+  const missing = [];
+  for (const k of keys) {
+    if (!new RegExp('\\b' + k + '\\s*:').test(merged)) missing.push(k);
+  }
+  must(!missing.length, '这些面板控件没有默认值（会显示成「关了」）：' + missing.join(', '));
+
+  // 顺带确认 loadPanelVals 两层都并了
+  must(/\{\s*\.\.\.DEFAULTS,\s*\.\.\.PANEL_DEFAULTS\s*\}/.test(content),
+    'loadPanelVals 没有同时合并 DEFAULTS 与 PANEL_DEFAULTS');
+
+  return keys.size + ' 个控件全部有默认值';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

@@ -3448,6 +3448,14 @@
     youdaoAppSecret: '',
     libreUrl: '',
     libreKey: '',
+    // 主播字幕 / 主播语音：面板靠这张表读初值，漏了就会「开了却显示关了」
+    subtitleEnabled: false,
+    subtitleShowOriginal: true,
+    subtitleAutoCC: true,
+    speechEnabled: false,
+    asrBase: 'https://api.openai.com/v1',
+    asrKey: '',
+    asrModel: 'whisper-1',
   };
 
   let panelRoot = null;
@@ -3825,34 +3833,44 @@
     voice.appendChild(panelInput('语音识别模型', 'asrModel', 'whisper-1', 'text', '例如 whisper-1、whisper-large-v3。'));
 
     const pingRow = el('div', { cls: 'dxt-p-row' });
+    // 结果显示在按钮正下方，不用滚到面板底部找
+    const pingOut = el('p', { cls: 'dxt-p-hint', text: '' });
+    const setPing = (msg, kind) => {
+      pingOut.textContent = msg || '';
+      pingOut.style.color = kind === 'err' ? '#c62828' : kind === 'ok' ? '#2e7d32' : '';
+      panelStatus(msg || '', kind);
+    };
     const pingBtn = el('button', {
       cls: 'dxt-p-btn',
       type: 'button',
       text: '测试语音识别连接',
       onClick: async () => {
-        panelStatus('正在测试…');
+        const base = String(panelVals.asrBase || settings.asrBase || '').trim();
+        setPing('正在测试 ' + (base || '(未填写地址)') + ' …');
         await refreshOriginPerm();
         if (originPermState === false) {
-          const granted = await ensureOriginPermission(settings.asrBase);
+          setPing('没有权限访问该地址，正在申请…');
+          const granted = await ensureOriginPermission(base);
           originPermState = granted;
           if (!granted) {
-            panelStatus('需要授权访问该地址才能测试', 'err');
+            setPing('需要授权访问 ' + base + '（可到设置页保存一次触发授权）', 'err');
             return;
           }
         }
-        chrome.runtime.sendMessage({ type: 'asr-ping', base: settings.asrBase }, (r) => {
+        chrome.runtime.sendMessage({ type: 'asr-ping', base }, (r) => {
           void chrome.runtime.lastError;
           if (r && r.ok) {
             const dev = r.info && r.info.device ? '（' + r.info.device + '）' : '';
-            panelStatus('连接正常' + dev, 'ok');
+            setPing('连接正常' + dev, 'ok');
           } else {
-            panelStatus('连接失败：' + ((r && r.error) || '后台无响应'), 'err');
+            setPing('连接失败：' + ((r && r.error) || '后台无响应'), 'err');
           }
         });
       },
     });
     pingRow.appendChild(pingBtn);
     voice.appendChild(pingRow);
+    voice.appendChild(pingOut);
     body.appendChild(voice);
 
     const net = panelSection('网络与接口');
@@ -4119,11 +4137,14 @@
   }
 
   async function loadPanelVals() {
+    // 用 DEFAULTS 兜底：面板只维护自己关心的那几项，但新加的设置项如果忘了
+    // 同步到 PANEL_DEFAULTS，就会出现「明明开着却显示关了」。两层合并最稳。
+    const base = { ...DEFAULTS, ...PANEL_DEFAULTS };
     try {
-      const s = await chrome.storage.sync.get(PANEL_DEFAULTS);
-      panelVals = { ...PANEL_DEFAULTS, ...s };
+      const s = await chrome.storage.sync.get(base);
+      panelVals = { ...base, ...s };
     } catch {
-      panelVals = { ...PANEL_DEFAULTS };
+      panelVals = { ...base };
     }
   }
 
