@@ -2,6 +2,31 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.7.5] - 2026-12-09
+
+### 修复
+- **Fluxer 左侧频道列表会把语音频道里的用户名也翻译掉**
+  - 兜底路径扫侧边栏叶子节点时，语音频道的**参与者名字**正好是叶子节点，被当成频道名翻译
+  - 取文本用 `label.textContent`，参与者列表若在同一容器里就会一起被送进翻译
+  - 新增 `FLUXER_VOICE_PARTICIPANT` + `isFluxerVoiceParticipant()`，主路径 / 兜底 / 入口三处排除；
+    取文本改用 `fluxerChannelText()`（克隆后剔除参与者再读）
+- **保存设置后频道名一直翻不出来**
+  - `channelTranslate` 的处理在同批变更的 `generation++ / drainQueue` 之前发起请求，
+    当场被取消，失败又被写成终态 `skip`，永远不重试
+  - 改成变更后延后 80ms 扫描
+- **频道名翻译失败后不再重试**
+  - 失败改记 `fail` + 时间戳，轮询 8 秒冷却后重试；`skip` 只留给「本来就不该翻」的情况
+
+### 测试
+- 新增 `tools/test-fluxer-channels.cjs`：**7 项**
+  - 文字频道名被翻译、语音频道名被翻译
+  - 参与者名字没有被翻译、参与者列表里没有插入译文、译文里没有混入用户名
+- `test/validate.cjs`：53 → **54 项**（新增「频道名不碰语音参与者」：三处排除、
+  `fluxerChannelText` 克隆剔除、`dxtcFailAt` 重试、变更后延后扫描、mock 要有语音频道）
+- `test/mock-fluxer.html` 增加语音频道结构（`voice-group-head` 频道名 + `voice-group-body` 参与者）
+- `test/harness.js` 增加 `General Voice` / `Aqi` / `2080_Ti_11700K_32GB_DDR4` 等映射，
+  参与者一旦被误翻就能在断言里抓到
+
 ## [1.7.4] - 2026-12-09
 
 这一版是代码审查后的内部整理与三处真实缺陷修复，界面与功能不变。

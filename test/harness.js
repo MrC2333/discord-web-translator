@@ -8,6 +8,13 @@
     // —— 展示页截图用的真实译文 ——
     ['yeah same here', '我这边也一样', 'en'],
     ['same', '一样', 'en'],
+    // 频道名（应该被翻译）
+    ['General Voice', '语音一般', 'en'],
+    ['general', '综合', 'en'],
+    ['community-help', '社区帮助', 'en'],
+    // 语音频道参与者（绝对不该被翻译；一旦泄漏就能在断言里发现）
+    ['Aqi', '阿奇', 'en'],
+    ['2080_Ti_11700K_32GB_DDR4', '二零八零钛', 'en'],
     ['Hey everyone, welcome back to the stream', '大家好，欢迎回到直播间', 'en'],
     ['Hey everyone, welcome back to the stream. Today we are going to build a new base',
      '大家好，欢迎回到直播间。今天我们打算建一个新基地', 'en'],
@@ -165,7 +172,7 @@
       getURL: (p) => new URL('../' + p, document.baseURI).href,
       // 模拟 chrome.runtime.getManifest。版本号由 tools/sync-harness-version.cjs
       // 与 manifest.json 保持同步（validate.cjs 会校验两者一致）
-      getManifest: () => ({ version: '1.7.4', manifest_version: 3, name: 'mock' }),
+      getManifest: () => ({ version: '1.7.5', manifest_version: 3, name: 'mock' }),
       onMessage: {
         addListener: (fn) => {
           chromeShim._onMessage = fn;

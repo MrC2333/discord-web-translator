@@ -95,6 +95,23 @@
     <div data-flx="app.channel-item.channel-item-core.channel-item-core">
       <span class="hash">#</span><span data-flx="app.channel-item.channel-item-core.channel-item-label">中文频道</span>
     </div>
+
+    <!-- 语音频道：频道名在 head，参与者名字在 body。
+         参与者名字不是频道名，绝不能拿去翻译（线上曾经翻掉用户名） -->
+    <div class="cat">语音频道</div>
+    <div data-flx="app.channel-list-content.voice-group">
+      <div data-flx="app.channel-list-content.voice-group-head">
+        <span data-flx="app.channel-item.channel-item-core.channel-item-label">General Voice</span>
+      </div>
+      <div data-flx="app.channel-list-content.voice-group-body">
+        <div data-flx="app.voice-participant-item.participant-row.click">
+          <span data-flx="app.voice-participant-item.participant-name--2">Aqi</span>
+        </div>
+        <div data-flx="app.voice-participant-item.participant-row.click">
+          <span data-flx="app.voice-participant-item.participant-name--2">2080_Ti_11700K_32GB_DDR4</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="scroller" id="chat-pane">

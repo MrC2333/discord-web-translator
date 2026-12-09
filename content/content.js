@@ -40,6 +40,11 @@
   const FLUXER_CHANNEL_CORE = '[data-flx^="app.channel-item.channel-item-core.channel-item-core"]';
   // 兜底：data-flx 完全不存在时，按结构找侧边栏里的频道名
   const FLUXER_SIDEBAR = '[data-flx^="app.channel-list-content.channel-list-scroller"]';
+  // 语音频道里的「参与者」不是频道名。以前兜底扫描会把参与者名字当成频道名翻译，
+  // 结果用户名被翻掉。真实命名（线上诊断）：app.voice-participant-item.*、
+  // app.channel-list-content.voice-group-body（参与者都在 body 里，频道名在 head 里）。
+  const FLUXER_VOICE_PARTICIPANT =
+    '[data-flx*="voice-participant"], [data-flx*="voice-group-body"]';
   // Fluxer 论坛 / 帖子列表：卡片式布局（标题 + 摘要 + 作者 + 时间），
   // 不是 [data-flx-message-id] 消息行，所以需要单独处理。
   // 真实构建的命名无法离线验证，这里先按 data-flx 里含 post / thread / topic 找卡片，
@@ -1007,10 +1012,14 @@
         host.appendChild(span);
         item.dataset.dxtcState = 'done';
       } else {
-        item.dataset.dxtcState = 'skip';
+        // 请求没成功（被取消 / 超时 / 失败）→ 标成 fail，让轮询过一会儿重试。
+        // 以前这里也是 skip，而 skip 是终态，结果「保存设置后频道名永远翻不出来」。
+        item.dataset.dxtcState = 'fail';
+        item.dataset.dxtcFailAt = String(Date.now());
       }
     } catch {
-      item.dataset.dxtcState = 'skip';
+      item.dataset.dxtcState = 'fail';
+      item.dataset.dxtcFailAt = String(Date.now());
     }
   }
 
@@ -1262,9 +1271,46 @@
 
   /* ---------------- Fluxer 频道列表翻译 ---------------- */
 
+  /** 这个节点是不是语音频道的参与者（用户名 / 状态徽标），不该当频道名翻译 */
+  function isFluxerVoiceParticipant(el) {
+    if (!el || !el.closest) return false;
+    try {
+      return !!el.closest(FLUXER_VOICE_PARTICIPANT);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 取频道名文本。
+   * 不能直接用 label.textContent：有些版本把参与者列表塞在同一个容器里，
+   * 那样会把用户名一起送去翻译。这里克隆一份、去掉参与者节点和自家译文节点再取文字。
+   */
+  function fluxerChannelText(label) {
+    if (!label) return '';
+    let clone;
+    try {
+      clone = label.cloneNode(true);
+    } catch {
+      return '';
+    }
+    try {
+      clone.querySelectorAll(FLUXER_VOICE_PARTICIPANT).forEach((n) => n.remove());
+      clone.querySelectorAll('.' + CHANNEL_TRANS_CLS).forEach((n) => n.remove());
+      clone.querySelectorAll('[data-flx*="voice-participant"]').forEach((n) => n.remove());
+    } catch {
+      /* ignore */
+    }
+    return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   function fluxerChannelLabels() {
     const byFlx = Array.from(document.querySelectorAll(FLUXER_CHANNEL_LABEL)).filter(
-      (el) => (el.textContent || '').trim() && !el.closest('.' + CHANNEL_TRANS_CLS)
+      (el) =>
+        (el.textContent || '').trim() &&
+        !el.closest('.' + CHANNEL_TRANS_CLS) &&
+        // 语音频道的参与者名字不是频道名
+        !isFluxerVoiceParticipant(el)
     );
     if (byFlx.length) return byFlx;
 
@@ -1277,6 +1323,8 @@
         // 自家译文节点不能再当频道名（否则会翻译译文本身）
         if (el.classList && el.classList.contains(CHANNEL_TRANS_CLS)) continue;
         if (el.closest && el.closest('.' + CHANNEL_TRANS_CLS)) continue;
+        // 语音频道参与者（用户名 / 直播中徽标）一律跳过
+        if (isFluxerVoiceParticipant(el)) continue;
         const t = (el.textContent || '').trim();
         if (!t || t.length > 60) continue;
         // 排除分类标题（通常是大写且带折叠箭头）
@@ -1305,11 +1353,16 @@
       const labels = fluxerChannelLabels();
       if (!labels.length) return;
       const pending = labels.some((l) => {
-        const item =
-          l.closest(FLUXER_CHANNEL_CORE) || l.parentElement;
+        const item = l.closest(FLUXER_CHANNEL_CORE) || l.parentElement;
         if (!item) return false;
         if (item.querySelector('.' + CHANNEL_TRANS_CLS)) return false;
-        return item.dataset.dxtcState !== 'skip';
+        const st = item.dataset.dxtcState;
+        if (st === 'skip' || st === 'done') return false;
+        // 失败过的等冷却再试，别每 2 秒锤一次接口
+        if (st === 'fail') {
+          return Date.now() - Number(item.dataset.dxtcFailAt || 0) > 8000;
+        }
+        return true;
       });
       if (pending) fluxerChannelScan();
     }, 2000);
@@ -1323,7 +1376,12 @@
     if (item.querySelector('.' + CHANNEL_TRANS_CLS)) return;
     if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
 
-    const text = stripChannelTrans((label.textContent || '').trim());
+    // 参与者名字不是频道名，直接跳过
+    if (isFluxerVoiceParticipant(label)) {
+      item.dataset.dxtcState = 'skip';
+      return;
+    }
+    const text = stripChannelTrans(fluxerChannelText(label));
     if (!text || countLetters(text) < 2) {
       item.dataset.dxtcState = 'skip';
       return;
@@ -5102,8 +5160,13 @@
         // 频道列表翻译开关：关闭时清掉，开启时立即翻译
         if ('channelTranslate' in changes) {
           if (settings.channelTranslate) {
-            channelScan(true);
-            if (isFluxer()) fluxerChannelScan(true);
+            // 延后一拍：同一批设置变更后面还会 generation++ / drainQueue，
+            // 立刻发起的话请求会被当场取消，频道名就被标成 fail/skip 了
+            setTimeout(() => {
+              if (!alive || !settings.enabled || !settings.channelTranslate) return;
+              channelScan(true);
+              if (isFluxer()) fluxerChannelScan(true);
+            }, 80);
           } else {
             clearChannelTranslations();
             if (isFluxer()) clearFluxerChannelTranslations();

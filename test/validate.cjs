@@ -1257,6 +1257,41 @@ check('自定义下拉（弹窗 / 设置页）', () => {
   return '原生 select 隐藏 + 按钮浮层 + fillSelect 刷新';
 });
 
+check('Fluxer 频道名不碰语音参与者', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const mock = fs.readFileSync(path.join(ROOT, 'test/mock-fluxer.html'), 'utf8');
+
+  // 参与者常量 + 判定函数
+  must(/FLUXER_VOICE_PARTICIPANT/.test(content), '缺少语音参与者选择器常量');
+  must(/voice-participant/.test(content) && /voice-group-body/.test(content),
+    '参与者选择器没有覆盖 voice-participant / voice-group-body');
+  must(/function isFluxerVoiceParticipant\(/.test(content), '缺少 isFluxerVoiceParticipant');
+
+  // 主路径与兜底路径都要排除
+  const uses = (content.match(/isFluxerVoiceParticipant\(/g) || []).length;
+  must(uses >= 3, '排除参与者只在少数路径生效（应覆盖主路径/兜底/入口）：' + uses);
+
+  // 取文本要克隆后剔除参与者，不能直接用 textContent
+  must(/function fluxerChannelText\(/.test(content), '缺少 fluxerChannelText');
+  must(/cloneNode\(true\)/.test(content), 'fluxerChannelText 没有克隆节点');
+  must(!/stripChannelTrans\(\(label\.textContent/.test(content),
+    '仍在直接用 label.textContent（会把参与者名字一起翻）');
+
+  // 失败要可重试，不能永久 skip
+  must(/dxtcFailAt/.test(content), '频道翻译失败没有记录时间，无法重试');
+  must(/st === 'fail'/.test(content), '轮询没有重试 fail 的频道');
+  // 设置变更要延后一拍，避免被同一批的 drainQueue 取消
+  must(/setTimeout\(\(\) => \{[\s\S]{0,200}?fluxerChannelScan\(true\)/.test(content),
+    'channelTranslate 变更后没有延后扫描（会被 drainQueue 取消）');
+
+  // mock 要有语音频道与参与者
+  must(/voice-group-head/.test(mock), 'mock 缺少语音频道名');
+  must(/voice-participant-item/.test(mock), 'mock 缺少语音参与者');
+  must(fs.existsSync(path.join(ROOT, 'tools/test-fluxer-channels.cjs')), '缺少频道名回归脚本');
+
+  return '参与者排除 + 失败可重试 + 延后扫描';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
