@@ -227,6 +227,32 @@ class CDP {
       '频道译文里没有混入用户名',
       bad.length ? bad.join(' | ') : (state?.allTrans || []).length + ' 条译文都干净'
     );
+
+    // 换目标语言：旧频道译文必须被清掉重建。
+    // 用「节点身份」判断 —— 文本内容相同，只有重建过才不带标记。
+    await cdp.eval(`(() => {
+      document.querySelectorAll('.dxt-channel-trans').forEach((n) => { n.dataset.dxtOld = '1'; });
+      return true;
+    })()`);
+    await cdp.eval(`(async () => {
+      await chrome.storage.sync.set({ target: 'ja' });
+      return true;
+    })()`);
+    await sleep(3000);
+    const after = await cdp.eval(`(() => {
+      const all = Array.from(document.querySelectorAll('.dxt-channel-trans'));
+      return { total: all.length, stale: all.filter((n) => n.dataset.dxtOld === '1').length };
+    })()`);
+    record(
+      !!(after && after.total > 0),
+      '换目标语言后频道名重新翻译',
+      after ? after.total + ' 条' : '无'
+    );
+    record(
+      !!(after && after.stale === 0),
+      '换目标语言后旧频道译文被清掉（不残留旧语言）',
+      after ? '残留 ' + after.stale + ' 条' : '无'
+    );
   } catch (e) {
     record(false, 'Fluxer 频道名测试', e.message);
   } finally {

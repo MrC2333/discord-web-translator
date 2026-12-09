@@ -21,6 +21,9 @@
   // 频道列表（左侧栏）：Discord 用稳定的 data-list-item-id，类名是构建哈希不可用
   const CHANNEL_ITEM_SEL = '[data-list-item-id^="channels___"]';
   const CHANNEL_NAME_SEL = '[class*="name_"], [class*="channelName"]';
+  // 语音频道的成员列表：成员名不是频道名，不能拿去翻译
+  const DISCORD_VOICE_MEMBER =
+    '[class*="voiceUser"], [class*="voice-users"], [class*="voiceMember"], [class*="member_"]';
   const CHANNEL_TRANS_CLS = 'dxt-channel-trans';
   const TRANS_CLS = 'dxt-trans';
   const QUOTE_TRANS_CLS = 'dxt-quote-trans';
@@ -944,9 +947,14 @@
       if (!candidates.some((el) => el !== deepest && deepest.contains(el))) return deepest;
       return candidates[candidates.length - 1];
     }
-    // 兜底：跳过图标容器，找第一个有文字的元素
+    // 兜底：跳过图标容器，找第一个有文字的元素。
+    // 语音频道条目里会嵌成员列表，成员名同样是叶子节点 —— 必须排除，
+    // 否则会把用户名当频道名翻译（Fluxer 上就踩过这个坑）。
     for (const el of item.querySelectorAll('div, span')) {
-      if (el.children.length === 0 && (el.textContent || '').trim()) return el;
+      if (el.children.length !== 0) continue;
+      if (!(el.textContent || '').trim()) continue;
+      if (el.closest && el.closest(DISCORD_VOICE_MEMBER)) continue;
+      return el;
     }
     return null;
   }
@@ -2798,6 +2806,10 @@
     document.querySelectorAll('.' + TRANS_CLS).forEach((n) => n.remove());
     document.querySelectorAll('.' + QUOTE_TRANS_CLS).forEach((n) => n.remove());
     document.querySelectorAll('.' + EMBED_TRANS_CLS).forEach((n) => n.remove());
+    // 频道名译文也要清。否则换目标语言后旧译文还挂着，
+    // 而处理时看到「已有译文」就直接 return —— 频道名会永远停在旧语言。
+    clearChannelTranslations();
+    if (isFluxer()) clearFluxerChannelTranslations();
     document.querySelectorAll('[data-dxt-state]').forEach((n) => {
       delete n.dataset.dxtState;
       delete n.dataset.dxtFailAt;
