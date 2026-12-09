@@ -1043,9 +1043,19 @@ check('主播语音（抓页面音轨 → ASR → 字幕条）', () => {
   // 必须是「页面内失败才兜底」，不能一上来就抓整页音频
   must(/const fallback = await startTabSpeech\(\)/.test(content), '页面内接管失败时没有走兜底');
   must(/needInvoke/.test(sw), '没有处理「浏览器要求用户先操作扩展」这种失败');
-  // 抓到的声音要放回去，否则用户听不到
-  must(/src\.connect\(node\);\s*\n\s*node\.connect\(ctx\.destination\);/.test(content),
-    '取到音轨后没有接回扬声器');
+  // 抓到的声音要放回去，否则用户听不到（首次接管时接一次扬声器）
+  must(/src\.connect\(ctx\.destination\)/.test(content), '首次接管时没有把音频接回扬声器');
+  // 采集节点要接在音频源上
+  must(/speechSrc\.connect\(node\)/.test(content), '采集节点没有接到音频源上');
+  // 关掉开关时不能关 AudioContext：一个媒体元素只能建一次 MediaElementSource，
+  // 关掉会让它彻底静音，而且下次没法再接管
+  must(/async function stopSpeech\(\)[\s\S]{0,400}?detachSpeechNode\(\);/.test(content),
+    'stopSpeech 没有走 detachSpeechNode');
+  must(!/async function stopSpeech\(\)[\s\S]{0,600}?speechCtx\.close\(\)/.test(content),
+    'stopSpeech 里关了 AudioContext（会导致媒体静音且无法再次接管）');
+  // 复用同一个元素的音频图
+  must(/const reusable = speechCtx && speechSrc && speechMedia === el/.test(content),
+    '没有复用已有的音频图（同一元素无法二次 createMediaElementSource）');
 
   // 后台按 OpenAI /audio/transcriptions 约定发请求
   must(/audio\/transcriptions/.test(sw), '后台没有调用 /audio/transcriptions');
@@ -1131,27 +1141,120 @@ check('面板控件用到的设置项都有默认值', () => {
   }
   must(keys.size >= 10, '没解析到面板控件（正则可能失效）：' + keys.size);
 
-  // 默认值表：DEFAULTS 与 PANEL_DEFAULTS 两块
-  const grab = (name) => {
-    const i = content.indexOf('const ' + name + ' = {');
-    if (i < 0) return '';
-    const j = content.indexOf('\n  };', i);
-    return j < 0 ? '' : content.slice(i, j);
-  };
-  const merged = grab('DEFAULTS') + grab('PANEL_DEFAULTS');
-  must(merged.length > 200, '没解析到默认值表');
+  // 默认值只有一处定义：shared/settings.js
+  const shared = require(path.join(ROOT, 'shared', 'settings.js')).DEFAULTS;
+  must(shared && Object.keys(shared).length >= 25, 'shared/settings.js 的默认值太少');
 
   const missing = [];
   for (const k of keys) {
-    if (!new RegExp('\\b' + k + '\\s*:').test(merged)) missing.push(k);
+    if (!(k in shared)) missing.push(k);
   }
   must(!missing.length, '这些面板控件没有默认值（会显示成「关了」）：' + missing.join(', '));
 
   // 顺带确认 loadPanelVals 两层都并了
-  must(/\{\s*\.\.\.DEFAULTS,\s*\.\.\.PANEL_DEFAULTS\s*\}/.test(content),
-    'loadPanelVals 没有同时合并 DEFAULTS 与 PANEL_DEFAULTS');
+  // 现在只有一张默认值表，不该再有 PANEL_DEFAULTS
+  must(!/PANEL_DEFAULTS/.test(content), 'content.js 里还残留 PANEL_DEFAULTS（应该只剩 DEFAULTS）');
 
   return keys.size + ' 个控件全部有默认值';
+});
+
+check('设置默认值只有一处定义（shared/settings.js）', () => {
+  const shared = require(path.join(ROOT, 'shared', 'settings.js')).DEFAULTS;
+  const keys = Object.keys(shared);
+  must(keys.length >= 25, '默认值键数偏少：' + keys.length);
+  // 值类型合理：布尔 / 字符串
+  for (const k of keys) {
+    const v = shared[k];
+    must(
+      typeof v === 'boolean' || typeof v === 'string',
+      '默认值类型异常：' + k + ' = ' + typeof v
+    );
+  }
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  const optionsJs = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
+  const popupJs = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+  const optionsHtml = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  const popupHtml = fs.readFileSync(path.join(ROOT, 'popup/popup.html'), 'utf8');
+
+  // 四个消费方都不许再抄一份默认值
+  const literal = /const DEFAULTS = \{\s*\n\s*enabled:/;
+  must(!literal.test(content), 'content.js 又抄了一份默认值');
+  must(!literal.test(sw), 'service-worker.js 又抄了一份默认值');
+  must(!literal.test(optionsJs), 'options.js 又抄了一份默认值');
+  must(!literal.test(popupJs), 'popup.js 又抄了一份默认值');
+
+  // 都要引用 DXT_DEFAULTS
+  must(/window\.DXT_DEFAULTS/.test(content), 'content.js 没有引用 DXT_DEFAULTS');
+  must(!/PANEL_DEFAULTS/.test(content), 'content.js 还有第二张默认值表 PANEL_DEFAULTS');
+  must(/window\.DXT_DEFAULTS/.test(optionsJs), 'options.js 没有引用 DXT_DEFAULTS');
+  must(/window\.DXT_DEFAULTS/.test(popupJs), 'popup.js 没有引用 DXT_DEFAULTS');
+  must(/DXT_DEFAULTS/.test(sw), 'service-worker.js 没有引用 DXT_DEFAULTS');
+
+  // 加载顺序：settings.js 必须在消费方之前
+  for (const cs of manifest.content_scripts || []) {
+    const js = cs.js || [];
+    if (!js.includes('content/content.js')) continue;
+    const si = js.indexOf('shared/settings.js');
+    const ci = js.indexOf('content/content.js');
+    must(si >= 0, 'manifest 的 content_scripts 没有加载 shared/settings.js');
+    must(si < ci, 'shared/settings.js 必须在 content.js 之前加载');
+  }
+  must(/shared\/settings\.js[\s\S]{0,80}options\.js/.test(optionsHtml), 'options.html 里 settings.js 没排在 options.js 之前');
+  must(/shared\/settings\.js[\s\S]{0,80}popup\.js/.test(popupHtml), 'popup.html 里 settings.js 没排在 popup.js 之前');
+
+  // 所有 mock 页也要加载，否则内容脚本拿不到默认值
+  const dir = path.join(ROOT, 'test');
+  const missMock = fs
+    .readdirSync(dir)
+    .filter((f) => /^mock-.*\.html$/.test(f))
+    .filter((f) => !/shared\/settings\.js/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  must(!missMock.length, '这些模拟页没加载 shared/settings.js：' + missMock.join(', '));
+
+  return keys.length + ' 个默认值，四处共用';
+});
+
+check('自定义下拉（弹窗 / 设置页）', () => {
+  const js = fs.readFileSync(path.join(ROOT, 'shared/select.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'shared/select.css'), 'utf8');
+  const popupHtml = fs.readFileSync(path.join(ROOT, 'popup/popup.html'), 'utf8');
+  const optionsHtml = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  const popupJs = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+  const optionsJs = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+
+  // 组件存在，且真的把原生 select 藏起来、用按钮 + 浮层替代
+  must(/DXT_SELECT/.test(js), 'shared/select.js 没有导出 DXT_SELECT');
+  must(/dxts-native/.test(js) && /display: none/.test(css), '原生 select 没有被隐藏');
+  must(/dxts-btn/.test(js) && /dxts-menu/.test(js), '缺少按钮或浮层');
+  // 观感要和面板一致：14px 圆角 + 半透明白底
+  must(/border-radius: 14px/.test(css), '浮层不是 14px 圆角');
+  must(/rgba\(255, 255, 255, 0\.86\)/.test(css), '浮层不是半透明白底');
+  must(/backdrop-filter/.test(css), '浮层没有毛玻璃');
+
+  // 两个页面都要加载，且脚本排在自己的 js 之前
+  for (const [name, html, own] of [
+    ['popup.html', popupHtml, 'popup.js'],
+    ['options.html', optionsHtml, 'options.js'],
+  ]) {
+    must(/shared\/select\.css/.test(html), name + ' 没有引入 select.css');
+    const i = html.indexOf('shared/select.js');
+    const j = html.indexOf('src="' + own + '"');
+    must(i >= 0, name + ' 没有引入 select.js');
+    must(j > i, name + ' 里 select.js 必须排在自己的 js 之前');
+  }
+
+  // fillSelect 之后必须刷新按钮文字
+  must(/DXT_SELECT\.refreshAll\(\)/.test(popupJs), 'popup.js 的 fillSelect 没有刷新自定义下拉');
+  must(/DXT_SELECT\.refreshAll\(\)/.test(optionsJs), 'options.js 的 fillSelect 没有刷新自定义下拉');
+
+  // 面板滚动条：必须显式写回 auto，否则会被页面继承的 scrollbar-width 带跑
+  must(/scrollbar-width: auto/.test(content), '面板没有把 scrollbar-width 显式改回 auto');
+  must(/\.dxt-p-menu::-webkit-scrollbar/.test(content), '下拉浮层没有细滚动条样式');
+
+  return '原生 select 隐藏 + 按钮浮层 + fillSelect 刷新';
 });
 
 check('四处版本号与 manifest 一致', () => {

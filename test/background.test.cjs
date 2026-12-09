@@ -190,6 +190,16 @@ globalThis.fetch = async (url, options = {}) => {
 };
 
 /* ---------- 加载被测试的 service worker ---------- */
+// service-worker.js 会用 importScripts 加载 shared/ 下的公共脚本，
+// Node 里没有这个 API，这里补一个能真的读文件的桩
+globalThis.importScripts = (...paths) => {
+  for (const p of paths) {
+    const rel = String(p).replace(/^\/+/, '');
+    const full = path.join(__dirname, '..', rel);
+    (0, eval)(fs.readFileSync(full, 'utf8'));
+  }
+};
+
 const code = fs.readFileSync(path.join(__dirname, '..', 'background', 'service-worker.js'), 'utf8');
 eval(code);
 const T = globalThis.__DXT_TEST__;

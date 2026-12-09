@@ -188,7 +188,158 @@ async function httpJson(url) {
       throw new Error('扩展 ID 计算不匹配，无法打开设置页: ' + id);
     }
     record(info.hasForm && info.hasLangs, '扩展设置页可加载', info.title + ' [' + info.providerOpts.join(' / ') + ']');
+
+    // 1a) 设置页的默认值来自 shared/settings.js，必须真的渲染出来
+    const defaults = await cdp.eval(`(() => {
+      const v = (id) => { const el = document.getElementById(id); return el ? el.value : '(missing)'; };
+      return {
+        hasShared: !!window.DXT_DEFAULTS,
+        count: window.DXT_DEFAULTS ? Object.keys(window.DXT_DEFAULTS).length : 0,
+        llmBase: v('llmBase'),
+        asrBase: v('asrBase'),
+        asrModel: v('asrModel'),
+        target: v('target'),
+      };
+    })()`);
+    record(
+      !!defaults && defaults.hasShared && defaults.count >= 25,
+      '设置页拿到共享默认值',
+      defaults ? defaults.count + ' 项' : '无'
+    );
+    record(
+      !!defaults && defaults.llmBase === 'https://api.deepseek.com/v1',
+      '设置页渲染出默认接口地址',
+      defaults ? defaults.llmBase : '无'
+    );
+    record(
+      !!defaults && defaults.asrBase === 'https://api.openai.com/v1' && defaults.asrModel === 'whisper-1',
+      '设置页渲染出默认语音识别配置',
+      defaults ? defaults.asrBase + ' / ' + defaults.asrModel : '无'
+    );
     await sleep(900); // 等一帧渲染完成再截图
+    // 1a2) 设置页配色必须和页内悬浮面板一致（白底 + 角色水印 + 扁平分区 + 圆形开关）
+    const optStyle = await cdp.eval(`(() => {
+      const cs = (el, p) => (el ? getComputedStyle(el)[p] : '');
+      const card = document.querySelector('.card');
+      const sw = document.querySelector('.slider');
+      const logo = document.querySelector('.logo');
+      const h2 = document.querySelector('.card h2');
+      return {
+        bg: cs(document.body, 'backgroundColor'),
+        color: cs(document.body, 'color'),
+        scheme: cs(document.body, 'colorScheme'),
+        watermark: getComputedStyle(document.body, '::before').backgroundImage,
+        cardBg: cs(card, 'backgroundColor'),
+        cardBorder: cs(card, 'borderTopWidth'),
+        h2Transform: cs(h2, 'textTransform'),
+        switchW: cs(sw, 'width'),
+        switchRadius: cs(sw, 'borderRadius'),
+        switchBg: cs(sw, 'backgroundColor'),
+        logoImg: cs(logo, 'backgroundImage'),
+      };
+    })()`);
+    record(!!(optStyle && optStyle.bg === 'rgb(255, 255, 255)'), '设置页是白底', optStyle && optStyle.bg);
+    record(
+      !!(optStyle && /panel-bg\.png/.test(optStyle.watermark || '')),
+      '设置页有角色水印',
+      optStyle ? String(optStyle.watermark).slice(0, 60) : '无'
+    );
+    record(
+      !!(optStyle && optStyle.cardBg === 'rgba(0, 0, 0, 0)' && optStyle.h2Transform === 'uppercase'),
+      '设置页分区改为扁平（无卡片底色 + 大写小标题）',
+      optStyle ? optStyle.cardBg + ' / ' + optStyle.h2Transform : '无'
+    );
+    record(
+      !!(optStyle && optStyle.switchRadius === '50%' && optStyle.switchW === '15px'),
+      '设置页开关是圆形（和面板一致）',
+      optStyle ? optStyle.switchW + ' ' + optStyle.switchRadius : '无'
+    );
+    record(
+      !!(optStyle && /panel-logo\.png/.test(optStyle.logoImg || '')),
+      '设置页头像是角色图',
+      optStyle ? String(optStyle.logoImg).slice(0, 50) : '无'
+    );
+    // 1a3) 下拉必须换成自定义的（原生 select 隐藏，按钮 + 圆角浮层）
+    const selState = await cdp.eval(`(() => {
+      const native = document.getElementById('target');
+      const wrap = native ? native.closest('.dxts') : null;
+      const btn = wrap ? wrap.querySelector('.dxts-btn') : null;
+      return {
+        hasWrap: !!wrap,
+        nativeDisplay: native ? getComputedStyle(native).display : '',
+        btnText: btn ? btn.textContent.trim() : '',
+        btnH: btn ? getComputedStyle(btn).height : '',
+        btnW: btn ? Math.round(btn.getBoundingClientRect().width) : 0,
+      };
+    })()`);
+    record(!!(selState && selState.hasWrap), '设置页下拉已换成自定义控件', selState ? '包装=' + selState.hasWrap : '无');
+    record(
+      !!(selState && selState.nativeDisplay === 'none'),
+      '设置页原生 select 已隐藏',
+      selState ? selState.nativeDisplay : '无'
+    );
+    record(
+      !!(selState && /简体中文/.test(selState.btnText) && selState.btnH === '32px' && selState.btnW >= 200),
+      '设置页下拉按钮显示当前值且尺寸正常',
+      selState ? selState.btnText + ' / ' + selState.btnH + ' / ' + selState.btnW + 'px' : '无'
+    );
+
+    const selOpen = await cdp.eval(`(async () => {
+      const wrap = document.getElementById('target').closest('.dxts');
+      wrap.querySelector('.dxts-btn').click();
+      await new Promise((r) => setTimeout(r, 150));
+      const menu = document.querySelector('.dxts-menu');
+      const cs = menu ? getComputedStyle(menu) : null;
+      return {
+        open: !!menu && !menu.hidden,
+        radius: cs ? cs.borderRadius : '',
+        bg: cs ? cs.backgroundColor : '',
+        opts: menu ? menu.querySelectorAll('.dxts-opt').length : 0,
+      };
+    })()`);
+    record(
+      !!(selOpen && selOpen.open && selOpen.opts > 5),
+      '设置页下拉浮层能展开',
+      selOpen ? selOpen.opts + ' 个选项' : '无'
+    );
+    record(
+      !!(selOpen && selOpen.radius === '14px' && /rgba\(255, 255, 255/.test(selOpen.bg || '')),
+      '设置页下拉浮层是圆角半透明（和面板一致）',
+      selOpen ? selOpen.radius + ' / ' + selOpen.bg : '无'
+    );
+
+    const selPick = await cdp.eval(`(async () => {
+      const native = document.getElementById('target');
+      const before = native.value;
+      const items = Array.from(document.querySelectorAll('.dxts-opt'));
+      const idx = items.findIndex((el) => el.textContent.trim() === 'English');
+      const pick = idx >= 0 ? idx : items.length - 1;
+      items[pick].click();
+      await new Promise((r) => setTimeout(r, 200));
+      const closed = !document.querySelector('.dxts-menu');
+      // 设置页是点「保存」才落库，这里走完整链路
+      document.getElementById('saveBtn').click();
+      await new Promise((r) => setTimeout(r, 600));
+      return {
+        before,
+        after: native.value,
+        closed,
+        saved: (await chrome.storage.sync.get('target')).target,
+      };
+    })()`);
+    record(
+      !!(selPick && selPick.after === 'en' && selPick.before !== 'en'),
+      '设置页下拉选值会写回原生 select',
+      selPick ? selPick.before + ' → ' + selPick.after : '无'
+    );
+    record(
+      !!(selPick && selPick.closed && selPick.saved === 'en'),
+      '设置页下拉选完即收起并保存',
+      selPick ? 'closed=' + selPick.closed + ' saved=' + selPick.saved : '无'
+    );
+    // 复原，避免影响后面的用例
+    await cdp.eval(`(async () => { await chrome.storage.sync.set({ target: 'zh-CN' }); return true; })()`);
+
     await cdp.screenshot(path.join(__dirname, 'shot-options.png'));
 
     // 1b) 更新检查：真实 GitHub API + 弹窗卡片
@@ -236,6 +387,95 @@ async function httpJson(url) {
             };
           })()`
         );
+        // 弹窗配色也要和面板一致
+        const popStyle = await popupTarget.eval(`(() => {
+          const cs = (el, p) => (el ? getComputedStyle(el)[p] : '');
+          const sw = document.querySelector('.slider');
+          const logo = document.querySelector('.logo');
+          return {
+            bg: cs(document.body, 'backgroundColor'),
+            color: cs(document.body, 'color'),
+            watermark: getComputedStyle(document.body, '::before').backgroundImage,
+            switchW: cs(sw, 'width'),
+            switchRadius: cs(sw, 'borderRadius'),
+            logoImg: cs(logo, 'backgroundImage'),
+            headBorder: cs(document.querySelector('.head'), 'borderBottomWidth'),
+          };
+        })()`);
+        record(!!(popStyle && popStyle.bg === 'rgb(255, 255, 255)'), '弹窗是白底', popStyle && popStyle.bg);
+        record(
+          !!(popStyle && /panel-bg\.png/.test(popStyle.watermark || '')),
+          '弹窗有角色水印',
+          popStyle ? String(popStyle.watermark).slice(0, 60) : '无'
+        );
+        record(
+          !!(popStyle && popStyle.switchRadius === '50%' && popStyle.switchW === '15px'),
+          '弹窗开关是圆形（和面板一致）',
+          popStyle ? popStyle.switchW + ' ' + popStyle.switchRadius : '无'
+        );
+        record(
+          !!(popStyle && /panel-logo\.png/.test(popStyle.logoImg || '')),
+          '弹窗头像是角色图',
+          popStyle ? String(popStyle.logoImg).slice(0, 50) : '无'
+        );
+        // 弹窗的下拉同样要是自定义的
+        const popSel = await popupTarget.eval(`(async () => {
+          const native = document.getElementById('provider');
+          const wrap = native ? native.closest('.dxts') : null;
+          const btn = wrap ? wrap.querySelector('.dxts-btn') : null;
+          if (!btn) return { hasWrap: !!wrap };
+          const text = btn.textContent.trim();
+          btn.click();
+          await new Promise((r) => setTimeout(r, 150));
+          const menu = document.querySelector('.dxts-menu');
+          const cs = menu ? getComputedStyle(menu) : null;
+          // 必须先取值：下面点选项会把浮层从 DOM 移除，之后再读样式就是空的
+          const radius = cs ? cs.borderRadius : '';
+          const opts = menu ? menu.querySelectorAll('.dxts-opt').length : 0;
+          // 选一个非当前项，验证写回
+          const before = native.value;
+          let after = before;
+          if (menu) {
+            const items = Array.from(menu.querySelectorAll('.dxts-opt'));
+            const pick = items.find((el) => el.textContent.trim() === 'Google 翻译');
+            if (pick) pick.click();
+            await new Promise((r) => setTimeout(r, 150));
+            after = native.value;
+          }
+          return {
+            hasWrap: true,
+            nativeDisplay: getComputedStyle(native).display,
+            btnText: text,
+            open: opts > 5,
+            radius,
+            opts,
+            before,
+            after,
+          };
+        })()`);
+        record(!!(popSel && popSel.hasWrap), '弹窗下拉已换成自定义控件');
+        record(
+          !!(popSel && popSel.nativeDisplay === 'none' && /自动/.test(popSel.btnText || '')),
+          '弹窗下拉按钮显示当前值',
+          popSel ? popSel.btnText : '无'
+        );
+        record(
+          !!(popSel && popSel.open && popSel.radius === '14px'),
+          '弹窗下拉浮层圆角展开',
+          popSel ? popSel.opts + ' 项 / ' + popSel.radius : '无'
+        );
+        record(
+          !!(popSel && popSel.after === 'google' && popSel.before !== 'google'),
+          '弹窗下拉选值会写回原生 select',
+          popSel ? popSel.before + ' → ' + popSel.after : '无'
+        );
+
+        try {
+          await popupTarget.screenshot(path.join(__dirname, 'shot-popup.png'));
+        } catch {
+          /* 截图失败不影响断言 */
+        }
+
         record(
           !!(card && card.visible && /99\.0\.0/.test(card.title) && /测试更新说明/.test(card.notes)),
           '弹窗更新卡片（版本 + 更新内容）',

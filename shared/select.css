@@ -1,0 +1,136 @@
+/* 自定义下拉：让弹窗/设置页的选择器和页内悬浮面板长得一样
+ *
+ * 原生 <select> 的展开列表由操作系统绘制，圆角、半透明、悬停色都改不了，
+ * 所以这里把原生 select 隐藏起来（保留它的 value / options / change，
+ * 既有代码完全不用改），在旁边放一个按钮 + 浮层，双向同步。
+ */
+
+.dxts {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* 原生 select 只当数据源用，不显示 */
+.dxts > .dxts-native {
+  display: none !important;
+}
+
+.dxts-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 150px;
+  /* 高度和原来的原生 select 一致，避免布局跳动 */
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid #c9ccd2;
+  border-radius: 6px;
+  background: transparent;
+  color: #1f2023;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dxts-btn:hover {
+  border-color: #5865f2;
+}
+
+.dxts-btn:focus-visible {
+  border-color: #5865f2;
+  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.28);
+}
+
+.dxts-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.dxts-caret {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.55;
+  transition: transform 0.15s ease;
+}
+
+.dxts-btn[aria-expanded='true'] .dxts-caret {
+  transform: rotate(180deg);
+}
+
+/* 展开的选项浮层：圆润 + 半透明毛玻璃，和面板的下拉一致 */
+.dxts-menu {
+  position: fixed;
+  z-index: 2147483007;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.2);
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font: 12.5px/1.4 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  color: #1f2023;
+}
+
+/* 浮层自己的滚动条也要细，否则又会冒出系统滚动条 */
+.dxts-menu {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.dxts-menu::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dxts-menu::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 4px 0;
+}
+
+.dxts-menu::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.26);
+  border-radius: 999px;
+}
+
+.dxts-menu::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.44);
+}
+
+.dxts-menu::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.dxts-opt {
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.12s ease;
+}
+
+.dxts-opt:hover {
+  background: rgba(88, 101, 242, 0.12);
+}
+
+.dxts-opt.is-active {
+  background: rgba(88, 101, 242, 0.18);
+  font-weight: 600;
+}

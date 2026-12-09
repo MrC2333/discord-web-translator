@@ -155,6 +155,37 @@ class CDP {
     })()`);
     record(!!(opened && opened.ok), '面板可打开');
 
+    // 0b) 面板滚动条不能被页面继承的 scrollbar-width 带跑
+    //     Chrome 121+ 只要看到 scrollbar-width 不是 auto，就忽略 ::-webkit-scrollbar，
+    //     结果是面板里冒出带上下箭头的系统滚动条（以前就踩过）
+    {
+      const sb = await cdp.eval(`(async () => {
+        document.documentElement.style.scrollbarWidth = 'thin';
+        document.documentElement.style.scrollbarColor = 'red blue';
+        await new Promise((r) => setTimeout(r, 60));
+        const body = document.querySelector('.dxt-p-body');
+        const out = {
+          page: getComputedStyle(document.documentElement).scrollbarWidth,
+          panel: body ? getComputedStyle(body).scrollbarWidth : '',
+          panelColor: body ? getComputedStyle(body).scrollbarColor : '',
+        };
+        document.documentElement.style.scrollbarWidth = '';
+        document.documentElement.style.scrollbarColor = '';
+        return out;
+      })()`);
+      record(
+        !!(sb && sb.page === 'thin'),
+        '模拟页面设置 scrollbar-width=thin',
+        sb ? sb.page : '无'
+      );
+      record(
+        !!(sb && sb.panel === 'auto'),
+        '面板滚动条不受页面 scrollbar-width 影响',
+        sb ? 'panel=' + sb.panel + ' color=' + sb.panelColor : '无'
+      );
+    }
+
+
     // 1b) 开关必须反映真实设置（曾经因为 PANEL_DEFAULTS 漏项，开着却显示关了）
     {
       await cdp.eval(`(async () => {

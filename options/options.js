@@ -1,38 +1,8 @@
 /* Discord 外语翻译器 — 设置页逻辑 */
 'use strict';
 
-const DEFAULTS = {
-  enabled: true,
-  target: 'zh-CN',
-  provider: 'auto',
-  llmBase: 'https://api.deepseek.com/v1',
-  llmKey: '',
-  llmModel: 'deepseek-chat',
-  hunyuanKey: '',
-  hunyuanModel: 'hunyuan-lite',
-  deeplKey: '',
-  youdaoAppKey: '',
-  youdaoAppSecret: '',
-  libreUrl: '',
-  libreKey: '',
-  googleUrl: '',
-  showFab: true,
-  fabSnap: true,
-  skipSameLang: true,
-  selectionTranslate: true,
-  selectionAuto: false,
-  outgoingEnabled: false,
-  outgoingTarget: 'en',
-  outgoingKeepOriginal: false,
-  channelTranslate: false,
-  subtitleEnabled: false,
-  subtitleShowOriginal: true,
-  subtitleAutoCC: true,
-  speechEnabled: false,
-  asrBase: 'https://api.openai.com/v1',
-  asrKey: '',
-  asrModel: 'whisper-1',
-};
+// 设置默认值来自 shared/settings.js（全项目唯一来源）
+const DEFAULTS = { ...window.DXT_DEFAULTS };
 
 const $ = (id) => document.getElementById(id);
 const CACHE_KEY = 'dxt_cache_v1';
@@ -46,6 +16,8 @@ function fillSelect(sel, items, value) {
     sel.appendChild(opt);
   }
   sel.value = value;
+  // 原生 select 已隐藏，让自定义下拉的按钮文字跟上新值
+  if (window.DXT_SELECT) window.DXT_SELECT.refreshAll();
 }
 
 function setResult(el, text, kind) {

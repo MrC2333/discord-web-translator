@@ -1,7 +1,7 @@
 # Edge Add-ons · Store listing copy (English)
 
 > Paste-ready text for the Partner Center form. The bracketed notes are for you, not for the form.
-> Matches extension version 1.7.3.
+> Matches extension version 1.7.4.
 
 ---
 

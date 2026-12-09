@@ -147,7 +147,7 @@ node tools/pack-store.cjs --store-url "https://microsoftedge.microsoft.com/addon
 `--store-url` 会写进 `shared/build.js` 的 `storeUrl`，商店版弹窗里点「检查更新」就直接打开这个页面。
 
 > 已经上架的版本不需要重新提交就能自动更新，但**回填 storeUrl 这个动作需要重新提一次包**才会生效。
-> 所以更省事的做法是：第一次上架时先不填，等拿到 URL 再发 1.7.3。
+> 所以更省事的做法是：第一次上架时先不填，等拿到 URL 再发 1.7.4。
 
 ---
 

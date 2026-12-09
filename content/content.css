@@ -582,6 +582,12 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1 1 auto;
+  /* 关键：scrollbar-width 是可继承属性。页面（YouTube / Discord 等）如果给 html
+     设了 thin，面板会继承到，而 Chrome 121+ 一看到非 auto 值就直接忽略下面的
+     ::-webkit-scrollbar 规则 —— 结果面板里冒出带上下箭头的系统滚动条。
+     这里显式改回 auto，把绘制权交还给下面的伪元素。 */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 }
 
 /* 滚动条：细、半透明（WebKit / Chromium）。
@@ -757,6 +763,35 @@
   overscroll-behavior: contain;
   font: 12.5px/1.4 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
   color: #1f2023;
+  /* 同上：防止继承页面的 scrollbar-width 导致系统滚动条 */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+/* 浮层自己的滚动条也画细 */
+.dxt-p-menu::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dxt-p-menu::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 4px 0;
+}
+
+.dxt-p-menu::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.22);
+  border-radius: 999px;
+}
+
+.dxt-p-menu::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
+.dxt-p-menu::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .dxt-p-menu[hidden] {

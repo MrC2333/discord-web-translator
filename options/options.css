@@ -1,12 +1,16 @@
+/* 配色对齐页内悬浮面板：白底 + 角色水印 + 紫色强调 */
 :root {
-  color-scheme: dark;
-  --bg: #1e1f22;
-  --card: #2b2d31;
-  --line: #3f4147;
-  --text: #f2f3f5;
-  --muted: #949ba4;
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg2: #f2f3f5;
+  --card: #ffffff;
+  --line: #e6e8eb;
+  --line-strong: #d6d9de;
+  --field-line: #c9ccd2;
+  --text: #1f2023;
+  --muted: #6b7280;
   --blurple: #5865f2;
-  --green: #57f287;
+  --green: #3ba55d;
   --red: #f23f43;
 }
 
@@ -254,4 +258,151 @@ body {
 
 .save-hint.err {
   color: var(--red);
+}
+
+/* ==========================================================================
+   浅色主题：对齐页内悬浮面板
+   白底 + 角色水印 + 扁平分区 + 圆形开关（空心 / 实心紫）
+   ========================================================================== */
+
+body {
+  background: #ffffff;
+  color: #1f2023;
+}
+
+/* 角色水印：固定在视口中央，上下淡出，不挡点击 */
+body::before {
+  content: '';
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(560px, 92vw);
+  height: min(440px, 62vh);
+  transform: translate(-50%, -50%);
+  background: url('../icons/panel-bg.png') center / contain no-repeat;
+  opacity: 0.18;
+  pointer-events: none;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 18%,
+    #000 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 72%, transparent 100%);
+}
+
+.page {
+  position: relative;
+  z-index: 1;
+}
+
+.head {
+  border-bottom: 1px solid #e6e8eb;
+  padding-bottom: 14px;
+}
+
+/* 头像换成角色图 */
+.logo {
+  border-radius: 50%;
+  background: url('../icons/panel-logo.png') center / cover no-repeat, #e8efff;
+  color: transparent;
+  font-size: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+/* 卡片改成扁平分区：去掉底和边框，用上边框分隔，和面板一致 */
+.card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid #e6e8eb;
+  padding: 6px 0 10px;
+  margin-bottom: 6px;
+}
+
+.card:first-of-type {
+  border-top: none;
+}
+
+/* 分区标题：小号大写灰字 */
+.card h2 {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.row {
+  padding: 6px 0;
+}
+
+.row .label {
+  color: #2e3138;
+  font-size: 12.5px;
+}
+
+/* 输入框透明底，让水印透出来 */
+.row select,
+.row input[type='url'],
+.row input[type='text'],
+.row input[type='password'] {
+  background: transparent;
+  border-color: #c9ccd2;
+  color: #1f2023;
+}
+
+.row select:focus,
+.row input:focus {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--blurple);
+}
+
+.hint {
+  color: #6b7280;
+}
+
+.hint code {
+  background: #f2f3f5;
+}
+
+/* 开关做成圆形：未开启空心，开启实心紫 */
+.switch {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+}
+
+.slider {
+  background: transparent;
+  border: 1.5px solid #c9ccd2;
+  border-radius: 50%;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.slider::before {
+  display: none;
+}
+
+.switch input:checked + .slider {
+  background: var(--blurple);
+  border-color: var(--blurple);
+}
+
+.switch input:focus-visible + .slider {
+  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.28);
+}
+
+.foot {
+  border-top: 1px solid #e6e8eb;
+}
+
+/* 自定义下拉：宽度和原来的原生 select 一致 */
+.row .dxts {
+  display: inline-block;
+  width: 320px;
+  max-width: 56%;
 }

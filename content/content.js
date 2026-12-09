@@ -104,29 +104,8 @@
     return 'other';
   })();
 
-  const DEFAULTS = {
-    enabled: true,
-    target: 'zh-CN',
-    provider: 'auto',
-    showFab: true,
-    skipSameLang: true,
-    selectionTranslate: true,
-    selectionAuto: false,
-    outgoingEnabled: false,
-    outgoingTarget: 'en',
-    outgoingKeepOriginal: false,
-    channelTranslate: false,
-    fabSnap: true,
-    // 主播字幕：读 YouTube 自己的 CC 字幕再翻译（不抓音频、不花钱）
-    subtitleEnabled: false,
-    subtitleShowOriginal: true,
-    subtitleAutoCC: true,
-    // 主播语音：抓页面音轨送语音识别（需要用户自己填 ASR 接口）
-    speechEnabled: false,
-    asrBase: 'https://api.openai.com/v1',
-    asrKey: '',
-    asrModel: 'whisper-1',
-  };
+  // 设置默认值来自 shared/settings.js（全项目唯一来源，别在这里再抄一份）
+  const DEFAULTS = { ...(window.DXT_DEFAULTS || {}) };
 
   let settings = { ...DEFAULTS };
   let alive = true;
@@ -1939,39 +1918,46 @@
     return best;
   }
 
-  async function stopSpeech() {
+  /** 只断开采集节点；音频图本身留着，下次开开关可以直接复用 */
+  function detachSpeechNode() {
+    try {
+      if (speechNode) {
+        speechNode.onaudioprocess = null;
+        speechNode.disconnect();
+      }
+    } catch {
+      /* ignore */
+    }
+    speechNode = null;
+    speechSeg = null;
+    speechSending = 0;
+  }
+
+  /** 彻底收掉音频图（换媒体元素、或接管失败时才用） */
+  async function teardownSpeechContext() {
     clearTimeout(speechSilentTimer);
     speechSilentTimer = null;
-    await stopTabSpeech();
-    try {
-      if (speechNode) speechNode.disconnect();
-    } catch {
-      /* ignore */
-    }
-    try {
-      if (speechSrc) speechSrc.disconnect();
-    } catch {
-      /* ignore */
-    }
+    detachSpeechNode();
     try {
       if (speechCtx && speechCtx.state !== 'closed') await speechCtx.close();
     } catch {
       /* ignore */
     }
-    // 关掉后把媒体元素的声音放回去（MediaElementSource 会把音频接管）
-    try {
-      if (speechMedia) {
-        speechMedia.muted = speechMedia.muted;
-      }
-    } catch {
-      /* ignore */
-    }
     speechCtx = null;
-    speechNode = null;
     speechSrc = null;
-    speechSeg = null;
     speechMedia = null;
-    speechSending = 0;
+    speechMode = '';
+  }
+
+  async function stopSpeech() {
+    clearTimeout(speechSilentTimer);
+    speechSilentTimer = null;
+    await stopTabSpeech();
+    detachSpeechNode();
+    speechMode = '';
+    // 故意不关 speechCtx、也不断开 speechSrc：
+    // 同一个媒体元素只能建一次 MediaElementSource，关掉 context 会让它彻底静音，
+    // 而且下次开开关就无法再接管（只能退回 tabCapture）。留着音频图最稳。
   }
 
   async function sendSpeechChunk(samples) {
@@ -2004,7 +1990,7 @@
           finish({ ok: false, error: '扩展已更新，请刷新页面' });
         }
       });
-      if (!alive) return;
+      if (!alive || !settings.speechEnabled) return; // 已关掉开关，丢弃迟到的结果
       asrStats.calls++;
       if (!res || !res.ok) {
         asrStats.fail++;
@@ -2091,7 +2077,7 @@
   }
 
   async function startSpeech() {
-    if (speechCtx) return { ok: true };
+    if (speechNode) return { ok: true }; // 已经在采了
 
     // 语音识别接口多半在本机 / 局域网，需要单独授权；这里借用户的点击顺手要一次
     await refreshOriginPerm();
@@ -2122,15 +2108,27 @@
 
     let ctx = null;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      ctx = new AC({ sampleRate: SPEECH_RATE });
-      if (ctx.state === 'suspended') await ctx.resume();
-      const src = ctx.createMediaElementSource(el);
+      // 同一个媒体元素只允许建一次 MediaElementSource。
+      // 元素没变、音频图还在，就复用它，只重新接采集节点。
+      const reusable = speechCtx && speechSrc && speechMedia === el && speechCtx.state !== 'closed';
+      if (reusable) {
+        ctx = speechCtx;
+        if (ctx.state === 'suspended') await ctx.resume();
+      } else {
+        await teardownSpeechContext(); // 换了元素：先把旧的收掉
+        const AC = window.AudioContext || window.webkitAudioContext;
+        ctx = new AC({ sampleRate: SPEECH_RATE });
+        if (ctx.state === 'suspended') await ctx.resume();
+        const src = ctx.createMediaElementSource(el);
+        // 抓到的声音还要放回扬声器，否则用户会听不到（只在首次接管时接一次）
+        src.connect(ctx.destination);
+        speechCtx = ctx;
+        speechSrc = src;
+        speechMedia = el;
+      }
       const node = ctx.createScriptProcessor(SPEECH_FRAME, 1, 1);
-      // 抓到的声音还要放回扬声器，否则用户会听不到
-      src.connect(node);
+      speechSrc.connect(node);
       node.connect(ctx.destination);
-      src.connect(ctx.destination);
 
       const seg = lib.createSegmenter({
         silenceRms: SPEECH_SILENCE_RMS,
@@ -2151,11 +2149,8 @@
         if (done) sendSpeechChunk(done);
       };
 
-      speechCtx = ctx;
-      speechSrc = src;
       speechNode = node;
       speechSeg = seg;
-      speechMedia = el;
       speechMode = 'element';
 
       // 有些页面媒体看着是同源、实际音频仍被静音（或根本没声音）。
@@ -2174,10 +2169,16 @@
 
       return { ok: true, mode: 'element' };
     } catch (e) {
-      try {
-        if (ctx && ctx.state !== 'closed') await ctx.close();
-      } catch {
-        /* ignore */
+      // 采集节点没接上：只断开采集，别把音频图也关掉（关掉可能让视频静音）
+      detachSpeechNode();
+      if (!speechSrc) {
+        await teardownSpeechContext();
+        // 这次新建的 context 没被采用，关掉避免泄漏
+        try {
+          if (ctx && ctx !== speechCtx && ctx.state !== 'closed') await ctx.close();
+        } catch {
+          /* ignore */
+        }
       }
       const msg = String((e && e.message) || e);
       // 常见原因：站点已经把这个媒体元素接进了自己的 WebAudio 图。
@@ -3424,42 +3425,10 @@
   /* ---------------- 页内设置面板 ---------------- */
 
   const PANEL_ID = 'dxt-panel';
-  const PANEL_DEFAULTS = {
-    enabled: true,
-    target: 'zh-CN',
-    provider: 'auto',
-    showFab: true,
-    skipSameLang: true,
-    selectionTranslate: true,
-    selectionAuto: false,
-    outgoingEnabled: false,
-    outgoingTarget: 'en',
-    outgoingKeepOriginal: false,
-    channelTranslate: false,
-    fabSnap: true,
-    googleUrl: '',
-    llmBase: 'https://api.deepseek.com/v1',
-    llmKey: '',
-    llmModel: 'deepseek-chat',
-    hunyuanKey: '',
-    hunyuanModel: 'hunyuan-lite',
-    deeplKey: '',
-    youdaoAppKey: '',
-    youdaoAppSecret: '',
-    libreUrl: '',
-    libreKey: '',
-    // 主播字幕 / 主播语音：面板靠这张表读初值，漏了就会「开了却显示关了」
-    subtitleEnabled: false,
-    subtitleShowOriginal: true,
-    subtitleAutoCC: true,
-    speechEnabled: false,
-    asrBase: 'https://api.openai.com/v1',
-    asrKey: '',
-    asrModel: 'whisper-1',
-  };
+
 
   let panelRoot = null;
-  let panelVals = { ...PANEL_DEFAULTS };
+  let panelVals = { ...DEFAULTS };
   let panelStatusTimer = null;
   // 面板自己写设置时置位，避免 storage.onChanged 回灌导致控件被重建、输入焦点丢失
   let panelSelfSave = false;
@@ -4137,9 +4106,8 @@
   }
 
   async function loadPanelVals() {
-    // 用 DEFAULTS 兜底：面板只维护自己关心的那几项，但新加的设置项如果忘了
-    // 同步到 PANEL_DEFAULTS，就会出现「明明开着却显示关了」。两层合并最稳。
-    const base = { ...DEFAULTS, ...PANEL_DEFAULTS };
+    // 默认值只有 shared/settings.js 这一处，复制一份再叠上已保存的值
+    const base = { ...DEFAULTS };
     try {
       const s = await chrome.storage.sync.get(base);
       panelVals = { ...base, ...s };
@@ -4995,7 +4963,7 @@
     if (settings.speechEnabled) {
       // 页面加载时开关就是开的（比如刷新过），等媒体元素就绪再接管
       setTimeout(() => {
-        if (alive && settings.speechEnabled && !speechCtx) {
+        if (alive && settings.speechEnabled && !speechNode) {
           startSpeech().then((r) => {
             if (r && !r.ok) toast('主播语音：' + r.error);
           });
@@ -5178,6 +5146,11 @@
         }
         // 后台用 tabCapture 抓到的语音：识别出的文字回传到这里
         if (msg.type === 'dxt-speech-text') {
+          // 关掉开关后可能还有在途请求，别让迟到的结果突然弹出字幕
+          if (!settings.speechEnabled) {
+            respond({ ok: true });
+            return;
+          }
           if (!speechMode) speechMode = 'tab'; // 后台抓的音频
           onSpeechText(msg.text);
           respond({ ok: true });
@@ -5199,6 +5172,13 @@
     window.addEventListener('pagehide', () => {
       alive = false;
       observer.disconnect();
+      // 卸载时把还在跑的定时器停掉，避免残留回调
+      clearInterval(captionTimer);
+      captionTimer = null;
+      clearTimeout(speechSilentTimer);
+      speechSilentTimer = null;
+      clearInterval(updateTimer);
+      updateTimer = null;
     });
   }
 

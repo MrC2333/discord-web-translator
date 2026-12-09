@@ -7,31 +7,16 @@
  */
 'use strict';
 
-const DEFAULTS = {
-  enabled: true,
-  target: 'zh-CN',
-  provider: 'auto', // auto | google | tencent | bing | mymemory | deepl | youdao | libre | llm
-  llmBase: 'https://api.deepseek.com/v1',
-  llmKey: '',
-  llmModel: 'deepseek-chat',
-  // 腾讯混元（OpenAI 兼容接口，一个 API Key 即可）
-  hunyuanKey: '',
-  hunyuanModel: 'hunyuan-lite',
-  deeplKey: '',
-  youdaoAppKey: '',
-  youdaoAppSecret: '',
-  libreUrl: '',
-  libreKey: '',
-  googleUrl: '', // 可选：Google 反向代理 / 镜像地址（本机网络被验证码拦截时用）
-  showFab: true,
-  skipSameLang: true,
-  // 主播语音（抓页面音轨 → 语音识别）：兼容 OpenAI /audio/transcriptions 的任意服务
-  speechEnabled: false,
-  asrBase: 'https://api.openai.com/v1',
-  asrKey: '',
-  asrModel: 'whisper-1',
-  asrLang: '', // 留空=自动
-};
+// 设置默认值来自 shared/settings.js（全项目唯一来源）
+// Service Worker 里用 importScripts 加载；单元测试会注入同名的桩函数
+try {
+  if (typeof DXT_DEFAULTS === 'undefined' && typeof importScripts === 'function') {
+    importScripts('/shared/settings.js');
+  }
+} catch {
+  /* 单元测试环境没有 importScripts，忽略 */
+}
+const DEFAULTS = globalThis.DXT_DEFAULTS;
 
 const LANG_NAMES = {
   'zh-CN': '简体中文',
@@ -1828,7 +1813,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.7.3' });
+    sendResponse({ ok: true, version: '1.7.4' });
     return;
   }
   if (msg.type === 'check-update') {

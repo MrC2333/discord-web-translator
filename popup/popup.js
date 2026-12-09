@@ -1,13 +1,8 @@
 /* Discord 外语翻译器 — 弹窗逻辑 */
 'use strict';
 
-const DEFAULTS = {
-  enabled: true,
-  target: 'zh-CN',
-  provider: 'auto',
-  outgoingEnabled: false,
-  outgoingTarget: 'en',
-};
+// 设置默认值来自 shared/settings.js（全项目唯一来源）
+const DEFAULTS = { ...window.DXT_DEFAULTS };
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,6 +20,8 @@ function fillSelect(sel, items, value, useValue) {
     sel.appendChild(opt);
   }
   sel.value = value;
+  // 原生 select 已隐藏，让自定义下拉的按钮文字跟上新值
+  if (window.DXT_SELECT) window.DXT_SELECT.refreshAll();
 }
 
 async function activeDiscordTab() {
