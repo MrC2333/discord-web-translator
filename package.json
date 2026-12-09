@@ -1,6 +1,6 @@
 {
   "name": "discord-web-translator",
-  "version": "1.7.6",
+  "version": "1.7.5",
   "private": true,
   "description": "Discord / Telegram / Fluxer / Twitch / YouTube 网页版外语消息翻译浏览器扩展（Chrome / Edge，Manifest V3）",
   "license": "MIT",
