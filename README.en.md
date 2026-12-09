@@ -575,8 +575,10 @@ README.md / README.en.md       badges and download links
 store/listing-zh.md / listing-en.md   the version the copy matches
 ```
 
-Auto-update reads GitHub's `/releases/latest`, and `latest` **excludes pre-releases** — a Release marked as
-prerelease is skipped.
+Auto-update reads GitHub's `/releases/latest`.
+
+> Release convention: **published versions stay as they are — never re-flag or rename them.**
+> Ship a new version as a new Release and leave the old ones alone. `latest` follows the newest one.
 
 ---
 

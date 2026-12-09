@@ -546,7 +546,10 @@ README.md / README.en.md      徽章与下载链接
 store/listing-zh.md / listing-en.md   文案对应版本
 ```
 
-自动更新读的是 GitHub 的 `/releases/latest`，而 `latest` **不包含预发布**——标记为 prerelease 的 Release 会被跳过。
+自动更新读的是 GitHub 的 `/releases/latest`。
+
+> 发布约定：**已经发布过的版本保持原样，不改标、不改名**。发新版就新建一个 Release，
+> 旧的不要动。`latest` 会自动指向最新发布的那个。
 
 ---
 
