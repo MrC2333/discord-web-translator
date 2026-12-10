@@ -7,7 +7,7 @@
 > The translation sits under the original; the original is never touched.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.7.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.7.7-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#install-from-source)
 [![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#tests)
@@ -557,7 +557,7 @@ excluded       #author-name / #author-photo / #timestamp / #chat-badges / img.em
 | In-extension update prompt | yes | no (`DXT_BUILD.store` disables it) |
 | `downloads` permission | required | removed when packing |
 | Packing | whole directory | `node tools/pack-store.cjs` |
-| Artifact | `discord-translator-1.7.6.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
+| Artifact | `discord-translator-1.7.7.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
 
 See [SUBMIT-EDGE.md](SUBMIT-EDGE.md) for the store submission flow.
 

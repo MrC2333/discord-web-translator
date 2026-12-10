@@ -1327,6 +1327,46 @@ check('字幕条不会在字幕还在时消失', () => {
   return '续期 + 缓存恢复 + 换语言清理';
 });
 
+check('没字幕时自动开 CC 必须可重试', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 只点一次的话，播放器没就绪时那一下无效，之后就永久放弃 —— 表现为「字幕一直不出来」
+  must(/CC_MAX_ATTEMPTS/.test(content), '缺少 CC 重试次数上限');
+  must(/CC_RETRY_MS/.test(content), '缺少 CC 重试间隔');
+  must(/captionCcAttempts\+\+/.test(content), '没有累计重试次数');
+  must(
+    /if \(captionCcAttempts >= CC_MAX_ATTEMPTS\) return;/.test(content),
+    '没有在试满次数后停止（会反复骚扰播放器）'
+  );
+  // 已经读到字幕就彻底停手，不和用户抢开关
+  must(/if \(captionEverSeen\) return;/.test(content), '没有在读到字幕后停止尝试');
+  must(/captionEverSeen = true;/.test(content), '读到字幕时没有置位 captionEverSeen');
+  // 已经开着就不要再点（避免把 CC 点关）
+  must(
+    /if \(btn\.getAttribute\('aria-pressed'\) === 'true'\) \{[\s\S]{0,160}?return;/.test(content),
+    'CC 已经开着时仍然会点（可能把字幕点关）'
+  );
+  // 重新打开开关要允许再试
+  must(
+    /'subtitleEnabled' in changes[\s\S]{0,200}?captionCcAttempts = 0;/.test(content),
+    '重新打开字幕开关时没有重置重试计数'
+  );
+
+  // 诊断要能看出卡在哪一步
+  must(/cc: \(\(\) => \{/.test(content), '诊断没有暴露 CC 按钮状态');
+  must(/ccAttempts: captionCcAttempts/.test(content), '诊断没有暴露重试次数');
+  must(/windows: document\.querySelectorAll\(YT_CAPTION_WIN\)\.length/.test(content), '诊断没有暴露字幕窗口数量');
+  must(/segments: document\.querySelectorAll\(YT_CAPTION_SEG\)\.length/.test(content), '诊断没有暴露字幕片段数量');
+
+  // 回归脚本与模拟页
+  must(fs.existsSync(path.join(ROOT, 'tools/test-youtube-cc-retry.cjs')), '缺少 CC 重试回归脚本');
+  must(fs.existsSync(path.join(ROOT, 'test/mock-youtube-cc.html')), '缺少「第一次点 CC 无效」的模拟页');
+  const mock = fs.readFileSync(path.join(ROOT, 'test/mock-youtube-cc.html'), 'utf8');
+  must(/clicks === 1/.test(mock), '模拟页没有实现「第一次点击无效」');
+
+  return '重试 + 试满停止 + 诊断字段';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

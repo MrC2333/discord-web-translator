@@ -1744,6 +1744,12 @@
   let captionLastResult = '';
   let captionCcTried = false;
   let captionCcStartAt = 0;
+  // 开启 CC 的重试状态：只点一次的话，播放器没准备好时点了也没用，
+  // 之后就永久放弃，表现为「字幕一直不出来」
+  let captionCcAttempts = 0;
+  let captionEverSeen = false;
+  const CC_MAX_ATTEMPTS = 3;
+  const CC_RETRY_MS = 4000;
 
   /** 读当前显示的字幕文本；YouTube 切句时会短暂保留上一句，所以取最后一个有文字的窗口 */
   function readCaptionText() {
@@ -1839,14 +1845,38 @@
   }
 
   /** 没有字幕时，尝试点一次播放器的 CC 按钮（只点一次，避免和用户抢） */
+  /** 播放器上的 CC 按钮（找不到返回 null） */
+  function ccButton() {
+    try {
+      return document.querySelector('.ytp-subtitles-button');
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 没字幕时尝试打开 CC。
+   *
+   * 以前只点一次：播放器还没准备好、或那一下没生效，就永久放弃，
+   * 表现为「字幕一直不出来」。现在最多试 3 次（间隔 4 秒），
+   * 一旦真的读到字幕就彻底停手，不会和用户抢开关。
+   */
   function maybeEnableCC() {
-    if (captionCcTried || !settings.subtitleAutoCC) return;
+    if (!settings.subtitleAutoCC) return;
+    if (captionEverSeen) return; // 已经有字幕了，不用管
+    if (captionCcAttempts >= CC_MAX_ATTEMPTS) return; // 试满就停，避免反复骚扰播放器
     if (!captionCcStartAt) captionCcStartAt = Date.now();
-    if (Date.now() - captionCcStartAt < 4000) return; // 给播放器 4 秒自己出现字幕
-    const btn = document.querySelector('.ytp-subtitles-button');
+    if (Date.now() - captionCcStartAt < CC_RETRY_MS) return; // 先给播放器自己出现字幕的机会
+    const btn = ccButton();
     if (!btn) return;
     captionCcTried = true;
-    if (btn.getAttribute('aria-pressed') === 'true') return;
+    if (btn.getAttribute('aria-pressed') === 'true') {
+      // 已经开着，只是还没吐字幕：什么都不用点，等下一轮
+      captionCcStartAt = Date.now();
+      return;
+    }
+    captionCcAttempts++;
+    captionCcStartAt = Date.now(); // 下一次重试再等一个间隔
     try {
       btn.click();
     } catch {
@@ -1892,6 +1922,7 @@
 
     captionLastSeen = now;
     captionCcTried = true; // 已经有字幕了，不用再点 CC
+    captionEverSeen = true;
     if (text !== captionLastText) {
       captionLastText = text;
       captionChangeAt = now;
@@ -3134,6 +3165,15 @@
         showOriginal: settings.subtitleShowOriginal !== false,
         autoCC: settings.subtitleAutoCC !== false,
         ccTried: captionCcTried,
+        // 没字幕时靠这几项判断卡在哪一步：按钮没找到？没打开？开了但没字幕？
+        cc: (() => {
+          const b = ccButton();
+          return { found: !!b, pressed: b ? b.getAttribute('aria-pressed') : null };
+        })(),
+        ccAttempts: captionCcAttempts,
+        everSeen: captionEverSeen,
+        windows: document.querySelectorAll(YT_CAPTION_WIN).length,
+        segments: document.querySelectorAll(YT_CAPTION_SEG).length,
         caption: readCaptionText().slice(0, 60),
         visible: !!(subtitleEl && subtitleEl.classList.contains('dxt-sub-visible')),
         translated: subtitleEl
@@ -5188,6 +5228,12 @@
           } else {
             stopSpeech();
           }
+        }
+        // 重新打开字幕开关：允许再尝试开启 CC（否则上一轮的「试满」会一直拦着）
+        if ('subtitleEnabled' in changes && settings.subtitleEnabled) {
+          captionCcTried = false;
+          captionCcAttempts = 0;
+          captionCcStartAt = 0;
         }
         // 频道列表翻译开关：关闭时清掉，开启时立即翻译
         if ('channelTranslate' in changes) {

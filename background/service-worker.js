@@ -1813,7 +1813,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.7.6' });
+    sendResponse({ ok: true, version: '1.7.7' });
     return;
   }
   if (msg.type === 'check-update') {
