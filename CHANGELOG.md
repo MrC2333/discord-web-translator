@@ -24,6 +24,19 @@
   - 现在最多重试 3 次（间隔 4 秒）；**一旦真的读到字幕就彻底停手**，不和用户抢开关；
     CC 已经开着时不会再点（避免把字幕点关）；重新打开字幕开关会重置重试计数
 
+### 优化
+- **非 Discord 站点不再白跑 Discord 专有的选择器**
+  - `MSG_SEL` / `CONTENT_SEL` / `QUOTE_SEL` / `EMBED_SEL` 全是 Discord 的 id 命名
+    （`[id^="chat-messages-"]` 等），在 YouTube / Twitch / Fluxer / Telegram 上永远匹配不到
+  - 但观察器回调对每个 DOM 变更批次都会跑一遍 `matches` + `querySelectorAll`，纯浪费
+  - 现在按站点门控（`usesDiscordMsgSel = SITE === 'discord'`），实测 YouTube 聊天页：
+    - `querySelectorAll` 255 → **51**（−80%）
+    - `matches` 255 → **51**（−80%）
+    - `closest` 102 → **0**（−100%）
+    - 合计 **612 → 102（−83%）**，变更批次数不变（51），功能不受影响
+  - 新增 `tools/bench-mutation.cjs` 可随时复测（包装 `querySelectorAll` / `matches` /
+    `closest` 计数，跑固定时长看每秒调用量）
+
 ### 诊断增强
 - `outgoing.subtitle` 新增五项，下次排查不用猜：
   - `cc: { found, pressed }` —— CC 按钮在不在、当前是开还是关
@@ -41,6 +54,8 @@
 - `test/validate.cjs`：54 → **56 项**
   - 新增「字幕条不会在字幕还在时消失」：续期、缓存恢复、换语言清理、回归脚本存在
   - 新增「没字幕时自动开 CC 必须可重试」：重试上限、试满停止、CC 已开不重复点、诊断字段
+  - 新增「非 Discord 站点不跑 Discord 专有选择器」
+- `test/validate.cjs` 再 +1：新增「非 Discord 站点不跑 Discord 专有选择器」（门控存在且至少两处）
 - 新增 `tools/test-youtube-cc-retry.cjs`：**9 项**
   - 模拟页 `test/mock-youtube-cc.html` 里第一次点 CC **故意无效**，第二次才打开
   - 验证：会重试、重试后 CC 真的打开、能读到字幕、字幕条显示译文

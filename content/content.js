@@ -96,6 +96,9 @@
     }
   })();
 
+  // 下面这批选择器（MSG_SEL / CONTENT_SEL / QUOTE_SEL / EMBED_SEL）全是 Discord 的
+  // id 命名。YouTube / Twitch 上它们永远匹配不到，但每个 DOM 变更批次都会白跑一遍
+  // querySelectorAll + matches，实测占了观察器回调里大半的选择器调用。
   const SITE = (() => {
     const meta = document.querySelector('meta[name="dxt-site"]');
     if (meta && meta.content) return meta.content;
@@ -1216,6 +1219,9 @@
   function isFluxer() {
     return SITE === 'fluxer';
   }
+
+  // 这些消息选择器只对 Discord 的 id 命名有效
+  const usesDiscordMsgSel = SITE === 'discord';
 
   function isTwitch() {
     return SITE === 'twitch';
@@ -3499,6 +3505,9 @@
             if (n.matches && n.matches(YOUTUBE_ROW)) processYouTubeRow(n);
             if (n.querySelectorAll) n.querySelectorAll(YOUTUBE_ROW).forEach((r) => processYouTubeRow(r));
           }
+          // Discord 专有的消息结构：其他站点上这些选择器永远匹配不到，
+          // 白跑 querySelectorAll 只是浪费（实测占观察器回调大半开销）
+          if (!usesDiscordMsgSel) continue;
           if (n.matches && n.matches(CONTENT_SEL)) processContentEl(n);
           if (n.matches && n.matches(QUOTE_SEL)) processQuote(n);
           if (n.matches && n.matches(EMBED_SEL)) processEmbed(n);
@@ -3517,6 +3526,7 @@
           }
         }
       }
+      if (!usesDiscordMsgSel) continue;
       let target = m.target;
       if (target && target.nodeType === 3) target = target.parentElement;
       if (target && target.closest) {

@@ -1367,6 +1367,29 @@ check('没字幕时自动开 CC 必须可重试', () => {
   return '重试 + 试满停止 + 诊断字段';
 });
 
+check('非 Discord 站点不跑 Discord 专有选择器', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // MSG_SEL / CONTENT_SEL / QUOTE_SEL / EMBED_SEL 都是 Discord 的 id 命名，
+  // 在 YouTube / Twitch 上永远匹配不到；不门控的话每个变更批次都白跑一遍
+  must(/const usesDiscordMsgSel = SITE === 'discord'/.test(content), '缺少 Discord 专有选择器的站点门控');
+  must(
+    /if \(!usesDiscordMsgSel\) continue;/.test(content),
+    '观察器回调没有按站点跳过 Discord 专有选择器'
+  );
+  // 至少两处（消息分支 + target.closest 分支）
+  const gates = (content.match(/if \(!usesDiscordMsgSel\) continue;/g) || []).length;
+  must(gates >= 2, '门控只加了一处（消息分支和 closest 分支都要跳过）：' + gates);
+
+  // 门控不能把 Discord 自己挡掉
+  must(/SITE === 'discord'/.test(content), '门控条件写错了，Discord 自己也被跳过');
+
+  // 基准脚本要留着，方便以后复查
+  must(fs.existsSync(path.join(ROOT, 'tools/bench-mutation.cjs')), '缺少观察器开销基准脚本');
+
+  return gates + ' 处门控';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
