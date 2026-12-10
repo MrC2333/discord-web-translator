@@ -1740,6 +1740,8 @@
   let captionChangeAt = 0;
   let captionLastSeen = 0;
   let captionLastTranslated = '';
+  // 上一句的译文。字幕没变化时直接复用它重新显示，不用再请求一次
+  let captionLastResult = '';
   let captionCcTried = false;
   let captionCcStartAt = 0;
 
@@ -1832,6 +1834,7 @@
     }
     captionLastText = '';
     captionLastTranslated = '';
+    captionLastResult = '';
     captionLastSeen = 0;
   }
 
@@ -1865,6 +1868,7 @@
     if (!res || !res.ok) return;
     const translated = String(res.text || '').trim();
     if (!translated || normalize(translated) === normalize(text)) return;
+    captionLastResult = translated;
     showSubtitle(text, translated);
   }
 
@@ -1897,7 +1901,20 @@
     const settled = now - captionChangeAt >= SUBTITLE_SETTLE_MS;
     const ended = /[.!?。！？…]\s*$/.test(text);
     if (!settled && !ended) return;
-    if (text === captionLastTranslated) return;
+
+    if (text === captionLastTranslated) {
+      // 字幕还在屏幕上、只是文字没变（直播里很常见：一句话停在那里，或主播停顿）。
+      // 这里不能直接 return —— showSubtitle 设的自动收起计时器没人续期，
+      // 字幕条会在 8 秒后自己消失，而播放器的 CC 还显示着（实测就是这样丢的）。
+      if (subtitleEl && subtitleEl.classList.contains('dxt-sub-visible')) {
+        clearTimeout(subtitleHideTimer);
+        subtitleHideTimer = setTimeout(hideSubtitle, SUBTITLE_HIDE_MS);
+      } else if (captionLastResult) {
+        // 之前收起过（或刚切回来），直接复用上次译文重新显示，不再发请求
+        showSubtitle(text, captionLastResult);
+      }
+      return;
+    }
 
     captionLastTranslated = text;
     translateCaption(text);
@@ -2810,6 +2827,9 @@
     // 而处理时看到「已有译文」就直接 return —— 频道名会永远停在旧语言。
     clearChannelTranslations();
     if (isFluxer()) clearFluxerChannelTranslations();
+    // 字幕缓存也要清：否则换了目标语言后，同一句字幕会一直显示旧语言的译文
+    captionLastTranslated = '';
+    captionLastResult = '';
     document.querySelectorAll('[data-dxt-state]').forEach((n) => {
       delete n.dataset.dxtState;
       delete n.dataset.dxtFailAt;

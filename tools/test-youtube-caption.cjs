@@ -205,13 +205,51 @@ class CDP {
     })()`);
     record(reShown, '重新打开后字幕条恢复');
 
+    // 字幕文字没变化、但还显示在屏幕上：字幕条必须保持可见。
+    // 以前的实现里 showSubtitle 的自动收起计时器没人续期，8 秒后字幕条会自己消失，
+    // 而播放器 CC 还挂着 —— 这就是线上「翻译好了却不显示」的原因。
+    await sleep(9000);
+    const stillThere = await cdp.eval(`(() => {
+      const el = document.getElementById('dxt-subtitle');
+      if (!el) return 'gone';
+      return el.classList.contains('dxt-sub-visible') ? 'visible' : 'hidden';
+    })()`);
+    record(stillThere === 'visible', '字幕文字没变时字幕条保持显示', String(stillThere));
+
+    // 字幕真的消失之后才收起
+    await cdp.eval(`(() => {
+      const seg = document.getElementById('seg');
+      if (seg) seg.textContent = '';
+      return true;
+    })()`);
     await sleep(9000);
     const hidden = await cdp.eval(`(() => {
       const el = document.getElementById('dxt-subtitle');
       if (!el) return 'gone';
       return el.classList.contains('dxt-sub-visible') ? 'visible' : 'hidden';
     })()`);
-    record(hidden === 'hidden', '没有新字幕时自动收起', String(hidden));
+    record(hidden === 'hidden', '字幕消失后自动收起', String(hidden));
+
+    // 同一句字幕再出现时，字幕条要能重新显示。
+    // 注意：这里只断言「能恢复显示」，不声称「没多发请求」——
+    // requestTranslation 本身有缓存，重译同一句本来就不会真的发网络请求，
+    // 拿请求数做断言分不出走的是哪条分支。
+    const reuse = await cdp.eval(`(async () => {
+      const seg = document.getElementById('seg');
+      seg.textContent = 'Today we are going to build a new base';
+      await new Promise((r) => setTimeout(r, 2000));
+      const el = document.getElementById('dxt-subtitle');
+      return {
+        ok: !!el && el.classList.contains('dxt-sub-visible'),
+        trans: el ? (el.querySelector('.dxt-sub-trans') || {}).textContent || '' : '',
+      };
+    })()`);
+    record(!!(reuse && reuse.ok), '同一句字幕再次出现时恢复显示', reuse ? String(reuse.ok) : '无');
+    record(
+      !!(reuse && reuse.trans.trim().length > 0),
+      '恢复显示时译文非空',
+      reuse ? reuse.trans.slice(0, 40) : '无'
+    );
 
     // 诊断里能看到这块状态
     const diag = await cdp.eval(`(() => {

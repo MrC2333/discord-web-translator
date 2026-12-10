@@ -1292,6 +1292,41 @@ check('Fluxer 频道名不碰语音参与者', () => {
   return '参与者排除 + 失败可重试 + 延后扫描';
 });
 
+check('字幕条不会在字幕还在时消失', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // 字幕文字没变化时必须续期自动收起计时器，否则 8 秒后字幕条会自己消失，
+  // 而播放器 CC 还显示着（线上就是「翻译好了却不显示」）
+  must(/text === captionLastTranslated/.test(content), '缺少「文字未变」的判断分支');
+  must(
+    /text === captionLastTranslated\)\s*\{[\s\S]{0,600}?clearTimeout\(subtitleHideTimer\)/.test(content),
+    '字幕没变化时没有续期自动收起计时器'
+  );
+  must(
+    /text === captionLastTranslated\)\s*\{[\s\S]{0,900}?subtitleHideTimer = setTimeout\(hideSubtitle, SUBTITLE_HIDE_MS\)/.test(
+      content
+    ),
+    '续期没有重新设置隐藏计时器'
+  );
+  // 收起后同一句再出现，要能重新显示（走缓存，不再请求）
+  must(/captionLastResult/.test(content), '没有记住上次译文，字幕条收起后无法快速恢复');
+  must(
+    /text === captionLastTranslated\)\s*\{[\s\S]{0,900}?else if \(captionLastResult\)/.test(content),
+    '同一句字幕再出现时没有恢复显示'
+  );
+  // 换语言要清掉字幕缓存
+  must(
+    /captionLastTranslated = '';\s*\n\s*captionLastResult = '';/.test(content),
+    'clearTranslations 没有清字幕缓存（换语言后同一句会显示旧译文）'
+  );
+  // 测试要覆盖这两条
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-youtube-caption.cjs'), 'utf8');
+  must(/字幕文字没变时字幕条保持显示/.test(test), '缺少「文字没变仍保持显示」的回归');
+  must(/字幕消失后自动收起/.test(test), '缺少「字幕消失后收起」的回归');
+
+  return '续期 + 缓存恢复 + 换语言清理';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);
