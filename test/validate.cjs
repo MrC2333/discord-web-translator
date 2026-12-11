@@ -1686,6 +1686,36 @@ check('失效翻译源的修复（百度官方 / Yandex 免费 / DeepL 免费）
   return '百度官方签名 + Yandex 参数 + DeepL 版本门 + 下拉不弹掉';
 });
 
+check('面板改外观设置要立刻作用到已有译文块', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-panel.cjs'), 'utf8');
+
+  // 外观类设置是渲染时烘进 DOM 的，改了必须就地重绘，否则用户以为没生效
+  must(/function refreshTransBlocks\(/.test(content), '缺少 refreshTransBlocks');
+  must(/appearanceKeys/.test(content), '没有区分「外观类」设置');
+  for (const k of ['transStyle', 'hoverOriginal', 'ttsEnabled', 'favEnabled']) {
+    must(new RegExp("'" + k + "'").test(content), '外观类设置缺少 ' + k);
+  }
+  must(
+    /appearanceKeys\.some\(\(k\) => k in changes\)\) refreshTransBlocks\(\)/.test(content),
+    '外观设置变化时没有触发重绘'
+  );
+  // 重绘要用 dataset 里存好的原文/译文，不能重新请求
+  must(/old\.dataset\.dxtOrig/.test(content) && /old\.dataset\.dxtTrans/.test(content),
+    '重绘没有复用已存的原文/译文');
+  // 术语表与规则会改变译文本身，必须走重译
+  for (const k of ['termEnabled', 'termTable', 'rulesEnabled', 'rulesList']) {
+    must(new RegExp("'" + k + "'").test(content), '重译键缺少 ' + k);
+  }
+
+  // 回归测试
+  must(/打开开关后已有译文块立刻出现朗读按钮/.test(test), '缺少「开关立刻生效」的回归');
+  must(/刷新已有译文块不会重新请求翻译/.test(test), '缺少「重绘不发请求」的回归');
+  must(/换译文样式后已有译文块立刻应用/.test(test), '缺少「样式立刻生效」的回归');
+
+  return '外观就地重绘 + 术语/规则重译';
+});
+
 check('四处版本号与 manifest 一致', () => {
   const harness = fs.readFileSync(path.join(ROOT, 'test/harness.js'), 'utf8');
   const hm = harness.match(/getManifest:\s*\(\)\s*=>\s*\(\{\s*version:\s*'([^']+)'/);

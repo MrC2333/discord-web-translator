@@ -1332,6 +1332,32 @@
     });
   }
 
+  /**
+   * 用当前设置重绘所有「已经翻好的」译文块，不重新请求翻译。
+   *
+   * 为什么需要：样式 / 悬停 / 朗读 / 收藏这些是渲染时烘进 DOM 的，
+   * 改了设置之后旧块不会自己变 —— 用户会以为「设置没生效」，
+   * 只有右键切一次开关（会清空重译）才看得到效果。
+   */
+  function refreshTransBlocks() {
+    document.querySelectorAll('.' + TRANS_CLS).forEach((old) => {
+      const source = old.dataset.dxtOrig || '';
+      const translated = old.dataset.dxtTrans || '';
+      if (!source && !translated) return;
+      const langEl = old.querySelector('.dxt-lang');
+      const lang = langEl ? langEl.textContent : '';
+      const collapsed = old.classList.contains('dxt-collapsed');
+      let next = null;
+      try {
+        next = makeTransBlock(source, translated, lang);
+      } catch {
+        return;
+      }
+      if (collapsed) next.classList.add('dxt-collapsed');
+      old.replaceWith(next);
+    });
+  }
+
   function makeTransBlock(source, translated, lang) {
     const wrap = document.createElement('div');
     wrap.className = TRANS_CLS + styleClass();
@@ -4287,7 +4313,7 @@
     const head = el('div', { cls: 'dxt-p-head' });
     const logo = el('div', { cls: 'dxt-p-logo' });
     const titleBox = el('div', { cls: 'dxt-p-titlebox' });
-    titleBox.appendChild(el('strong', { text: '翻译器设置' }));
+    titleBox.appendChild(el('strong', { text: T('panel.title') }));
     titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: '我是爱吃大白米饭的大肥鱼' }));
     const close = el('button', {
       cls: 'dxt-p-close',
@@ -5969,8 +5995,10 @@
         // 悬浮按钮位置：别的标签页拖动过，这里也跟着动
         if ('dxt_fab_pos' in changes && fab) applyFabPos(changes.dxt_fab_pos.newValue);
         // 面板开着时，外部（弹窗/设置页）改了设置也要跟着刷新控件；
-        // 面板自己写入的改动不回灌，否则会重建控件、丢输入焦点
-        if (panelRoot && !panelRoot.hidden && !panelSelfSave) {
+        // 面板自己写入的改动不回灌，否则会重建控件、丢输入焦点。
+        // 例外：界面语言必须立刻重建 —— 否则选了英文，面板上的中文要等下次打开才变。
+        const forceRebuild = 'uiLang' in changes;
+        if (panelRoot && !panelRoot.hidden && (!panelSelfSave || forceRebuild)) {
           loadPanelVals().then(() => syncPanel());
         }
         // 大模型预设：选一家就把 Base URL / 模型填好（'custom' 不动，让用户自己填）
@@ -6014,8 +6042,22 @@
             if (isFluxer()) clearFluxerChannelTranslations();
           }
         }
-        // 只有影响翻译结果的设置才需要清空重译；划词开关之类只更新状态即可
-        const retranslateKeys = ['enabled', 'target', 'provider', 'skipSameLang'];
+        // 只影响「怎么显示」的设置：就地重绘已有译文块，不用重新请求翻译
+        const appearanceKeys = ['transStyle', 'hoverOriginal', 'ttsEnabled', 'favEnabled'];
+        if (appearanceKeys.some((k) => k in changes)) refreshTransBlocks();
+
+        // 影响翻译结果的设置才需要清空重译；划词开关之类只更新状态即可。
+        // 术语表和规则会改变译文本身，所以也走重译路径。
+        const retranslateKeys = [
+          'enabled',
+          'target',
+          'provider',
+          'skipSameLang',
+          'termEnabled',
+          'termTable',
+          'rulesEnabled',
+          'rulesList',
+        ];
         const needRetranslate = retranslateKeys.some((k) => k in changes);
         if (!needRetranslate) return;
         generation++;

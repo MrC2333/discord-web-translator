@@ -429,6 +429,150 @@ class CDP {
       );
     }
 
+    // 在面板里改「外观类」设置，已经翻好的译文块必须立刻跟着变。
+    // 以前这些值是渲染时烘进 DOM 的，改完旧块不变，用户会以为设置没生效，
+    // 只有右键切一次开关（会清空重译）才看得到效果。
+    {
+      // 前面的用例把消息列表清空了（只留失败消息），这里先补几条正常消息
+      await cdp.eval(`(async () => {
+        const chat = document.getElementById('chat');
+        chat.innerHTML = '';
+        const texts = [
+          'Hey everyone, are you ready for the update?',
+          'Yes! I already bought the pass, see you there.',
+          'This build looks really smooth so far.',
+        ];
+        texts.forEach((t, i) => {
+          const li = document.createElement('li');
+          li.id = 'chat-messages-refresh' + i;
+          li.className = 'message';
+          li.innerHTML =
+            '<div class="avatar"></div><div class="col">' +
+            '<h3 class="header"><span class="name">Tester</span></h3>' +
+            '<div id="message-content-refresh' + i + '" class="messageContent_abcdef"></div></div>';
+          chat.appendChild(li);
+          li.querySelector('#message-content-refresh' + i).textContent = t;
+        });
+        return true;
+      })()`);
+      await sleep(2600);
+
+      const has = await cdp.eval(`document.querySelectorAll('.dxt-trans').length`);
+      record(has > 0, '页面上已有译文块可供刷新', has + ' 个');
+
+      const before = await cdp.eval(`(() => ({
+        tts: document.querySelectorAll('.dxt-trans .dxt-tts').length,
+        calls: window.__DXT_MOCK__.translateCalls(),
+      }))()`);
+
+      // 通过面板打开「朗读按钮」
+      const on = await cdp.eval(`(async () => {
+        const p = document.getElementById('dxt-panel');
+        if (!p || p.hidden) { document.querySelector('.dxt-fab').click(); await new Promise(r=>setTimeout(r,600)); }
+        const cb = document.querySelector('#dxt-panel [data-k="ttsEnabled"]');
+        if (!cb) return { err: 'no toggle' };
+        cb.checked = true;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 900));
+        return {
+          stored: (await chrome.storage.sync.get({ ttsEnabled: false })).ttsEnabled,
+          tts: document.querySelectorAll('.dxt-trans .dxt-tts').length,
+          calls: window.__DXT_MOCK__.translateCalls(),
+        };
+      })()`);
+      record(!!(on && on.stored === true), '面板开关的值确实写进存储', on ? 'stored=' + on.stored : '无');
+      record(
+        !!(on && on.tts === before.tts + has),
+        '打开开关后已有译文块立刻出现朗读按钮',
+        on ? before.tts + ' → ' + on.tts + '（共 ' + has + ' 块）' : '无'
+      );
+      record(
+        !!(on && on.calls === before.calls),
+        '刷新已有译文块不会重新请求翻译',
+        on ? '请求数 ' + before.calls + ' → ' + on.calls : '无'
+      );
+
+      // 再关掉：按钮要消失
+      const off = await cdp.eval(`(async () => {
+        const cb = document.querySelector('#dxt-panel [data-k="ttsEnabled"]');
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 900));
+        return document.querySelectorAll('.dxt-trans .dxt-tts').length;
+      })()`);
+      record(off === 0, '关掉开关后朗读按钮消失', String(off));
+
+      // 换译文样式：已有块也要跟着换 class
+      const style = await cdp.eval(`(async () => {
+        const p = document.getElementById('dxt-panel');
+        if (!p || p.hidden) { document.querySelector('.dxt-fab').click(); await new Promise(r=>setTimeout(r,600)); }
+        const wrap = document.querySelector('#dxt-panel [data-k="transStyle"]');
+        if (!wrap) return { err: 'no style select' };
+        wrap.click();
+        await new Promise((r) => setTimeout(r, 250));
+        const opt = Array.from(document.querySelectorAll('.dxt-p-menu .dxt-p-opt'))
+          .find((o) => /马克笔/.test(o.textContent));
+        if (!opt) return { err: 'no option' };
+        opt.click();
+        await new Promise((r) => setTimeout(r, 900));
+        return {
+          marker: document.querySelectorAll('.dxt-trans.dxt-ts-marker').length,
+          total: document.querySelectorAll('.dxt-trans').length,
+        };
+      })()`);
+      record(
+        !!(style && style.marker === style.total && style.total > 0),
+        '换译文样式后已有译文块立刻应用',
+        style ? style.marker + '/' + style.total + ' 块' : '无'
+      );
+
+      // 复原，避免影响后续用例
+      await cdp.eval(`(async () => { await chrome.storage.sync.set({ transStyle: 'none', ttsEnabled: false }); return true; })()`);
+      await sleep(600);
+    }
+
+    // 界面语言：在面板里选英文必须立刻变，不能等下次打开
+    {
+      const lang = await cdp.eval(`(async () => {
+        const p = document.getElementById('dxt-panel');
+        if (!p || p.hidden) { document.querySelector('.dxt-fab').click(); await new Promise(r=>setTimeout(r,600)); }
+        // 先把语言设回中文，确保起点明确
+        await chrome.storage.sync.set({ uiLang: 'zh' });
+        await new Promise((r) => setTimeout(r, 700));
+        const zhText = document.getElementById('dxt-panel').textContent;
+
+        const wrap = document.querySelector('#dxt-panel [data-k="uiLang"]');
+        if (!wrap) return { err: 'no uiLang select' };
+        wrap.click();
+        await new Promise((r) => setTimeout(r, 250));
+        const opt = Array.from(document.querySelectorAll('.dxt-p-menu .dxt-p-opt'))
+          .find((o) => /English/.test(o.textContent));
+        if (!opt) return { err: 'no English option' };
+        opt.click();
+        // 不重新打开面板，只等一拍
+        await new Promise((r) => setTimeout(r, 1000));
+
+        const p2 = document.getElementById('dxt-panel');
+        return {
+          zhHasChinese: /设置/.test(zhText),
+          enText: p2 ? p2.textContent : '',
+          stored: (await chrome.storage.sync.get({ uiLang: 'zh' })).uiLang,
+        };
+      })()`);
+
+      record(!!(lang && lang.zhHasChinese), '切换前面板是中文', lang ? 'ok' : '无');
+      record(!!(lang && lang.stored === 'en'), '界面语言写进存储', lang ? 'stored=' + lang.stored : '无');
+      record(
+        !!(lang && /Settings|Appearance|Glossary/.test(lang.enText) && !/自动翻译/.test(lang.enText)),
+        '选英文后面板立刻变英文（不用重开）',
+        lang ? String(lang.enText).replace(/\s+/g, ' ').slice(0, 50) : '无'
+      );
+
+      // 复原成中文，避免影响其它用例
+      await cdp.eval(`(async () => { await chrome.storage.sync.set({ uiLang: 'zh' }); return true; })()`);
+      await sleep(700);
+    }
+
     record(true, '（诊断内容结构由 content.js 的 collectDiagnostics 提供）', info ? 'ok' : '—');
   } catch (e) {
     record(false, '面板功能测试', e.message);
