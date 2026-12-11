@@ -7,6 +7,15 @@
  */
 'use strict';
 
+// 新增翻译源（百度 / Yandex / DeepLX / 火山 / Cloudflare / Azure / GoogleCloud / Gemini / Claude）
+try {
+  if (typeof DXT_PROVIDERS_EXTRA === 'undefined' && typeof importScripts === 'function') {
+    importScripts('/background/providers-extra.js');
+  }
+} catch {
+  /* 单元测试环境没有 importScripts，由测试自己注入 */
+}
+
 // 设置默认值来自 shared/settings.js（全项目唯一来源）
 // Service Worker 里用 importScripts 加载；单元测试会注入同名的桩函数
 try {
@@ -837,11 +846,35 @@ async function libreTranslate(text, target, settings) {
 /* ------------------------------------------------------------------ */
 
 // 各免费源支持的目标语言（腾讯对俄语等返回 engine not found，提前排除避免白试）
+// 新增源能覆盖的语种（没列的按「全支持」处理）
+const ALL_LANGS = new Set([
+  'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'ru', 'fr', 'de', 'es', 'pt-BR',
+  'it', 'ar', 'th', 'vi', 'id', 'hi', 'tr', 'nl', 'pl', 'uk',
+]);
+
 const PROVIDER_TARGETS = {
+  // 百度网页接口覆盖较全，但不支持部分小语种
+  baidu: new Set([
+    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'ru', 'fr', 'de', 'es', 'pt-BR',
+    'it', 'ar', 'th', 'vi', 'id', 'hi', 'tr', 'nl', 'pl', 'uk',
+  ]),
+  yandex: ALL_LANGS,
+  yandexfree: ALL_LANGS,
+  deeplx: new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'it', 'pt-BR', 'ru', 'nl', 'pl', 'uk', 'tr', 'id', 'ar']),
+  deeplfree: new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'it', 'pt-BR', 'ru', 'nl', 'pl', 'uk', 'tr', 'id', 'ar']),
+  volcengine: ALL_LANGS,
+  cloudflare: ALL_LANGS,
+  azure: ALL_LANGS,
+  googlecloud: ALL_LANGS,
+  gemini: ALL_LANGS,
+  claude: ALL_LANGS,
   tencent: new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'it', 'pt-BR']),
   deepl: new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'it', 'pt-BR', 'ru', 'nl', 'pl', 'uk', 'tr', 'id', 'ar']),
   youdao: new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'it', 'pt-BR', 'ru', 'ar', 'tr', 'th', 'vi', 'id', 'hi', 'pl', 'nl', 'uk']),
 };
+
+const PROVIDERS_EXTRA =
+  (typeof DXT_PROVIDERS_EXTRA !== 'undefined' && DXT_PROVIDERS_EXTRA) || null;
 
 const PROVIDER_LABELS = {
   google: 'Google 翻译',
@@ -853,6 +886,18 @@ const PROVIDER_LABELS = {
   libre: 'LibreTranslate',
   hunyuan: '腾讯混元',
   llm: '大模型',
+  // —— 以下为新增源（形状移植自 kiss-translator）——
+  baidu: '百度翻译',
+  yandex: 'Yandex（需 Key）',
+  yandexfree: 'Yandex 免费接口',
+  deeplx: 'DeepLX（自建）',
+  deeplfree: 'DeepL 免费端点',
+  volcengine: '火山引擎',
+  cloudflare: 'Cloudflare AI',
+  azure: 'Azure 翻译',
+  googlecloud: 'Google Cloud 翻译',
+  gemini: 'Gemini',
+  claude: 'Claude',
 };
 
 function providerSupports(provider, target) {
@@ -881,6 +926,10 @@ async function runProvider(provider, text, target, settings) {
     case 'hunyuan':
       return await hunyuanTranslate(text, target, settings);
     default:
+      // 新增源统一走 providers-extra.js 里的实现
+      if (PROVIDERS_EXTRA && typeof PROVIDERS_EXTRA[provider] === 'function') {
+        return await PROVIDERS_EXTRA[provider](text, target, settings);
+      }
       throw new Error('未知翻译源：' + provider);
   }
 }
@@ -905,6 +954,21 @@ function planProviders(target, provider, settings) {
     }
     if (settings && settings.llmKey && settings.llmKey.trim()) all.push('llm');
     if (settings && settings.hunyuanKey && settings.hunyuanKey.trim()) all.push('hunyuan');
+    // 新增源：只有「用户明确配好了凭据」的才加入自动轮换。
+    // 免 Key 的百度 / Yandex / 火山 / DeepL 免费端点**不**自动参与：
+    // 它们是非官方接口，可能被墙或不稳定，让自动模式默认去试只会拖慢每条消息。
+    const extraReady = [
+      ['deeplx', !!(settings && String(settings.deeplxUrl || '').trim())],
+      ['yandex', !!(settings && settings.yandexKey && String(settings.yandexKey).trim())],
+      ['azure', !!(settings && settings.azureKey && String(settings.azureKey).trim())],
+      ['cloudflare', !!(settings && settings.cfAccount && settings.cfToken)],
+      ['googlecloud', !!(settings && settings.gcloudKey && String(settings.gcloudKey).trim())],
+      ['gemini', !!(settings && settings.geminiKey && String(settings.geminiKey).trim())],
+      ['claude', !!(settings && settings.claudeKey && String(settings.claudeKey).trim())],
+    ];
+    for (const [id, ready] of extraReady) {
+      if (ready && providerSupports(id, target)) all.push(id);
+    }
     if (!all.length) throw new Error('该语言暂无可用翻译源，请改用 Google 或大模型');
   } else {
     if (!providerSupports(provider, target)) {
@@ -1723,6 +1787,25 @@ async function checkUpdate(force = false) {
   return { ...result, current, cached: false };
 }
 
+/* ---------------- 快捷键 ---------------- */
+
+/**
+ * 浏览器快捷键（Alt+Q / Alt+S / Alt+I）。
+ * Service Worker 收不到键盘事件，只能通过 commands API 拿到命令名，
+ * 再转发给当前标签页的内容脚本执行。
+ */
+if (chrome.commands && chrome.commands.onCommand) {
+  chrome.commands.onCommand.addListener(async (command) => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab || !tab.id) return;
+      await chrome.tabs.sendMessage(tab.id, { type: 'dxt-command', command });
+    } catch {
+      // 当前页不是受支持站点时 sendMessage 会失败，静默忽略
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'translate') {
@@ -1813,7 +1896,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.7.6' });
+    sendResponse({ ok: true, version: '1.8.0' });
     return;
   }
   if (msg.type === 'check-update') {

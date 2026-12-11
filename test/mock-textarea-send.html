@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="dxt-site" content="fluxer" />
+  <title>Mock Fluxer — textarea 输入框 + 搜索栏</title>
+  <link rel="stylesheet" href="../content/content.css" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px;
+      background: #1a1b1e; color: #e3e5e8;
+      font: 14px/1.5 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    }
+    h2 { font-size: 13px; color: #949ba4; margin: 18px 0 6px; font-weight: 600; }
+    /* Fluxer 的搜索栏：contenteditable，最容易误伤 */
+    .LexicalSearchInput-editable {
+      border: 1px solid #3f4147; border-radius: 6px; padding: 8px 10px;
+      min-height: 20px; outline: none;
+    }
+    /* 消息输入框：textarea（不是 contenteditable） */
+    #composer {
+      width: 100%; min-height: 60px; padding: 8px 10px;
+      border: 1px solid #3f4147; border-radius: 6px;
+      background: #232428; color: #e3e5e8; font: inherit; resize: vertical;
+    }
+    #log { margin-top: 12px; font-size: 12px; color: #949ba4; white-space: pre-wrap; }
+    .msg { padding: 6px 0; border-bottom: 1px solid #2b2d31; }
+    .author { color: #7aa2f7; font-weight: 600; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+<h2>搜索栏（contenteditable，不该被当成消息输入框）</h2>
+<div class="LexicalSearchInput-editable" contenteditable="true" role="textbox"
+  placeholder="搜索消息" data-flx="channel.message-search-bar.message-search-bar.input.text"></div>
+
+<h2>消息输入框（textarea）</h2>
+<textarea id="composer" placeholder="发消息…"></textarea>
+
+<h2>消息</h2>
+<div id="chat-pane">
+  <div class="msg" data-flx-message-id="t1">
+    <div class="author" data-flx="channel.user-message.message-author-name">alice</div>
+    <div class="Markup" data-flx="channel.user-message.render-message-content.div">Hello everyone, are you ready for the update?</div>
+  </div>
+</div>
+
+<div id="log"></div>
+
+<script src="harness.js"></script>
+<script src="../shared/langs.js"></script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/extras.js"></script>
+<script src="../shared/audio.js"></script>
+  <script src="../content/content.js"></script>
+<script>
+  // 记录 Enter 是否被页面自己收到（扩展拦截后应该收不到）
+  const log = document.getElementById('log');
+  window.__enters = { composer: 0, search: 0 };
+
+  document.getElementById('composer').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    window.__enters.composer++;
+    log.textContent += 'composer Enter\n';
+  });
+
+  document.querySelector('.LexicalSearchInput-editable').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    window.__enters.search++;
+    log.textContent += 'search Enter\n';
+  });
+</script>
+</body>
+</html>

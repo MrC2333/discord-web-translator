@@ -172,7 +172,7 @@
       getURL: (p) => new URL('../' + p, document.baseURI).href,
       // 模拟 chrome.runtime.getManifest。版本号由 tools/sync-harness-version.cjs
       // 与 manifest.json 保持同步（validate.cjs 会校验两者一致）
-      getManifest: () => ({ version: '1.7.6', manifest_version: 3, name: 'mock' }),
+      getManifest: () => ({ version: '1.8.0', manifest_version: 3, name: 'mock' }),
       onMessage: {
         addListener: (fn) => {
           chromeShim._onMessage = fn;
@@ -206,6 +206,7 @@
             cb({ ok: false, error: 'unsupported' });
             return;
           }
+          translateCalls++;
           if (msg.text.includes('TRIGGER_FAIL')) {
             cb({ ok: false, error: 'mock failure' });
             return;
@@ -227,5 +228,15 @@
     window.chrome = chromeShim;
   }
 
-  window.__DXT_MOCK__ = { fakeTranslate, store };
+  // 统计真正发出去的翻译请求数：用来验证「滚动字幕不会每变一个字就翻一次」
+  let translateCalls = 0;
+
+  window.__DXT_MOCK__ = {
+    fakeTranslate,
+    store,
+    translateCalls: () => translateCalls,
+    resetCalls: () => {
+      translateCalls = 0;
+    },
+  };
 })();

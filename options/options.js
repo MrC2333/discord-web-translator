@@ -63,6 +63,32 @@ function readForm() {
     asrBase: $('asrBase').value.trim(),
     asrKey: $('asrKey').value.trim(),
     asrModel: $('asrModel').value.trim(),
+    // —— 新增：外观 / 术语表 / 规则 / 界面语言 ——
+    uiLang: $('uiLang').value,
+    transStyle: $('transStyle').value,
+    hoverOriginal: $('hoverOriginal').checked,
+    ttsEnabled: $('ttsEnabled').checked,
+    favEnabled: $('favEnabled').checked,
+    termEnabled: $('termEnabled').checked,
+    termTable: $('termTable').value,
+    rulesEnabled: $('rulesEnabled').checked,
+    rulesList: $('rulesList').value,
+    // —— 新增翻译源 ——
+    llmPreset: $('llmPreset').value,
+    baiduAppId: $('baiduAppId').value.trim(),
+    baiduKey: $('baiduKey').value.trim(),
+    deeplxUrl: $('deeplxUrl').value.trim(),
+    yandexKey: $('yandexKey').value.trim(),
+    yandexFolder: $('yandexFolder').value.trim(),
+    azureKey: $('azureKey').value.trim(),
+    azureRegion: $('azureRegion').value.trim(),
+    cfAccount: $('cfAccount').value.trim(),
+    cfToken: $('cfToken').value.trim(),
+    gcloudKey: $('gcloudKey').value.trim(),
+    geminiKey: $('geminiKey').value.trim(),
+    geminiModel: $('geminiModel').value.trim(),
+    claudeKey: $('claudeKey').value.trim(),
+    claudeModel: $('claudeModel').value.trim(),
   };
 }
 
@@ -99,6 +125,25 @@ async function applyForm() {
   }
   if (!okAsr) {
     setSaveHint('未授予访问语音识别接口的权限，主播语音可能无法工作。', 'err');
+  }
+
+  // 新增付费源：填了 Key 才需要授权对应域名（optional_host_permissions 里有 https://*/*）
+  const extraHosts = [
+    ['geminiKey', 'https://generativelanguage.googleapis.com/*', 'Gemini'],
+    ['claudeKey', 'https://api.anthropic.com/*', 'Claude'],
+    ['gcloudKey', 'https://translation.googleapis.com/*', 'Google Cloud'],
+    ['azureKey', 'https://api.cognitive.microsofttranslator.com/*', 'Azure'],
+    ['cfToken', 'https://api.cloudflare.com/*', 'Cloudflare'],
+    ['yandexKey', 'https://translate.api.cloud.yandex.net/*', 'Yandex'],
+  ];
+  const denied = [];
+  for (const [key, origin, name] of extraHosts) {
+    if (!s[key]) continue;
+    const granted = await ensureHostPermission(origin);
+    if (!granted) denied.push(name);
+  }
+  if (denied.length) {
+    setSaveHint('未授权访问：' + denied.join('、') + '，这些源会失败。', 'err');
   }
   await chrome.storage.sync.set(s);
   return s;
@@ -138,6 +183,144 @@ async function testProvider() {
   }
 }
 
+/* ---------------- 术语 / 规则 计数 ---------------- */
+
+const X = (typeof window !== 'undefined' && window.DXT_EXTRAS) || {};
+
+function refreshCounts() {
+  try {
+    const t = X.countTerms ? X.countTerms($('termTable').value) : 0;
+    $('termCount').textContent = t ? '共 ' + t + ' 条术语。' : '';
+    const r = X.parseRules ? X.parseRules($('rulesList').value) : { deny: [], allow: [] };
+    const n = r.deny.length + r.allow.length;
+    $('ruleCount').textContent = n ? '共 ' + n + ' 条规则。' : '';
+  } catch {
+    /* 输入过程中的临时错误忽略 */
+  }
+}
+
+/* ---------------- 生词本 ---------------- */
+
+const FAV_KEY = 'dxt_fav_words';
+
+async function loadFavs() {
+  try {
+    const r = await chrome.storage.local.get(FAV_KEY);
+    return Array.isArray(r[FAV_KEY]) ? r[FAV_KEY] : [];
+  } catch {
+    return [];
+  }
+}
+
+async function renderFavs() {
+  const list = await loadFavs();
+  $('favCount').textContent = list.length ? '已收藏 ' + list.length + ' 条。' : '还没有收藏。';
+  const box = $('favList');
+  box.innerHTML = '';
+  // 只渲染最近 50 条，多了会拖慢设置页
+  for (const item of list.slice(0, 50)) {
+    const row = document.createElement('div');
+    row.className = 'fav-item';
+    const src = document.createElement('span');
+    src.className = 'fav-src';
+    src.textContent = item.src || '';
+    const dst = document.createElement('span');
+    dst.className = 'fav-dst';
+    dst.textContent = item.dst || '';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'fav-del';
+    del.textContent = '✕';
+    del.title = '删除这条';
+    del.addEventListener('click', async () => {
+      const now = (await loadFavs()).filter((x) => x && x.src !== item.src);
+      await chrome.storage.local.set({ [FAV_KEY]: now });
+      await renderFavs();
+    });
+    row.append(src, dst, del);
+    box.appendChild(row);
+  }
+}
+
+function exportFavsCsv() {
+  loadFavs().then((list) => {
+    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const head = '原文,译文,站点,目标语言,收藏时间';
+    const lines = list.map((x) =>
+      [esc(x.src), esc(x.dst), esc(x.site), esc(x.target), esc(new Date(x.at || 0).toLocaleString())].join(',')
+    );
+    // 带 BOM，Excel 打开中文不乱码
+    const csv = '\ufeff' + [head, ...lines].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'dxt-fav-words.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+}
+
+/* ---------------- 设置导入导出 ---------------- */
+
+async function exportSettings() {
+  const all = await chrome.storage.sync.get(DEFAULTS);
+  const payload = {
+    app: 'dxt',
+    version: (chrome.runtime.getManifest() || {}).version || '',
+    exportedAt: new Date().toISOString(),
+    settings: all,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'dxt-settings.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setSaveHint('设置已导出', 'ok');
+}
+
+function importSettings() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const src = data && data.settings ? data.settings : data;
+      if (!src || typeof src !== 'object') throw new Error('bad');
+      const clean = {};
+      for (const k of Object.keys(DEFAULTS)) {
+        if (src[k] !== undefined) clean[k] = src[k];
+      }
+      if (!Object.keys(clean).length) throw new Error('empty');
+      await chrome.storage.sync.set(clean);
+      setSaveHint('设置已导入，正在重新载入…', 'ok');
+      // 设置项很多，直接重载页面最稳（init 会重新读一遍并填表）
+      setTimeout(() => location.reload(), 600);
+    } catch {
+      setSaveHint('导入失败：不是有效的设置文件', 'err');
+    }
+  });
+  input.click();
+}
+
+/* ---------------- 界面语言 ---------------- */
+
+/** 把 data-i18n 标注的元素填成对应语言的文案 */
+function applyI18n(lang) {
+  if (!X.translate) return;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    const txt = X.translate(lang, key, '');
+    if (txt) el.textContent = txt;
+  });
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+}
+
 async function init() {
   const settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
   fillSelect($('target'), window.DXT_LANGS, settings.target);
@@ -158,6 +341,33 @@ async function init() {
   $('asrBase').value = settings.asrBase || 'https://api.openai.com/v1';
   $('asrKey').value = settings.asrKey || '';
   $('asrModel').value = settings.asrModel || 'whisper-1';
+  // 新增控件
+  $('uiLang').value = settings.uiLang || 'zh';
+  $('transStyle').value = settings.transStyle || 'none';
+  $('hoverOriginal').checked = settings.hoverOriginal !== false;
+  $('ttsEnabled').checked = !!settings.ttsEnabled;
+  $('favEnabled').checked = settings.favEnabled !== false;
+  $('termEnabled').checked = !!settings.termEnabled;
+  $('termTable').value = settings.termTable || '';
+  $('rulesEnabled').checked = !!settings.rulesEnabled;
+  $('rulesList').value = settings.rulesList || '';
+  refreshCounts();
+  // 新增翻译源
+  fillSelect($('llmPreset'), window.DXT_LLM_PRESETS || [], settings.llmPreset || 'deepseek', true);
+  $('baiduAppId').value = settings.baiduAppId || '';
+  $('baiduKey').value = settings.baiduKey || '';
+  $('deeplxUrl').value = settings.deeplxUrl || '';
+  $('yandexKey').value = settings.yandexKey || '';
+  $('yandexFolder').value = settings.yandexFolder || '';
+  $('azureKey').value = settings.azureKey || '';
+  $('azureRegion').value = settings.azureRegion || '';
+  $('cfAccount').value = settings.cfAccount || '';
+  $('cfToken').value = settings.cfToken || '';
+  $('gcloudKey').value = settings.gcloudKey || '';
+  $('geminiKey').value = settings.geminiKey || '';
+  $('geminiModel').value = settings.geminiModel || 'gemini-2.0-flash';
+  $('claudeKey').value = settings.claudeKey || '';
+  $('claudeModel').value = settings.claudeModel || 'claude-3-5-haiku-latest';
   fillSelect($('outgoingTarget'), window.DXT_LANGS, settings.outgoingTarget || 'en');
   $('llmBase').value = settings.llmBase;
   $('llmKey').value = settings.llmKey;
@@ -199,6 +409,29 @@ async function init() {
   });
   $('provider').dispatchEvent(new Event('change'));
 
+  // 新增控件的事件
+  $('termTable').addEventListener('input', refreshCounts);
+  $('rulesList').addEventListener('input', refreshCounts);
+  $('favExport').addEventListener('click', exportFavsCsv);
+  $('favClear').addEventListener('click', async () => {
+    await chrome.storage.local.set({ [FAV_KEY]: [] });
+    await renderFavs();
+    setSaveHint('生词本已清空', 'ok');
+  });
+  $('settingsExport').addEventListener('click', exportSettings);
+  $('settingsImport').addEventListener('click', importSettings);
+  // 切界面语言立刻生效，不用等保存
+  $('uiLang').addEventListener('change', () => applyI18n($('uiLang').value));
+  // 选预设就把 Base URL / 模型填好（自定义除外）
+  $('llmPreset').addEventListener('change', () => {
+    const hit = (window.DXT_LLM_PRESETS || []).find((x) => x.value === $('llmPreset').value);
+    if (!hit || hit.value === 'custom') return;
+    $('llmBase').value = hit.base;
+    $('llmModel').value = hit.model;
+  });
+
+  await renderFavs();
+  applyI18n($('uiLang').value || 'zh');
   await updateCacheInfo();
 }
 

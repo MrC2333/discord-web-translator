@@ -5,8 +5,8 @@
 > 在 **Discord**、**Telegram 网页版**、**Fluxer**、**Twitch**、**YouTube** 上，把外语消息、帖子、弹幕、直播聊天就地翻成你的语言。
 > 译文贴在原文下方，原文一个字都不动。
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.7.6-blue.svg)](CHANGELOG.md)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#从源码安装)
 [![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#测试)
@@ -74,11 +74,14 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **发送前翻译** | 在聊天框用母语打字，回车前先翻成目标语言再发出；`en: 你好` 前缀可临时指定目标语言 |
 | **划词翻译** | 选中消息里的任意文字，点选区旁的「译」按钮翻译，结果可复制；也可设「选中即翻译」 |
 | **频道名翻译** | 可开启左侧频道列表翻译，切换服务器 / 展开分类时自动补译 |
-| **主播字幕翻译**（YouTube） | 读播放器已有的 CC 字幕并翻译，贴在视频底部做字幕条；不抓音频、不额外花钱 |
+| **主播字幕翻译**（YouTube） | 读播放器已有的 CC 字幕并翻译，贴在视频底部做字幕条；不抓音频、不额外花钱。直播字幕逐词增长时会等这句说完再翻，中间态不重复请求 |
 | **主播语音翻译** | 抓页面音轨 → 语音识别 → 翻译成字幕条。适合没有 CC 的直播（Twitch 等），需要你自备语音识别接口 |
-| **十种翻译源** | Google、腾讯、Bing、MyMemory、DeepL、有道、LibreTranslate、大模型、腾讯混元、浏览器内置（离线） |
+| **21 种翻译源** | 浏览器内置、Google、腾讯、Bing、MyMemory、DeepL、有道、LibreTranslate、混元、大模型，外加百度、Yandex（免费/官方）、火山引擎、DeepL 免费端点、DeepLX、Azure、Cloudflare AI、Google Cloud、Gemini、Claude |
+| **17 家大模型预设** | DeepSeek、OpenAI、SiliconFlow、百炼/通义、Qwen-MT、智谱、Kimi、Cerebras、OpenRouter、OrcaRouter、Requesty、小米 MiMo、ePhone、APIMart、OpenCode、Ollama、自定义 |
 | **自动切换** | 某个源失败、限流或语种不支持时自动换下一个，已配置的付费源自动加入切换队列 |
 | **缓存** | 相同文本只请求一次，翻页 / 滚动 / 切换频道不重复消耗额度 |
+| **术语表** | 每行 `原文=译名`，强制统一人名 / 游戏名 / 社区黑话；英文术语按整词匹配，`AI` 不会误伤 `train` |
+| **翻译规则** | 每行一条：`+` 强制翻、`-` 跳过，可限定 `user:` / `channel:` / `content:`；`+` 优先于 `-` |
 
 ### 各站点专属适配
 
@@ -99,6 +102,13 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **原文保留** | 译文以带「译」标记的块追加在原文下方；点「译」可收起 / 展开 |
 | **深浅色自适应** | 自动判断页面主题选文字颜色；用户中途切换主题也会跟上 |
 | **快捷开关** | 按住 Shift 点角色图标，或右键，快速开关自动翻译 |
+| **全局快捷键** | `Alt+Q` 开关翻译、`Alt+S` 翻译选中文字、`Alt+I` 翻译输入框；可在浏览器扩展快捷键页改 |
+| **译文样式** | 普通 / 下划线 / 马克笔 / 侧边竖线 / 模糊（悬停清晰）/ 底色高亮，六选一 |
+| **悬停看原文** | 鼠标停在译文上临时显示原文，移开恢复 —— 不确定翻得对不对时很方便 |
+| **朗读译文** | 译文旁 🔊 按钮，用浏览器自带语音按目标语言朗读 |
+| **生词本** | 译文旁 ☆ 收藏句子，设置页可查看、删除、导出 CSV |
+| **设置搜索 / 备份** | 面板顶部可按文案搜设置项；设置可导出 JSON、导入恢复 |
+| **中英界面** | 面板、设置页、弹窗支持中文 / English 切换 |
 | **诊断工具** | 面板底部「复制诊断信息」，一键拿到结构化 JSON，排查「为什么不翻」 |
 
 ### 截图
@@ -185,14 +195,42 @@ git clone https://github.com/<your-name>/discord-web-translator.git
 | **有道智云** | 是 | ✓ | 官方 API，国内可直连，免费额度较小 |
 | **LibreTranslate** | 视实例 | 视部署 | 自建或私有实例，地址可配置 |
 | **腾讯混元** | 是 | ✓ | OpenAI 兼容接口，`hunyuan-lite` 免费 |
-| **大模型** | 是 | 视服务 | 兼容 OpenAI 接口，推荐 DeepSeek；**质量最好** |
+| **大模型** | 是 | 视服务 | 兼容 OpenAI 接口，推荐 DeepSeek；**质量最好**。内置 17 家预设一键填好 |
+| **百度翻译** | 否 | ✓ | 用网页翻译接口，免 Key，语种覆盖全 |
+| **Yandex 免费** | 否 | ✗ | 免 Key，俄语/欧洲语种表现好 |
+| **火山引擎** | 否 | ✓ | 用网页翻译接口，免 Key |
+| **DeepL 免费端点** | 否 | ✗ | 逆向的免费接口，可能随 DeepL 调整失效 |
+| **DeepLX** | 自建 | 视部署 | 自建 DeepLX 实例，填地址即可 |
+| **Yandex 官方** | 是 | ✗ | 需 API Key + folderId |
+| **Azure 翻译** | 是 | ✗ | 需 Key + 区域，质量稳定 |
+| **Cloudflare AI** | 是 | ✗ | Workers AI 的 m2m100 模型，免费额度大 |
+| **Google Cloud 翻译** | 是 | ✗ | 官方 API，需 Key |
+| **Gemini** | 是 | ✗ | 走 generateContent，可自定义模型 |
+| **Claude** | 是 | ✗ | 走 Messages API，可自定义模型 |
+
+### 大模型预设（17 家）
+
+选一个预设会自动填好 Base URL 与默认模型，也可以手改：
+
+```
+DeepSeek · OpenAI · SiliconFlow · 阿里云百炼/通义 · Qwen-MT · 智谱 GLM ·
+Moonshot/Kimi · Cerebras · OpenRouter · OrcaRouter · Requesty · 小米 MiMo ·
+ePhone AI · APIMart · OpenCode Go · Ollama（本机）· 自定义
+```
+
+这些服务商的协议相同，所以是一份代码 + 一张预设表。
 
 ### 「自动」模式的尝试顺序
 
 ```
 浏览器内置（已就绪时）→ Google → 腾讯翻译君 → Bing → MyMemory
-  →（已配置的 DeepL / 有道 / LibreTranslate / 混元 / 大模型）
+  →（已配置的 DeepL / 有道 / LibreTranslate / 混元 / 大模型
+     / DeepLX / Yandex / Azure / Cloudflare / Google Cloud / Gemini / Claude）
 ```
+
+> 免 Key 的**百度 / Yandex 免费 / 火山 / DeepL 免费端点**不参与自动轮换 ——
+> 它们是非官方接口，可能被墙或不稳定，让自动模式默认去试只会拖慢每条消息。
+> 想用就在「翻译源」里直接选。
 
 某个源失败、语种不支持、或原样返回时，自动换下一个。
 
@@ -390,6 +428,11 @@ Google 在大陆无法直连；另外部分出口 IP 会被跳验证码页。可
 
 ---
 
+## 许可证
+
+本项目采用 **GPL-3.0** 许可证。功能设计参考了 [kiss-translator](https://github.com/fishjar/kiss-translator)
+（同为 GPL-3.0）的思路，实现为独立重写。
+
 ## 开发
 
 本扩展没有构建步骤，浏览器直接加载源码即可调试。
@@ -528,7 +571,7 @@ Web A    [data-message-id]               → .message-content
 | 扩展内更新提示 | 有 | 无（`DXT_BUILD.store` 为真时关闭） |
 | `downloads` 权限 | 需要 | 不需要，打包时移除 |
 | 打包 | 全量目录 | `node tools/pack-store.cjs` |
-| 产物 | `discord-translator-1.7.6.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
+| 产物 | `discord-translator-1.8.0.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
 
 商店版的上架流程见 [SUBMIT-EDGE.md](SUBMIT-EDGE.md)。
 
@@ -561,7 +604,11 @@ store/listing-zh.md / listing-en.md   文案对应版本
 
 ## 许可证
 
-[MIT](LICENSE)
+[GPL-3.0](LICENSE)
+
+功能设计参考了 [kiss-translator](https://github.com/fishjar/kiss-translator)（同为 GPL-3.0）的思路：
+术语表、译文样式、悬停看原文、生词本、规则、设置导入导出、多语言界面。实现为独立重写，
+未直接复制其源码。
 
 ## 免责声明
 

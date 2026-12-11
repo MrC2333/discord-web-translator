@@ -367,9 +367,13 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
   must(!clickSeg.includes('openOptionsPage'), '点击悬浮按钮仍会跳到设置页');
 
   // 面板必须包含「设置」分区，并且各项设置直接可见（不再折叠到「更多设置」里）
-  must(content.includes("panelSection('设置')"), '面板缺少「设置」分区');
+  // 文案已走 T() 多语言，这里认 key 而不是中文字面量
+  must(
+    /panelSection\(T\('panel\.section\.basic'\)\)/.test(content),
+    '面板缺少「设置」分区'
+  );
   must(!content.includes('dxt-p-details'), '「更多设置」折叠区应已移除，内容并入「设置」');
-  must(content.includes("panelToggle('拖动后吸附到边缘'"), '缺少「拖动后吸附到边缘」开关');
+  must(/panelToggle\(T\('panel\.fabSnap'\)/.test(content), '缺少「拖动后吸附到边缘」开关');
   must(content.includes("'fabSnap'"), '缺少 fabSnap 设置项');
   must(!content.includes("'snapX'") || /settings\.fabSnap === false/.test(content),
     '吸附逻辑没有读取 fabSnap 开关');
@@ -377,8 +381,20 @@ check('页内设置面板（点悬浮按钮打开，不跳页）', () => {
   const optionsJs = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
   must(optionsHtml.includes('id="fabSnap"'), '设置页缺少「拖动后吸附到边缘」开关');
   must(optionsJs.includes("fabSnap: $('fabSnap').checked"), '设置页没有读写 fabSnap');
-  for (const sec of ['划词与发送', '网络与接口', '大模型（OpenAI 兼容）', '其它翻译源']) {
-    must(content.includes(`panelSection('${sec}')`), '面板缺少分区 ' + sec);
+  // 分区标题也走 T()，这里按 key 检查（含新增的外观 / 术语表 / 规则）
+  for (const sec of [
+    'panel.section.selection',
+    'panel.section.look',
+    'panel.section.term',
+    'panel.section.rules',
+    'panel.section.net',
+    'panel.section.llm',
+    'panel.section.other',
+  ]) {
+    must(
+      content.includes(`panelSection(T('${sec}'))`),
+      '面板缺少分区 ' + sec
+    );
   }
 
   // 面板必须带诊断、检查更新和版本号
@@ -1001,7 +1017,10 @@ check('YouTube 主播字幕翻译（读 CC → 字幕条）', () => {
     must(optionsJs.includes(key), 'options.js 缺少设置项 ' + key);
     must(options.includes('id="' + key + '"'), 'options.html 缺少 ' + key);
   }
-  must(content.includes("panelToggle('翻译主播说话的字幕'"), '面板里没有字幕开关');
+  must(
+    /panelToggle\(T\('panel\.subtitleEnabled'\)/.test(content),
+    '面板里没有字幕开关'
+  );
 
   // 诊断里要能看到状态
   must(/d\.subtitle = \{/.test(content), '诊断没有输出字幕状态');
@@ -1202,8 +1221,8 @@ check('设置默认值只有一处定义（shared/settings.js）', () => {
     must(si >= 0, 'manifest 的 content_scripts 没有加载 shared/settings.js');
     must(si < ci, 'shared/settings.js 必须在 content.js 之前加载');
   }
-  must(/shared\/settings\.js[\s\S]{0,80}options\.js/.test(optionsHtml), 'options.html 里 settings.js 没排在 options.js 之前');
-  must(/shared\/settings\.js[\s\S]{0,80}popup\.js/.test(popupHtml), 'popup.html 里 settings.js 没排在 popup.js 之前');
+  must(/shared\/settings\.js[\s\S]{0,300}?src="options\.js"/.test(optionsHtml), 'options.html 里 settings.js 没排在 options.js 之前');
+  must(/shared\/settings\.js[\s\S]{0,300}?src="popup\.js"/.test(popupHtml), 'popup.html 里 settings.js 没排在 popup.js 之前');
 
   // 所有 mock 页也要加载，否则内容脚本拿不到默认值
   const dir = path.join(ROOT, 'test');
@@ -1388,6 +1407,283 @@ check('非 Discord 站点不跑 Discord 专有选择器', () => {
   must(fs.existsSync(path.join(ROOT, 'tools/bench-mutation.cjs')), '缺少观察器开销基准脚本');
 
   return gates + ' 处门控';
+});
+
+check('A/B 档新功能（术语/样式/规则/收藏/快捷键/导入导出/i18n）', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const shared = require(path.join(ROOT, 'shared', 'extras.js'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  const optionsHtml = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  const optionsJs = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
+  const popupHtml = fs.readFileSync(path.join(ROOT, 'popup/popup.html'), 'utf8');
+
+  // 共享工具：纯函数模块必须能被 Node 直接 require（可单测）
+  must(typeof shared.parseTerms === 'function', 'extras.js 没有导出 parseTerms');
+  must(typeof shared.protectTerms === 'function', 'extras.js 没有导出 protectTerms');
+  must(typeof shared.restoreTerms === 'function', 'extras.js 没有导出 restoreTerms');
+  must(typeof shared.parseRules === 'function', 'extras.js 没有导出 parseRules');
+  must(typeof shared.ruleDecision === 'function', 'extras.js 没有导出 ruleDecision');
+  must(typeof shared.translate === 'function', 'extras.js 没有导出 translate');
+
+  // 术语表接在翻译入口（所有路径都过 requestTranslation）
+  must(/protectByTerms\(text\)/.test(content), 'requestTranslation 没有做术语保护');
+  must(/function restoreGuard\(/.test(content), '缺少 restoreGuard（占位符还原）');
+  // 规则接在三个站点的处理入口
+  const verdicts = (content.match(/ruleVerdict\(/g) || []).length;
+  must(verdicts >= 4, '规则判定接入点太少（应覆盖 Discord/Twitch/YouTube）：' + verdicts);
+
+  // 译文外观
+  must(/dxt-ts-underline/.test(css) && /dxt-ts-marker/.test(css) && /dxt-ts-blur/.test(css),
+    '缺少译文样式 CSS');
+  must(/dxt-tools/.test(css), '缺少朗读/收藏按钮容器样式');
+  must(/attachHoverOriginal\(/.test(content), '缺少悬停显示原文');
+  must(/speechSynthesis/.test(content), '缺少朗读实现');
+
+  // 快捷键
+  must(manifest.commands && manifest.commands['toggle-translate'], 'manifest 缺少快捷键命令');
+  must(Object.keys(manifest.commands).length >= 3, '快捷键命令少于 3 个');
+  must(/chrome\.commands\.onCommand/.test(sw), 'Service Worker 没有监听快捷键');
+  must(/dxt-command/.test(content) && /runCommand\(/.test(content), '内容脚本没有处理快捷键命令');
+
+  // 导入导出
+  must(/panel\.exportSettings/.test(content) && /panel\.importSettings/.test(content),
+    '面板缺少导入/导出设置');
+  must(/id="settingsExport"/.test(optionsHtml) && /id="settingsImport"/.test(optionsHtml),
+    '设置页缺少导入/导出按钮');
+  must(/function exportSettings\(/.test(optionsJs), '设置页没有导出实现');
+
+  // 生词本
+  must(/dxt_fav_words/.test(content), '内容脚本没有生词本存储键');
+  must(/id="favExport"/.test(optionsHtml), '设置页缺少生词本导出');
+  must(/function exportFavsCsv\(/.test(optionsJs), '设置页没有生词本 CSV 导出实现');
+
+  // 多语言
+  must(/data-i18n/.test(optionsHtml) && /data-i18n/.test(popupHtml), '设置页/弹窗没有 data-i18n 标注');
+  must(/function applyI18n\(/.test(optionsJs), '设置页没有应用界面语言');
+  must(/panel\.uiLang/.test(content), '面板没有界面语言选项');
+  const zh = Object.keys(shared.I18N.zh);
+  const en = Object.keys(shared.I18N.en);
+  must(zh.length === en.length, '中英文案条数不一致');
+  must(zh.length >= 90, '界面文案太少：' + zh.length);
+
+  // 所有模拟页都要加载 extras.js（否则 T() 会退回 key、术语/规则失效）
+  const dir = path.join(ROOT, 'test');
+  const missMock = fs
+    .readdirSync(dir)
+    .filter((f) => /^mock-.*\.html$/.test(f))
+    .filter((f) => !/shared\/extras\.js/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  must(!missMock.length, '这些模拟页没加载 shared/extras.js：' + missMock.join(', '));
+
+  return zh.length + ' 条文案 / ' + verdicts + ' 处规则接入';
+});
+
+check('发送前翻译支持 textarea 并排除搜索框', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // Fluxer 的消息输入框是 textarea，不是 contenteditable —— 只认 contenteditable 会失效
+  must(/function composerText\(/.test(content), '缺少 composerText（统一读输入框文本）');
+  must(/function isTextField\(/.test(content), '缺少 isTextField');
+  must(/function isComposerEl\(/.test(content), '缺少 isComposerEl');
+  must(/function looksLikeSearch\(/.test(content), '缺少 looksLikeSearch');
+  must(/closest\('textarea'\)/.test(content), 'composerFromTarget 没有处理 textarea');
+  must(/composer\.value = text/.test(content), 'setComposerText 没有写 textarea 的 value');
+  must(!/const raw = composer\.innerText/.test(content), 'handleOutgoingEnter 仍在直接读 innerText');
+
+  // 搜索栏必须排除（Fluxer 的搜索栏也是 contenteditable）
+  must(/looksLikeSearch\(el\)\) return false/.test(content), 'isComposerEl 没有排除搜索框');
+  must(/search\|搜索\|查询/.test(content), 'looksLikeSearch 没有匹配搜索关键词');
+
+  // 诊断要能区分消息框与搜索框
+  must(/d\.searchCount = searches\.length/.test(content), '诊断没有统计搜索框数量');
+  must(/usable\[usable\.length - 1\]/.test(content), '诊断没有取「最后一个」输入框（搜索栏在顶部）');
+
+  // 回归脚本与模拟页
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-outgoing-yt-twitch.cjs'), 'utf8');
+  must(/textarea 输入框回车后内容被翻译替换/.test(test), '缺少 textarea 发送前翻译回归');
+  must(/搜索栏回车不会被当成消息翻译/.test(test), '缺少搜索栏排除回归');
+  must(fs.existsSync(path.join(ROOT, 'test/mock-textarea-send.html')), '缺少 textarea 模拟页');
+
+  return 'textarea 支持 + 搜索框排除';
+});
+
+check('新增翻译源（百度/Yandex/DeepLX/火山/Cloudflare/Azure/GCloud/Gemini/Claude）', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  const extra = fs.readFileSync(path.join(ROOT, 'background/providers-extra.js'), 'utf8');
+  const langs = fs.readFileSync(path.join(ROOT, 'shared/langs.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const shared = require(path.join(ROOT, 'shared', 'settings.js'));
+
+  // 模块存在并被后台加载
+  must(/DXT_PROVIDERS_EXTRA/.test(sw), 'service-worker 没有引用新增源模块');
+  must(/importScripts\('\/background\/providers-extra\.js'\)/.test(sw), '没有 importScripts 加载新增源');
+  must(/PROVIDERS_EXTRA\[provider\]/.test(sw), 'runProvider 没有分发到新增源');
+
+  // 每个源都要有实现
+  for (const id of [
+    'baidu', 'yandex', 'yandexfree', 'deeplx', 'deeplfree',
+    'volcengine', 'cloudflare', 'azure', 'googlecloud', 'gemini', 'claude',
+  ]) {
+    must(new RegExp('async function \\w+Translate').test(extra), 'providers-extra 没有翻译函数');
+    must(new RegExp('\\b' + id + ':').test(extra), 'providers-extra 没有导出 ' + id);
+    must(new RegExp(id + ':').test(sw), 'PROVIDER_LABELS 缺少 ' + id);
+    must(new RegExp("value: '" + id + "'").test(langs), '翻译源下拉缺少 ' + id);
+  }
+
+  // 语言码映射不能混用（百度 jp / 其它 ja）
+  must(/'zh-TW': 'cht'/.test(extra), '百度繁体码应为 cht');
+  must(/ja: 'jp'/.test(extra), '百度日语码应为 jp');
+  must(/const ISO1 = \{/.test(extra), '缺少两字母语言码映射');
+
+  // 免 Key 源的域名必须在 host_permissions 里，否则后台 fetch 会被拦
+  for (const host of [
+    'https://fanyi-api.baidu.com/*',
+    'https://translate.yandex.net/*',
+    'https://translate.volcengine.com/*',
+    'https://www2.deepl.com/*',
+  ]) {
+    must(manifest.host_permissions.includes(host), 'host_permissions 缺少 ' + host);
+  }
+
+  // 付费源的凭据设置项要存在
+  for (const key of [
+    'yandexKey', 'yandexFolder', 'deeplxUrl', 'azureKey', 'azureRegion',
+    'cfAccount', 'cfToken', 'gcloudKey', 'geminiKey', 'geminiModel',
+    'claudeKey', 'claudeModel', 'llmPreset',
+  ]) {
+    must(key in shared.DEFAULTS, 'shared/settings.js 缺少设置项 ' + key);
+  }
+
+  // 自动模式不能把免 Key 的非官方源塞进去（会拖慢每条消息）
+  must(!/\['yandexfree', true\]/.test(sw), '自动模式不应默认启用 Yandex 免费接口');
+  must(!/\['baidu', true\]/.test(sw), '自动模式不应默认启用百度');
+
+  // 形状单测与预设表
+  must(fs.existsSync(path.join(ROOT, 'test/providers.test.cjs')), '缺少翻译源形状单测');
+  must(/DXT_LLM_PRESETS/.test(langs), '缺少 OpenAI 兼容预设表');
+
+  return '11 个新源 + 17 家预设';
+});
+
+check('翻译源失效时面板仍可打开', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-panel.cjs'), 'utf8');
+
+  // 悬浮按钮点击必须无条件打开面板：
+  // 以前失败 ≥3 次时点击被劫持成「重试」，导致面板打不开、换不了源
+  const fabBlock = content.slice(content.indexOf("fab.addEventListener('click'"));
+  const head = fabBlock.slice(0, 900);
+  must(!/consecutiveFailures\s*>=\s*3[\s\S]{0,200}?return;/.test(head),
+    '悬浮按钮点击仍会在失败时被劫持成重试');
+  must(/togglePanel\(\)/.test(head), '悬浮按钮点击没有打开面板');
+
+  // 重试入口改到面板里
+  must(/function retryFailedMessages\(/.test(content), '缺少 retryFailedMessages');
+  must(/重试失败的消息/.test(content), '面板里没有「重试失败的消息」按钮');
+  must(/dxt-p-warn/.test(content) && /dxt-p-warn/.test(css), '缺少失败提示条');
+
+  // 按钮提示别再写「点击重试」
+  must(!/翻译失败：点击重试/.test(content), '悬浮按钮提示仍写着「点击重试」');
+
+  // 回归测试
+  must(/错误态下点悬浮按钮能打开面板/.test(test), '缺少「错误态下仍能打开面板」的回归');
+  must(/document\.getElementById\('chat'\)\.innerHTML = ''/.test(test),
+    '回归测试没有先清空消息列表（连续失败计数会被成功重置）');
+
+  return '点击不再被劫持 + 面板内重试';
+});
+
+check('自家 UI 不会被当成消息内容或输入框', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+
+  // extractText 必须同时跳过三种译文节点：
+  // 'dxt-quote-trans' / 'dxt-embed-trans' 里并不含子串 'dxt-trans'，
+  // 只判断 TRANS_CLS 会把引用区的译文当成原文再翻一次
+  must(/QUOTE_TRANS_CLS\) !== -1/.test(content), 'extractText 没有跳过引用译文');
+  must(/EMBED_TRANS_CLS\) !== -1/.test(content), 'extractText 没有跳过嵌入译文');
+
+  // 自家 UI 不能算输入框：面板里有十几个设置输入框
+  must(/function isOurUI\(/.test(content), '缺少 isOurUI');
+  must(/if \(isOurUI\(el\)\) return false;/.test(content), 'isComposerEl 没有排除自家 UI');
+  must(/dxt-panel, \.dxt-sel-card/.test(content), 'isOurUI 的选择器没覆盖面板与划词卡片');
+
+  // 引用区诊断取原文时也要剔掉自家译文
+  must(
+    /clone[\s\S]{0,40}?\.querySelectorAll\('\.' \+ TRANS_CLS/.test(content),
+    '引用区诊断没有剔除自家译文节点'
+  );
+
+  // 回归脚本
+  must(fs.existsSync(path.join(ROOT, 'tools/test-composer-safety.cjs')), '缺少自家 UI 污染回归脚本');
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-composer-safety.cjs'), 'utf8');
+  must(/defaultPrevented/.test(test), '回归测试没有用 defaultPrevented 做判据');
+  must(/引用区取原文时不包含自家译文/.test(test), '缺少引用区污染回归');
+
+  return '三种译文节点都跳过 + 面板输入框不算输入框';
+});
+
+check('失效翻译源的修复（百度官方 / Yandex 免费 / DeepL 免费）', () => {
+  const extra = fs.readFileSync(path.join(ROOT, 'background/providers-extra.js'), 'utf8');
+  const shared = require(path.join(ROOT, 'shared', 'settings.js'));
+  const langs = fs.readFileSync(path.join(ROOT, 'shared/langs.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const P = require(path.join(ROOT, 'background', 'providers-extra.js'));
+
+  // 百度：免 Key 网页接口已返回 errno 1022，改用官方 API + MD5 签名
+  must(/function md5\(/.test(extra), '缺少 MD5 实现（百度官方签名要用）');
+  must(/fanyi-api\.baidu\.com\/api\/trans\/vip\/translate/.test(extra), '百度没有改用官方 API');
+  // 注释里提到旧地址是正常的，要确认的是没有真的去请求它
+  must(
+    !/req\(\s*'https:\/\/fanyi\.baidu\.com/.test(extra),
+    '百度仍在调用已失效的免 Key 接口'
+  );
+  must(/baiduAppId/.test(extra) && /baiduKey/.test(extra), '百度官方 API 需要 appid + 密钥');
+  must('baiduAppId' in shared.DEFAULTS && 'baiduKey' in shared.DEFAULTS, '缺少百度凭据设置项');
+  must(/需 appid \+ 密钥/.test(langs), '百度下拉文案没说明需要 appid');
+  must(
+    manifest.host_permissions.includes('https://fanyi-api.baidu.com/*'),
+    'host_permissions 缺少百度官方 API 域名'
+  );
+  // MD5 已知向量（中文走 UTF-8）
+  must(P.md5('abc') === '900150983cd24fb0d6963f7d28e17f72', 'MD5 实现不正确');
+  must(P.md5('你好') === '7eca689f0d3389d9dea66ae112e5cfd7', 'MD5 中文编码不正确');
+
+  // Yandex 免费：不能传 source_lang=auto（实测 400）。
+  // 注意 DeepLX 那边传 source_lang: 'auto' 是对的，所以只检查这个函数内部。
+  const yf = extra.slice(extra.indexOf('async function yandexFreeTranslate'));
+  const yfBody = yf.slice(0, yf.indexOf('async function', 10) > 0 ? yf.indexOf('async function', 10) : 2000);
+  must(!/source_lang\s*:/.test(yfBody), 'Yandex 免费接口仍传了 source_lang');
+
+  // DeepL 免费端点：要识别「请更新客户端」的版本门
+  must(/older version of DeepL/.test(extra), 'DeepL 免费端点没有识别版本门文本');
+  must(/已被官方限制/.test(extra), 'DeepL 免费端点没有给出可操作的错误');
+
+  // 下拉菜单：页面滚动不能关闭
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const select = fs.readFileSync(path.join(ROOT, 'shared/select.js'), 'utf8');
+  must(
+    /const r = btn\.getBoundingClientRect\(\);[\s\S]{0,200}?positionMenu\(\)/.test(content),
+    '面板下拉在页面滚动时没有重新定位'
+  );
+  // 行为由 tools/test-panel.cjs 的「页面滚动时下拉不关闭」钉住，
+  // 这里只做静态确认：滚动处理里出现的是重定位而不是无条件关闭
+  const onScrollBody = (content.split('const onScroll')[1] || '').slice(0, 500);
+  must(/positionMenu\(\)/.test(onScrollBody), '面板下拉滚动处理里没有重定位');
+  must(
+    /const r = btn\.getBoundingClientRect\(\);[\s\S]{0,200}?position\(\)/.test(select),
+    '设置页下拉在页面滚动时没有重新定位'
+  );
+
+  // 回归测试
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-panel.cjs'), 'utf8');
+  must(/页面滚动时下拉不关闭/.test(test), '缺少「页面滚动不关闭下拉」的回归');
+  const ptest = fs.readFileSync(path.join(ROOT, 'test/providers.test.cjs'), 'utf8');
+  must(/不应传 source_lang/.test(ptest), '缺少 Yandex 免费接口参数回归');
+  must(/已被官方限制/.test(ptest), '缺少 DeepL 版本门回归');
+
+  return '百度官方签名 + Yandex 参数 + DeepL 版本门 + 下拉不弹掉';
 });
 
 check('四处版本号与 manifest 一致', () => {

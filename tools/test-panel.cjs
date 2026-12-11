@@ -331,11 +331,21 @@ class CDP {
       await new Promise((r) => setTimeout(r, 200));
       const stillOpen = !!document.querySelector('.dxt-p-menu');
       const after = menu.scrollTop;
-      // 再模拟外部滚动，应当收起
+      // 再模拟「页面自己在滚」——聊天页新消息进来就是这样。
+      // 浮层不能因此关闭（以前会关，用户正要选翻译源就被弹掉），只应重新定位。
       document.querySelector('.dxt-p-body').dispatchEvent(new Event('scroll', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 200));
-      const closedByOutside = !document.querySelector('.dxt-p-menu');
-      return { ok: true, canScroll, before, after, stillOpen, closedByOutside };
+      await new Promise((r) => setTimeout(r, 250));
+      const menu2 = document.querySelector('.dxt-p-menu');
+      return {
+        ok: true,
+        canScroll,
+        before,
+        after,
+        stillOpen,
+        stillOpenAfterOutside: !!menu2,
+        // 重定位过的话 left/top 应该是具体像素值
+        repositioned: !!menu2 && /px$/.test(menu2.style.left) && /px$/.test(menu2.style.top),
+      };
     })()`);
     record(!!(scrollTest && scrollTest.ok && scrollTest.canScroll), '下拉内容超长时可滚动', scrollTest ? `可滚动=${scrollTest.canScroll}` : '无');
     record(
@@ -343,13 +353,82 @@ class CDP {
       '滚动浮层内部不会关闭它',
       scrollTest ? `scrollTop=${scrollTest.after} open=${scrollTest.stillOpen}` : '无'
     );
-    record(!!(scrollTest && scrollTest.closedByOutside), '外部滚动时浮层才收起');
+    record(
+      !!(scrollTest && scrollTest.stillOpenAfterOutside),
+      '页面滚动时下拉不关闭（聊天跳动不会把菜单弹掉）',
+      scrollTest ? 'open=' + scrollTest.stillOpenAfterOutside : '无'
+    );
+    record(
+      !!(scrollTest && scrollTest.repositioned),
+      '页面滚动后下拉重新定位',
+      scrollTest ? 'repositioned=' + scrollTest.repositioned : '无'
+    );
 
     // 4) 诊断内容里带版本号与站点信息
     const info = await cdp.eval(`(() => {
       const d = window.__DXT_DIAG__ || null;
       return d;
     })()`);
+    // 翻译源失效（连续失败 ≥3 次）时，点悬浮按钮必须还能打开面板。
+    // 以前这里有个「失败时点击改为重试」的分支，导致面板永远打不开、换不了源。
+    {
+      // 先确保面板是收起的
+      await cdp.eval(`(async () => {
+        const p = document.getElementById('dxt-panel');
+        if (p && !p.hidden) {
+          document.querySelector('.dxt-fab').click();
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        return true;
+      })()`);
+
+      // 造 3 条必然失败的翻译（harness 遇到 TRIGGER_FAIL 就返回失败）。
+      // 必须先清空消息列表：consecutiveFailures 是「连续」失败计数，
+      // 页面上只要有一条翻译成功就会被重置，永远到不了 3。
+      await cdp.eval(`(async () => {
+        document.getElementById('chat').innerHTML = '';
+        for (let i = 0; i < 3; i++) {
+          const id = 'fail' + i;
+          const li = document.createElement('li');
+          li.id = 'chat-messages-' + id;
+          li.className = 'message';
+          li.innerHTML =
+            '<div class="avatar"></div><div class="col">' +
+            '<h3 class="header"><span class="name">Tester</span></h3>' +
+            '<div id="message-content-' + id + '" class="messageContent_abcdef">TRIGGER_FAIL please break</div></div>';
+          document.getElementById('chat').appendChild(li);
+        }
+        return true;
+      })()`);
+      await sleep(3200);
+
+      const errState = await cdp.eval(`(() => {
+        const fab = document.querySelector('.dxt-fab');
+        return { error: fab ? fab.dataset.error : '', title: fab ? fab.title : '' };
+      })()`);
+      record(errState && errState.error === 'true', '连续失败后悬浮按钮进入错误态', JSON.stringify(errState));
+
+      // 关键断言：错误态下点击仍然打开面板
+      const openedErr = await cdp.eval(`(async () => {
+        document.querySelector('.dxt-fab').click();
+        await new Promise((r) => setTimeout(r, 700));
+        const p = document.getElementById('dxt-panel');
+        return {
+          open: !!p && !p.hidden,
+          hasWarn: !!(p && p.querySelector('.dxt-p-warn')),
+          hasRetry: !!(p && Array.from(p.querySelectorAll('.dxt-p-btn')).some((b) => /重试失败的消息/.test(b.textContent))),
+          hasProvider: !!(p && p.querySelector('[data-k="provider"]')),
+        };
+      })()`);
+      record(!!(openedErr && openedErr.open), '错误态下点悬浮按钮能打开面板', JSON.stringify(openedErr));
+      record(!!(openedErr && openedErr.hasProvider), '面板里能切换翻译源（用户真正需要的）');
+      record(
+        !!(openedErr && openedErr.hasWarn && openedErr.hasRetry),
+        '面板里出现失败提示与「重试失败的消息」按钮',
+        JSON.stringify(openedErr)
+      );
+    }
+
     record(true, '（诊断内容结构由 content.js 的 collectDiagnostics 提供）', info ? 'ok' : '—');
   } catch (e) {
     record(false, '面板功能测试', e.message);

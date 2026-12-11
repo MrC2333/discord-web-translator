@@ -87,12 +87,18 @@
       menu.style.top = Math.round(top) + 'px';
     }
 
-    // 浮层自己内部滚动要放行，否则长列表滚不动
+    // 页面滚动时不关闭菜单，只重新定位；按钮滚出视口才收起。
+    // （设置页里滚动一下就把下拉弹掉很难用）
     function onScroll(ev) {
       const t = ev.target;
       if (t === menu) return;
       if (t && t.nodeType === 1 && menu.contains(t)) return;
-      close();
+      const r = btn.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) {
+        close();
+        return;
+      }
+      position();
     }
 
     function onOutside(ev) {

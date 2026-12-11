@@ -149,7 +149,12 @@
         if (node.nodeType !== 1) return;
         const el = node;
         const cls = el.getAttribute && el.getAttribute('class');
-        if (cls && cls.indexOf(TRANS_CLS) !== -1) return;
+        // 自家译文节点一律不参与取文本。
+        // 注意 'dxt-quote-trans' / 'dxt-embed-trans' 里并不包含子串 'dxt-trans'，
+        // 只判断 TRANS_CLS 会漏掉它们 —— 引用区就会把我们的译文当成原文再翻一次。
+        if (cls && (cls.indexOf(TRANS_CLS) !== -1 ||
+                    cls.indexOf(QUOTE_TRANS_CLS) !== -1 ||
+                    cls.indexOf(EMBED_TRANS_CLS) !== -1)) return;
         if (cls && /spoiler/i.test(cls)) return; // 剧透内容不翻译，避免剧透外泄
         // 「(已编辑)」标记常带隐藏的编辑时间（如 2026年11月24日…）：
         // 这些都不是消息内容，剔除，否则短消息会被误判/翻译成原样
@@ -789,28 +794,151 @@
     return requestViaBackground(text, tgtOverride || undefined);
   }
 
+  /* ---------------- 术语表 / 规则 / 界面文案 ---------------- */
+
+  const X = (typeof window !== 'undefined' && window.DXT_EXTRAS) || {};
+
+  /** 取一条界面文案（跟随 settings.uiLang） */
+  function T(key, fallback) {
+    if (typeof X.translate !== 'function') return fallback === undefined ? key : fallback;
+    return X.translate(settings.uiLang || 'zh', key, fallback);
+  }
+
+  // 术语表解析结果按「原文表内容」缓存，改一次才重算
+  let termCacheRaw = null;
+  let termCacheList = [];
+  function currentTerms() {
+    if (!settings.termEnabled) return [];
+    const raw = String(settings.termTable || '');
+    if (raw === termCacheRaw) return termCacheList;
+    termCacheRaw = raw;
+    termCacheList = typeof X.parseTerms === 'function' ? X.parseTerms(raw) : [];
+    return termCacheList;
+  }
+
+  let ruleCacheRaw = null;
+  let ruleCacheVal = { deny: [], allow: [] };
+  function currentRules() {
+    if (!settings.rulesEnabled) return { deny: [], allow: [] };
+    const raw = String(settings.rulesList || '');
+    if (raw === ruleCacheRaw) return ruleCacheVal;
+    ruleCacheRaw = raw;
+    ruleCacheVal = typeof X.parseRules === 'function' ? X.parseRules(raw) : { deny: [], allow: [] };
+    return ruleCacheVal;
+  }
+
+  /**
+   * 把术语换成占位符，返回 { text, tokens }。
+   * 送出去的是占位符版本，拿回结果再用 restoreTerms 换回指定译名。
+   */
+  function protectByTerms(text) {
+    const terms = currentTerms();
+    if (!terms.length || typeof X.protectTerms !== 'function') return { text, tokens: [] };
+    try {
+      return X.protectTerms(text, terms);
+    } catch {
+      return { text, tokens: [] };
+    }
+  }
+
+  /** 按规则决定这条消息要不要翻：'allow' / 'deny' / null */
+  function ruleVerdict(ctx) {
+    if (!settings.rulesEnabled) return null;
+    const rules = currentRules();
+    if (!rules.deny.length && !rules.allow.length) return null;
+    try {
+      return typeof X.ruleDecision === 'function' ? X.ruleDecision(ctx, rules) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 取一条消息的上下文（正文 / 作者 / 频道），供规则匹配。
+   * 频道名用 document.title + 地址：Discord、Twitch、YouTube 都会把当前频道/视频名写进标题，
+   * 比猜各站点的 DOM 选择器可靠得多。
+   */
+  function pageChannelName() {
+    try {
+      return (document.title || '') + ' ' + (location.pathname || '');
+    } catch {
+      return '';
+    }
+  }
+
+  function rowContext(text, author) {
+    return {
+      text: String(text || ''),
+      author: String(author || ''),
+      channel: pageChannelName(),
+    };
+  }
+
+  /** 各站点通用的「作者名」提取（取不到就返回空，规则里 author 就不匹配） */
+  function authorOf(node) {
+    if (!node || !node.querySelector) return '';
+    const sel = [
+      '[class*="username"]',
+      '[data-a-target="chat-message-username"]',
+      '#author-name',
+      '[data-flx*="message-author-name"]',
+      '[class*="author"]',
+    ];
+    for (const s of sel) {
+      try {
+        const el = node.querySelector(s);
+        const t = el && (el.textContent || '').trim();
+        if (t && t.length <= 64) return t;
+      } catch {
+        /* 选择器不合法就跳过 */
+      }
+    }
+    return '';
+  }
+
   function requestTranslation(text, priority, target) {
-    const key = cacheKey(text, target);
+    // 术语保护：把「Zelda」换成 ⟦T1⟧ 再送出去，回来后换成指定译名，
+    // 这样各翻译源都会保留我们想要的写法
+    const guard = protectByTerms(text);
+    const sendText = guard.text;
+
+    const key = cacheKey(sendText, target);
     const hit = cache.get(key);
-    if (hit && (hit.ok || Date.now() - hit.at < FAIL_COOLDOWN_MS)) return Promise.resolve(hit);
+    if (hit && (hit.ok || Date.now() - hit.at < FAIL_COOLDOWN_MS)) {
+      // 命中的是「占位符版本」的结果，也要还原一次再返回
+      return Promise.resolve(restoreGuard(hit, guard));
+    }
     if (inflight.has(key)) return inflight.get(key);
 
     const p = new Promise((resolve) => {
-      const job = { text, target, resolve };
+      const job = { text: sendText, target, resolve };
       if (priority) QUEUE_HI.push(job);
       else QUEUE_LO.push(job);
       pump();
     }).then((res) => {
+      // 缓存里存占位符版本的原文结果，下次同文本可直接复用（还原按本次的 tokens 做）
       cache.set(key, { ...res, at: Date.now() });
       if (cache.size > 3000) {
         const first = cache.keys().next().value;
         cache.delete(first);
       }
-      return res;
+      return restoreGuard(res, guard);
     });
     inflight.set(key, p);
     p.finally(() => inflight.delete(key));
     return p;
+  }
+
+  /** 把翻译结果里的占位符换回指定译名 */
+  function restoreGuard(res, guard) {
+    if (!res || !res.ok || !res.text) return res;
+    if (!guard || !guard.tokens || !guard.tokens.length) return res;
+    if (typeof X.restoreTerms !== 'function') return res;
+    try {
+      return { ...res, text: X.restoreTerms(res.text, guard.tokens) };
+    } catch {
+      return res;
+    }
   }
 
   /* ---------------- 翻译渲染 ---------------- */
@@ -1048,14 +1176,173 @@
   }
 
   /** 构造一个译文块（不插入），供 render 与帖子卡片共用 */
+  /* ---------------- 译文外观：样式 / 悬停原文 / 朗读 / 收藏 ---------------- */
+
+  const TRANS_STYLES = ['none', 'underline', 'marker', 'quote', 'blur', 'highlight'];
+
+  /** 当前译文样式的 class（'none' 返回空串） */
+  function styleClass() {
+    const v = String(settings.transStyle || 'none');
+    if (!TRANS_STYLES.includes(v) || v === 'none') return '';
+    return ' dxt-ts-' + v;
+  }
+
+  const TTS_LANG = {
+    'zh-CN': 'zh-CN',
+    'zh-TW': 'zh-TW',
+    ja: 'ja-JP',
+    ko: 'ko-KR',
+    en: 'en-US',
+    ru: 'ru-RU',
+    fr: 'fr-FR',
+    de: 'de-DE',
+    es: 'es-ES',
+    pt: 'pt-BR',
+    it: 'it-IT',
+    ar: 'ar-SA',
+    tr: 'tr-TR',
+    th: 'th-TH',
+    vi: 'vi-VN',
+    id: 'id-ID',
+    hi: 'hi-IN',
+    pl: 'pl-PL',
+    nl: 'nl-NL',
+    uk: 'uk-UA',
+  };
+
+  /** 朗读一段文字（浏览器自带 TTS，无需任何依赖） */
+  function speakText(text) {
+    try {
+      if (!('speechSynthesis' in window)) {
+        toast(T('common.speakUnsupported'));
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(String(text || '').slice(0, 400));
+      u.lang = TTS_LANG[settings.target] || settings.target || 'en-US';
+      u.rate = 1;
+      window.speechSynthesis.cancel(); // 连点时不排队，直接读最新这句
+      window.speechSynthesis.speak(u);
+    } catch {
+      /* 朗读失败不影响阅读 */
+    }
+  }
+
+  /* 生词本 / 收藏句子：存 storage.local（不占 sync 配额，也不会跨设备打架） */
+  const FAV_KEY = 'dxt_fav_words';
+  let favCache = null;
+
+  async function loadFavs() {
+    if (favCache) return favCache;
+    try {
+      const r = await chrome.storage.local.get(FAV_KEY);
+      favCache = Array.isArray(r[FAV_KEY]) ? r[FAV_KEY] : [];
+    } catch {
+      favCache = [];
+    }
+    return favCache;
+  }
+
+  async function toggleFav(src, dst) {
+    const list = await loadFavs();
+    const key = String(src).trim();
+    const i = list.findIndex((x) => x && x.src === key);
+    let added;
+    if (i >= 0) {
+      list.splice(i, 1);
+      added = false;
+    } else {
+      list.unshift({
+        src: key,
+        dst: String(dst || ''),
+        at: Date.now(),
+        site: SITE,
+        target: settings.target || '',
+      });
+      // 只保留最近 500 条，避免无限增长
+      if (list.length > 500) list.length = 500;
+      added = true;
+    }
+    favCache = list;
+    try {
+      await chrome.storage.local.set({ [FAV_KEY]: list });
+    } catch {
+      /* ignore */
+    }
+    toast(added ? T('common.favAdded') : T('common.favRemoved'));
+    return added;
+  }
+
+  async function isFaved(src) {
+    const list = await loadFavs();
+    const key = String(src).trim();
+    return list.some((x) => x && x.src === key);
+  }
+
+  /** 收藏按钮：☆ / ★ */
+  function makeFavBtn(source, translated) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dxt-tool dxt-fav';
+    btn.textContent = '☆';
+    btn.title = T('common.fav');
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const added = await toggleFav(source, translated);
+      btn.textContent = added ? '★' : '☆';
+      btn.classList.toggle('dxt-on', added);
+    });
+    // 已经收藏过的，进来就点亮
+    isFaved(source).then((yes) => {
+      if (!yes) return;
+      btn.textContent = '★';
+      btn.classList.add('dxt-on');
+    });
+    return btn;
+  }
+
+  /** 朗读按钮 */
+  function makeSpeakBtn(translated) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dxt-tool dxt-tts';
+    btn.textContent = '🔊';
+    btn.title = T('common.speak');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      speakText(translated);
+    });
+    return btn;
+  }
+
+  /**
+   * 悬停显示原文：把译文临时换回原文，移开再换回来。
+   * 只改文本节点，不动 DOM 结构，页面自己的重渲染也不受影响。
+   */
+  function attachHoverOriginal(wrap, txt, source, translated) {
+    wrap.addEventListener('mouseenter', () => {
+      if (wrap.classList.contains('dxt-collapsed')) return;
+      txt.textContent = source;
+      txt.classList.add('dxt-showing-orig');
+    });
+    wrap.addEventListener('mouseleave', () => {
+      txt.textContent = translated;
+      txt.classList.remove('dxt-showing-orig');
+    });
+  }
+
   function makeTransBlock(source, translated, lang) {
     const wrap = document.createElement('div');
-    wrap.className = TRANS_CLS;
+    wrap.className = TRANS_CLS + styleClass();
     // 浅色主题用深色文字，避免白底上发灰看不清
     if (isLightPage()) wrap.classList.add('dxt-light');
     wrap.dataset.dxt = '1';
+    // 悬停原文 / 导出时要能拿到这两段文字
+    wrap.dataset.dxtOrig = String(source == null ? '' : source);
+    wrap.dataset.dxtTrans = String(translated == null ? '' : translated);
     wrap.title =
-      (lang ? lang + ' → ' : '→ ') + settings.target + '｜点击「译」可收起';
+      (lang ? lang + ' → ' : '→ ') + settings.target + '｜' + T('common.collapse');
 
     const badge = document.createElement('span');
     badge.className = 'dxt-badge';
@@ -1077,6 +1364,18 @@
       tag.textContent = String(lang).toLowerCase();
       wrap.append(tag);
     }
+
+    // 朗读 / 收藏：平时隐藏，鼠标悬停译文块才出现，避免每行都挂两个图标
+    if (settings.ttsEnabled || settings.favEnabled !== false) {
+      const tools = document.createElement('span');
+      tools.className = 'dxt-tools';
+      if (settings.ttsEnabled) tools.appendChild(makeSpeakBtn(translated));
+      if (settings.favEnabled !== false) tools.appendChild(makeFavBtn(source, translated));
+      wrap.append(tools);
+    }
+
+    if (settings.hoverOriginal !== false) attachHoverOriginal(wrap, txt, source, translated);
+
     sources.set(wrap, source);
     return wrap;
   }
@@ -1558,6 +1857,11 @@
       row.dataset.dxtState = 'skip';
       return;
     }
+    // 规则：命中 -user: / -channel: / -关键词 就跳过
+    if (ruleVerdict(rowContext(text, authorOf(row))) === 'deny') {
+      row.dataset.dxtState = 'skip';
+      return;
+    }
 
     const gen = generation;
     const priority = isVisible(row);
@@ -1659,6 +1963,10 @@
       row.dataset.dxtState = 'skip';
       return;
     }
+    if (ruleVerdict(rowContext(text, authorOf(row))) === 'deny') {
+      row.dataset.dxtState = 'skip';
+      return;
+    }
 
     const gen = generation;
     const priority = isVisible(row);
@@ -1737,6 +2045,7 @@
   const SUBTITLE_POLL_MS = 300; // 轮询字幕变化
   const SUBTITLE_SETTLE_MS = 700; // 文本停止变化多久才翻（避免逐词抖动）
   const SUBTITLE_HIDE_MS = 8000; // 多久没有新字幕就收起
+  const SUBTITLE_GROW_MS = 1200; // 文本还在增长（同一句没说）时多等一会儿
   const SUBTITLE_MIN_LEN = 2;
 
   let subtitleEl = null;
@@ -1934,10 +2243,22 @@
       captionChangeAt = now;
     }
 
-    // 等文本稳定下来再翻，避免「主播说到一半」就发请求
-    const settled = now - captionChangeAt >= SUBTITLE_SETTLE_MS;
+    // 等文本稳定下来再翻，避免「主播说到一半」就发请求。
+    //
+    // 直播字幕是逐词增长的：「Hey」「Hey everyone」「Hey everyone, welcome」
+    // 是同一句话的三个中间态。如果新文本只是上一句的前缀延伸，说明话还没说完，
+    // 就多等一会儿（SUBTITLE_GROW_MS），省掉中间态的请求，字幕也不闪。
+    const prev = captionLastTranslated || '';
+    const growing =
+      !!prev &&
+      text.length > prev.length &&
+      text.toLowerCase().startsWith(prev.toLowerCase());
+    const need = growing ? SUBTITLE_GROW_MS : SUBTITLE_SETTLE_MS;
+    const settled = now - captionChangeAt >= need;
     const ended = /[.!?。！？…]\s*$/.test(text);
-    if (!settled && !ended) return;
+    // 句子已经很长、或已经等够久了，就别再等了（避免长句一直不翻）
+    const impatient = now - captionChangeAt >= SUBTITLE_GROW_MS * 2 || text.length > 180;
+    if (!settled && !ended && !impatient) return;
 
     if (text === captionLastTranslated) {
       // 字幕还在屏幕上、只是文字没变（直播里很常见：一句话停在那里，或主播停顿）。
@@ -2770,6 +3091,11 @@
       content.dataset.dxtState = 'skip';
       return;
     }
+    // 规则：Discord / Telegram / Fluxer 都走这里
+    if (ruleVerdict(rowContext(text, authorOf(content.closest(MSG_SEL) || content.parentElement || content))) === 'deny') {
+      content.dataset.dxtState = 'skip';
+      return;
+    }
 
     const gen = generation;
     const priority = isVisible(content);
@@ -2994,11 +3320,25 @@
     const boxes = Array.from(document.querySelectorAll('[data-flx^="channel.reply-preview.replied-message"]'));
     d.counts.quotes = boxes.length;
     d.counts.quotesTranslated = boxes.filter((b) => b.querySelector('.' + QUOTE_TRANS_CLS)).length;
-    d.quotes = boxes.slice(-8).map((b) => ({
-      flx: b.getAttribute('data-flx'),
-      text: (b.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 50),
-      trans: (b.querySelector('.' + QUOTE_TRANS_CLS) || {}).textContent || '',
-    }));
+    d.quotes = boxes.slice(-8).map((b) => {
+      // 取原文时先把自家译文节点剔掉，否则诊断里会看到「原文 + 译 译文」混在一起，
+      // 让人误以为翻译把译文又当原文翻了一遍
+      let src = '';
+      try {
+        const clone = b.cloneNode(true);
+        clone
+          .querySelectorAll('.' + TRANS_CLS + ', .' + QUOTE_TRANS_CLS + ', .' + EMBED_TRANS_CLS)
+          .forEach((n) => n.remove());
+        src = (clone.textContent || '').replace(/\s+/g, ' ').trim();
+      } catch {
+        src = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+      return {
+        flx: b.getAttribute('data-flx'),
+        text: src.slice(0, 50),
+        trans: (b.querySelector('.' + QUOTE_TRANS_CLS) || {}).textContent || '',
+      };
+    });
     if (!boxes.length) {
       // 兜底：列出所有带 reply 的节点，帮助定位不同版本的 DOM
       d.replyNodes = Array.from(document.querySelectorAll('[data-flx*="reply" i]'))
@@ -3115,11 +3455,20 @@
       strategy: isDiscordLike() ? ['paste', 'insertText', 'dom'] : ['insertText', 'paste', 'dom'],
     };
     try {
+      // 同时统计 contenteditable 与 textarea/input：
+      // Fluxer 的消息输入框不是 contenteditable，只数 contenteditable 会误报成「只有搜索栏」
       const all = Array.from(document.querySelectorAll('[contenteditable]'));
-      const usable = all.filter((el) => isEditableEl(el) && el.getAttribute('role') !== 'searchbox');
-      d.editableCount = all.length;
+      const fields = Array.from(
+        document.querySelectorAll('textarea, input[type="text"], input[type="search"]')
+      );
+      const every = all.concat(fields);
+      const usable = every.filter(isComposerEl);
+      const searches = every.filter((el) => isEditableEl(el) || isTextField(el)).filter(looksLikeSearch);
+      d.editableCount = every.length;
       d.composerCount = usable.length;
-      const el = usable[0];
+      d.searchCount = searches.length;
+      // 取最后一个：消息框通常在页面靠下，搜索栏在顶部
+      const el = usable[usable.length - 1];
       if (el) {
         d.composer = {
           tag: (el.tagName || '').toLowerCase(),
@@ -3127,7 +3476,7 @@
           cls: String(el.className || '').slice(0, 60),
           atarget: el.getAttribute('data-a-target') || '',
           flx: el.getAttribute('data-flx') || '',
-          text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+          text: composerText(el).replace(/\s+/g, ' ').trim().slice(0, 40),
         };
         d.sendButton = !!findSendButton();
       } else {
@@ -3783,13 +4132,20 @@
       if (panelMenuCloser === closeMenu) panelMenuCloser = null;
     };
 
-    // 外部滚动时列表位置会错，直接收起；
-    // 但浮层自己内部的滚动必须放行，否则长列表根本滚不动（一滚就关）
+    // 页面自己在滚动时**不要关闭**下拉：聊天页新消息进来、图片加载都会触发滚动，
+    // 一关菜单就没法选翻译源了（用户正要点的时候被弹掉）。
+    // 这里改成重新定位；只有按钮本身滚出视口才收起。
     const onScroll = (ev) => {
       const t = ev.target;
       if (t === menu) return;
       if (t && t.nodeType === 1 && typeof menu.contains === 'function' && menu.contains(t)) return;
-      closeMenu();
+      const r = btn.getBoundingClientRect();
+      const off = r.bottom < 0 || r.top > window.innerHeight;
+      if (off) {
+        closeMenu();
+        return;
+      }
+      positionMenu();
     };
 
     const onOutside = (ev) => {
@@ -3859,6 +4215,53 @@
     return wrap;
   }
 
+  /** 多行输入：术语表、规则这类「一行一条」的内容用它 */
+  function panelTextarea(labelText, key, placeholder, rows) {
+    const wrap = el('div', { cls: 'dxt-p-field' });
+    const row = el('label', { cls: 'dxt-p-row' });
+    row.appendChild(el('span', { cls: 'dxt-p-label', text: labelText }));
+    row.appendChild(el('span', { cls: 'dxt-p-count', text: '' }));
+    const ta = document.createElement('textarea');
+    ta.className = 'dxt-p-textarea';
+    ta.rows = rows || 4;
+    ta.placeholder = placeholder || '';
+    ta.value = panelVals[key] || '';
+    ta.dataset.k = key;
+    ta.spellcheck = false;
+    row.appendChild(ta);
+    wrap.appendChild(row);
+
+    const count = row.querySelector('.dxt-p-count');
+    const refreshCount = () => {
+      const v = ta.value;
+      let n = 0;
+      if (key === 'termTable' && typeof X.countTerms === 'function') n = X.countTerms(v);
+      else if (key === 'rulesList' && typeof X.parseRules === 'function') {
+        const r = X.parseRules(v);
+        n = r.deny.length + r.allow.length;
+      }
+      count.textContent = n
+        ? n + ' ' + T(key === 'termTable' ? 'common.termCount' : 'common.ruleCount')
+        : '';
+    };
+    refreshCount();
+
+    // 停止输入 600ms 后保存，避免每敲一个字写一次存储
+    let t = null;
+    ta.addEventListener('input', () => {
+      refreshCount();
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (ta.value === (panelVals[key] || '')) return;
+        panelSave(key, ta.value);
+      }, 600);
+    });
+    ta.addEventListener('change', () => {
+      if (ta.value !== (panelVals[key] || '')) panelSave(key, ta.value);
+    });
+    return wrap;
+  }
+
   function panelSection(title) {
     const sec = el('section', { cls: 'dxt-p-section' });
     sec.appendChild(el('h3', { cls: 'dxt-p-h3', text: title }));
@@ -3901,34 +4304,108 @@
     /* 滚动区 */
     const body = el('div', { cls: 'dxt-p-body' });
 
+    // 设置项搜索：设置已经很多了，滚来滚去找太慢
+    const searchWrap = el('div', { cls: 'dxt-p-search' });
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'dxt-p-input dxt-p-search-input';
+    search.placeholder = T('panel.searchSettings');
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      body.querySelectorAll('.dxt-p-section').forEach((sec) => {
+        if (!q) {
+          sec.hidden = false;
+          sec.querySelectorAll('.dxt-p-field').forEach((f) => {
+            f.hidden = false;
+          });
+          return;
+        }
+        let any = false;
+        sec.querySelectorAll('.dxt-p-field, .dxt-p-row').forEach((f) => {
+          const hit = (f.textContent || '').toLowerCase().includes(q);
+          if (f.classList.contains('dxt-p-field')) f.hidden = !hit;
+          if (hit) any = true;
+        });
+        // 分区标题自己命中也算
+        if (!any && (sec.querySelector('.dxt-p-h3')?.textContent || '').toLowerCase().includes(q)) {
+          any = true;
+          sec.querySelectorAll('.dxt-p-field').forEach((f) => {
+            f.hidden = false;
+          });
+        }
+        sec.hidden = !any;
+      });
+    });
+    searchWrap.appendChild(search);
+    body.appendChild(searchWrap);
+
     /* —— 设置 —— */
     /* —— 设置（全部展开，不再折叠） —— */
-    const basic = panelSection('设置');
-    basic.appendChild(panelToggle('自动翻译', 'enabled'));
-    basic.appendChild(panelSelect('目标语言', 'target', window.DXT_LANGS || [], false));
-    basic.appendChild(panelSelect('翻译源', 'provider', window.DXT_PROVIDERS || [], true));
-    basic.appendChild(panelToggle('显示页面悬浮按钮', 'showFab'));
-    basic.appendChild(panelToggle('拖动后吸附到边缘', 'fabSnap'));
-    basic.appendChild(panelToggle('跳过已是目标语言的消息', 'skipSameLang'));
-    basic.appendChild(panelToggle('翻译左侧频道列表', 'channelTranslate'));
+    const basic = panelSection(T('panel.section.basic'));
+    basic.appendChild(panelToggle(T('panel.autoTranslate'), 'enabled'));
+    basic.appendChild(panelSelect(T('panel.target'), 'target', window.DXT_LANGS || [], false));
+    basic.appendChild(panelSelect(T('panel.provider'), 'provider', window.DXT_PROVIDERS || [], true));
+    basic.appendChild(panelToggle(T('panel.showFab'), 'showFab'));
+    basic.appendChild(panelToggle(T('panel.fabSnap'), 'fabSnap'));
+    basic.appendChild(panelToggle(T('panel.skipSameLang'), 'skipSameLang'));
+    basic.appendChild(panelToggle(T('panel.channelTranslate'), 'channelTranslate'));
+    basic.appendChild(
+      panelSelect(T('panel.uiLang'), 'uiLang', [
+        { value: 'zh', label: '中文' },
+        { value: 'en', label: 'English' },
+      ], true)
+    );
     body.appendChild(basic);
 
-    const sel = panelSection('划词与发送');
-    sel.appendChild(panelToggle('选中文字后显示翻译按钮', 'selectionTranslate'));
-    sel.appendChild(panelToggle('选中后立即翻译（不点按钮）', 'selectionAuto'));
-    sel.appendChild(panelToggle('开启发送前翻译', 'outgoingEnabled'));
-    sel.appendChild(panelSelect('发送目标语言', 'outgoingTarget', window.DXT_LANGS || [], false));
-    sel.appendChild(panelToggle('译文下方附带原文', 'outgoingKeepOriginal'));
+    /* —— 译文外观 —— */
+    const look = panelSection(T('panel.section.look'));
+    look.appendChild(
+      panelSelect(T('panel.transStyle'), 'transStyle', [
+        { value: 'none', label: T('style.none') },
+        { value: 'underline', label: T('style.underline') },
+        { value: 'marker', label: T('style.marker') },
+        { value: 'quote', label: T('style.quote') },
+        { value: 'blur', label: T('style.blur') },
+        { value: 'highlight', label: T('style.highlight') },
+      ], true)
+    );
+    look.appendChild(panelToggle(T('panel.hoverOriginal'), 'hoverOriginal'));
+    look.appendChild(panelToggle(T('panel.ttsEnabled'), 'ttsEnabled'));
+    look.appendChild(panelToggle(T('panel.favEnabled'), 'favEnabled'));
+    body.appendChild(look);
+
+    const sel = panelSection(T('panel.section.selection'));
+    sel.appendChild(panelToggle(T('panel.selectionTranslate'), 'selectionTranslate'));
+    sel.appendChild(panelToggle(T('panel.selectionAuto'), 'selectionAuto'));
+    sel.appendChild(panelToggle(T('panel.outgoingEnabled'), 'outgoingEnabled'));
+    sel.appendChild(panelSelect(T('panel.outgoingTarget'), 'outgoingTarget', window.DXT_LANGS || [], false));
+    sel.appendChild(panelToggle(T('panel.outgoingKeepOriginal'), 'outgoingKeepOriginal'));
     body.appendChild(sel);
 
-    const sub = panelSection('主播字幕（YouTube）');
-    sub.appendChild(panelToggle('翻译主播说话的字幕', 'subtitleEnabled'));
-    sub.appendChild(panelToggle('字幕条同时显示原文', 'subtitleShowOriginal'));
-    sub.appendChild(panelToggle('没字幕时自动打开 CC', 'subtitleAutoCC'));
+    const sub = panelSection(T('panel.section.subtitle'));
+    sub.appendChild(panelToggle(T('panel.subtitleEnabled'), 'subtitleEnabled'));
+    sub.appendChild(panelToggle(T('panel.subtitleShowOriginal'), 'subtitleShowOriginal'));
+    sub.appendChild(panelToggle(T('panel.subtitleAutoCC'), 'subtitleAutoCC'));
     body.appendChild(sub);
 
-    const voice = panelSection('主播语音（抓页面音轨）');
-    voice.appendChild(panelToggle('翻译主播说话的声音', 'speechEnabled'));
+    /* —— 术语表 —— */
+    const term = panelSection(T('panel.section.term'));
+    term.appendChild(panelToggle(T('panel.termEnabled'), 'termEnabled'));
+    term.appendChild(
+      panelTextarea(T('panel.termTable'), 'termTable', 'Zelda=塞尔达\nAI=人工智能', 4)
+    );
+    body.appendChild(term);
+
+    /* —— 翻译规则 —— */
+    const rules = panelSection(T('panel.section.rules'));
+    rules.appendChild(panelToggle(T('panel.rulesEnabled'), 'rulesEnabled'));
+    rules.appendChild(
+      panelTextarea(T('panel.rulesList'), 'rulesList', '-刷屏\n-user:SpamBot\n-channel:general\n+公告', 4)
+    );
+    body.appendChild(rules);
+
+    const voice = panelSection(T('panel.section.voice'));
+    voice.appendChild(panelToggle(T('panel.speechEnabled'), 'speechEnabled'));
     voice.appendChild(
       panelInput(
         '语音识别接口',
@@ -3982,7 +4459,7 @@
     voice.appendChild(pingOut);
     body.appendChild(voice);
 
-    const net = panelSection('网络与接口');
+    const net = panelSection(T('panel.section.net'));
     net.appendChild(
       panelInput(
         'Google 镜像地址',
@@ -3994,13 +4471,25 @@
     );
     body.appendChild(net);
 
-    const llm = panelSection('大模型（OpenAI 兼容）');
+    const llm = panelSection(T('panel.section.llm'));
+    // 预设：选一家自动把 base / model 填好，仍然可以手改
+    const presets = window.DXT_LLM_PRESETS || [];
+    if (presets.length) {
+      llm.appendChild(
+        panelSelect(
+          '服务商预设',
+          'llmPreset',
+          presets.map((x) => ({ value: x.value, label: x.label })),
+          true
+        )
+      );
+    }
     llm.appendChild(panelInput('Base URL', 'llmBase', 'https://api.deepseek.com/v1', 'url'));
     llm.appendChild(panelInput('API Key', 'llmKey', 'sk-...', 'password'));
     llm.appendChild(panelInput('模型名称', 'llmModel', 'deepseek-chat', 'text'));
     body.appendChild(llm);
 
-    const other = panelSection('其它翻译源');
+    const other = panelSection(T('panel.section.other'));
     other.appendChild(panelInput('腾讯混元 Key', 'hunyuanKey', 'sk-...', 'password'));
     other.appendChild(panelInput('混元模型', 'hunyuanModel', 'hunyuan-lite', 'text'));
     other.appendChild(panelInput('DeepL Key', 'deeplKey', 'xxxxxxxx-xxxx...:fx', 'password'));
@@ -4008,6 +4497,21 @@
     other.appendChild(panelInput('有道 appSecret', 'youdaoAppSecret', '有道智云应用密钥', 'password'));
     other.appendChild(panelInput('LibreTranslate 地址', 'libreUrl', 'https://你的实例地址', 'url'));
     other.appendChild(panelInput('LibreTranslate Key', 'libreKey', '如实例需要', 'password'));
+    // —— 新增源凭据（用哪个填哪个，留空即视为未配置）——
+    other.appendChild(panelInput('百度 appid', 'baiduAppId', '百度翻译开放平台的 APP ID', 'text'));
+    other.appendChild(panelInput('百度密钥', 'baiduKey', '百度翻译开放平台的密钥', 'password'));
+    other.appendChild(panelInput('DeepLX 地址', 'deeplxUrl', 'https://你的-deeplx/translate', 'url'));
+    other.appendChild(panelInput('Yandex API Key', 'yandexKey', 'AQVN...', 'password'));
+    other.appendChild(panelInput('Yandex folderId', 'yandexFolder', 'b1g...', 'text'));
+    other.appendChild(panelInput('Azure Key', 'azureKey', 'xxxxxxxx', 'password'));
+    other.appendChild(panelInput('Azure 区域', 'azureRegion', 'eastasia', 'text'));
+    other.appendChild(panelInput('Cloudflare 账号 ID', 'cfAccount', 'xxxxxxxx', 'text'));
+    other.appendChild(panelInput('Cloudflare Token', 'cfToken', 'xxxxxxxx', 'password'));
+    other.appendChild(panelInput('Google Cloud Key', 'gcloudKey', 'AIza...', 'password'));
+    other.appendChild(panelInput('Gemini Key', 'geminiKey', 'AIza...', 'password'));
+    other.appendChild(panelInput('Gemini 模型', 'geminiModel', 'gemini-2.0-flash', 'text'));
+    other.appendChild(panelInput('Claude Key', 'claudeKey', 'sk-ant-...', 'password'));
+    other.appendChild(panelInput('Claude 模型', 'claudeModel', 'claude-3-5-haiku-latest', 'text'));
     other.appendChild(
       el('p', {
         cls: 'dxt-p-hint',
@@ -4018,6 +4522,31 @@
 
     /* —— 操作 —— */
     const acts = el('div', { cls: 'dxt-p-actions' });
+
+    // 当前处于「连续失败」状态时，给一个明确的重试入口。
+    // 翻译源失效时用户最需要的两件事：换源（上面的下拉）和重试（这里）。
+    if (consecutiveFailures >= 3) {
+      const warn = el('div', { cls: 'dxt-p-warn' });
+      warn.appendChild(
+        el('span', {
+          cls: 'dxt-p-warn-text',
+          text: '翻译连续失败 ' + consecutiveFailures + ' 次，可能是翻译源不可用。',
+        })
+      );
+      warn.appendChild(
+        el('button', {
+          cls: 'dxt-p-btn',
+          type: 'button',
+          text: '重试失败的消息',
+          onClick: () => {
+            retryFailedMessages();
+            panelStatus('已重试失败的消息');
+          },
+        })
+      );
+      body.appendChild(warn);
+    }
+
     acts.appendChild(
       el('button', {
         cls: 'dxt-p-btn primary',
@@ -4079,6 +4608,70 @@
           } catch (err) {
             panelStatus('清除失败：' + ((err && err.message) || err), 'err');
           }
+        },
+      })
+    );
+    // 导出 / 导入设置：换设备、备份、发给别人复现问题都用得上
+    acts.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn',
+        type: 'button',
+        text: T('panel.exportSettings'),
+        onClick: async () => {
+          try {
+            const all = await chrome.storage.sync.get(DEFAULTS);
+            const payload = {
+              app: 'dxt',
+              version: (chrome.runtime.getManifest() || {}).version || '',
+              exportedAt: new Date().toISOString(),
+              settings: all,
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], {
+              type: 'application/json',
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'dxt-settings.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            panelStatus(T('panel.status.exported'), 'ok');
+          } catch (e) {
+            panelStatus(T('panel.status.saveFail') + '：' + ((e && e.message) || e), 'err');
+          }
+        },
+      })
+    );
+    acts.appendChild(
+      el('button', {
+        cls: 'dxt-p-btn',
+        type: 'button',
+        text: T('panel.importSettings'),
+        onClick: () => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.json,application/json';
+          input.addEventListener('change', async () => {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            try {
+              const text = await file.text();
+              const data = JSON.parse(text);
+              const src = data && data.settings ? data.settings : data;
+              if (!src || typeof src !== 'object') throw new Error('bad');
+              // 只接收已知设置项，避免把乱七八糟的键写进存储
+              const clean = {};
+              for (const k of Object.keys(DEFAULTS)) {
+                if (src[k] !== undefined) clean[k] = src[k];
+              }
+              if (!Object.keys(clean).length) throw new Error('empty');
+              await chrome.storage.sync.set(clean);
+              panelStatus(T('panel.status.imported'), 'ok');
+            } catch {
+              panelStatus(T('panel.status.importFail'), 'err');
+            }
+          });
+          input.click();
         },
       })
     );
@@ -4533,20 +5126,11 @@
         quickToggle();
         return;
       }
-      // 处于错误状态时，点击优先重试失败消息
-      if (consecutiveFailures >= 3) {
-        consecutiveFailures = 0;
-        document.querySelectorAll('[data-dxt-state="fail"]').forEach((n) => {
-          delete n.dataset.dxtState;
-          delete n.dataset.dxtFailAt;
-          delete n.dataset.dxtFails;
-          delete n.dataset.dxtBusyAt;
-        });
-        scanAll(true);
-        toast('已重试失败的消息');
-        updateFab();
-        return;
-      }
+      // 点击永远打开面板。
+      //
+      // 以前这里有个「失败 ≥3 次时点击改为重试失败消息」的分支，结果翻译源一挂，
+      // 用户想打开面板换源却怎么点都在重试 —— 面板根本打不开。
+      // 重试现在放在面板里的「重试失败的消息」按钮上，点击行为保持可预测。
       togglePanel();
     });
     fab.addEventListener('contextmenu', (e) => {
@@ -4568,13 +5152,105 @@
     toast(settings.enabled ? '自动翻译已开启' : '自动翻译已关闭');
   }
 
+  /** 选了服务商预设就把 Base URL / 模型一起填好 */
+  async function applyLlmPreset(value) {
+    const list = window.DXT_LLM_PRESETS || [];
+    const hit = list.find((x) => x.value === value);
+    if (!hit || hit.value === 'custom') return;
+    try {
+      await chrome.storage.sync.set({ llmBase: hit.base, llmModel: hit.model });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** 重置失败状态并重扫一遍：面板里的「重试失败的消息」用它 */
+  function retryFailedMessages() {
+    consecutiveFailures = 0;
+    document.querySelectorAll('[data-dxt-state="fail"]').forEach((n) => {
+      delete n.dataset.dxtState;
+      delete n.dataset.dxtFailAt;
+      delete n.dataset.dxtFails;
+      delete n.dataset.dxtBusyAt;
+    });
+    try {
+      chrome.runtime.sendMessage({ type: 'reset-health' });
+    } catch {
+      /* ignore */
+    }
+    scanAll(true);
+    updateFab();
+  }
+
+  /** 快捷键命令：由后台从 chrome.commands 转发过来 */
+  function runCommand(command) {
+    if (command === 'toggle-translate') {
+      quickToggle();
+      return;
+    }
+    if (command === 'translate-selection') {
+      // 直接翻当前选区；没有选区就提示一下
+      const sel = window.getSelection();
+      const text = sel && !sel.isCollapsed ? String(sel.toString() || '').trim() : '';
+      if (!text) {
+        toast('先选中要翻译的文字');
+        return;
+      }
+      let rect = null;
+      try {
+        const r = sel.getRangeAt(0).getBoundingClientRect();
+        if (r && (r.width || r.height)) rect = r;
+      } catch {
+        /* ignore */
+      }
+      openSelCard(rect || { left: 24, top: 80, right: 120, bottom: 100 }, text);
+      return;
+    }
+    if (command === 'translate-composer') {
+      translateComposerNow();
+      return;
+    }
+  }
+
+  /**
+   * 快捷键：把当前聚焦的输入框内容翻成目标语言并写回。
+   * 和「发送前翻译」的区别是：这里手动触发，不会在回车时自动翻。
+   */
+  async function translateComposerNow() {
+    const active = document.activeElement;
+    let composer = isComposerEl(active) ? active : null;
+    if (!composer) {
+      // 没有聚焦在输入框里：找一个最像消息输入框的（排除搜索栏）
+      const all = Array.from(document.querySelectorAll(CE_SEL + ', textarea')).filter(isComposerEl);
+      composer = all[all.length - 1] || null;
+    }
+    if (!composer) {
+      toast('没找到输入框');
+      return;
+    }
+    const text = composerText(composer).replace(/\u200b/g, '').trim();
+    if (!text) {
+      toast('输入框是空的');
+      return;
+    }
+    toast('正在翻译…');
+    const res = await requestTranslation(text, true, settings.outgoingTarget || settings.target);
+    const out = res && res.ok ? String(res.text || '').trim() : '';
+    if (!out) {
+      toast('翻译失败');
+      return;
+    }
+    const ok = await setComposerText(composer, out);
+    toast(ok ? '已翻译并替换' : '写入失败，请手动复制');
+  }
+
   function updateFab() {
     if (!fab) return;
     fab.style.display = settings.showFab === false ? 'none' : '';
     fab.dataset.on = settings.enabled ? 'true' : 'false';
     fab.dataset.error = consecutiveFailures >= 3 ? 'true' : 'false';
     if (consecutiveFailures >= 3) {
-      fab.title = '翻译失败：点击重试';
+      fab.title = '翻译连续失败：点击打开设置（可换翻译源）';
     } else {
       fab.title = settings.enabled
         ? '翻译器：点击打开设置（Shift+点击快速关闭）'
@@ -4794,11 +5470,75 @@
     return SITE === 'discord';
   }
 
+  /** 输入框里的纯文本（contenteditable 与 textarea/input 两种模型） */
+  function composerText(el) {
+    if (!el) return '';
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT') return String(el.value || '');
+    return (el.innerText || '').replace(/\u200b/g, '');
+  }
+
+  function isTextField(el) {
+    const tag = el && el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type === 'text' || type === 'search';
+    }
+    return false;
+  }
+
+  /**
+   * 是不是「搜索框」。Fluxer 的搜索栏也是 contenteditable，
+   * 而且它比消息输入框更容易被选中 —— 必须排除，否则会把搜索词翻掉。
+   */
+  function looksLikeSearch(el) {
+    if (!el || !el.getAttribute) return false;
+    if ((el.getAttribute('type') || '').toLowerCase() === 'search') return true;
+    if (el.getAttribute('role') === 'searchbox') return true;
+    const hay = [
+      String(el.className || ''),
+      el.getAttribute('data-flx') || '',
+      el.getAttribute('placeholder') || '',
+      el.getAttribute('aria-label') || '',
+      el.getAttribute('name') || '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return /search|搜索|查询/.test(hay);
+  }
+
+  /** 是不是我们自己注入的界面（面板、划词卡片、更新条…） */
+  function isOurUI(el) {
+    if (!el || !el.closest) return false;
+    try {
+      return !!el.closest(
+        '.dxt-panel, .dxt-sel-card, .dxt-sel-pill, .dxt-update-bar, #dxt-toast, #dxt-subtitle, .dxt-p-menu'
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 这个元素能不能当输入框（contenteditable / textarea / 文本 input）。
+   * 必须排除自家 UI：面板里有十几个设置输入框，如果被当成消息输入框，
+   * 在「Claude 模型」这类字段里按回车就会触发发送前翻译、把内容改写掉。
+   */
+  function isComposerEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (!isEditableEl(el) && !isTextField(el)) return false;
+    if (looksLikeSearch(el)) return false;
+    if (isOurUI(el)) return false;
+    return true;
+  }
+
   function composerFromTarget(t) {
     if (!t || t.nodeType !== 1 || !t.closest) return null;
-    const el = t.closest(CE_SEL);
+    // 先按最近的可编辑元素找（contenteditable 或 textarea）
+    let el = t.closest(CE_SEL) || t.closest('textarea') || t.closest('input[type="text"]');
     if (!el) return null;
-    if (el.getAttribute('role') === 'searchbox') return null;
+    if (!isComposerEl(el)) return null;
     return el;
   }
 
@@ -4825,11 +5565,19 @@
   }
 
   async function setComposerText(composer, text) {
-    const current = () => (composer.innerText || '').replace(/\u200b/g, '').trim();
+    const current = () => composerText(composer).replace(/\u200b/g, '').trim();
     if (sameTextClient(current(), text)) return true;
 
     const selectAll = () => {
       composer.focus();
+      if (isTextField(composer) && typeof composer.select === 'function') {
+        try {
+          composer.select();
+          return;
+        } catch {
+          /* 退回 execCommand */
+        }
+      }
       try {
         document.execCommand('selectAll');
       } catch {
@@ -4897,7 +5645,11 @@
         return true;
       }
       // dom：直接写，再补 input 让站点自己去读
-      composer.textContent = text;
+      if (isTextField(composer)) {
+        composer.value = text;
+      } else {
+        composer.textContent = text;
+      }
       fireInput();
       return true;
     };
@@ -4937,7 +5689,7 @@
       if (isEditableEl(active)) {
         el = active; // React 可能重建过编辑器节点，用当前聚焦的那个
       }
-      const now = (el.innerText || '').replace(/\u200b/g, '').trim();
+      const now = composerText(el).replace(/\u200b/g, '').trim();
       if (sameTextClient(now, expected)) break;
       tries++;
       if (!retried && tries >= 6) {
@@ -4951,7 +5703,7 @@
 
     const readNow = () => {
       const node = composer.isConnected ? composer : el;
-      return (node.innerText || '').replace(/\u200b/g, '').trim();
+      return composerText(node).replace(/\u200b/g, '').trim();
     };
     const cleared = () => {
       const now = readNow();
@@ -5029,7 +5781,7 @@
     const composer = composerFromTarget(e.target);
     if (!composer) return;
 
-    const raw = composer.innerText || '';
+    const raw = composerText(composer);
     const text = raw.replace(/\u200b/g, '').trim();
     if (!text || text.length > 2000) return;
 
@@ -5221,6 +5973,8 @@
         if (panelRoot && !panelRoot.hidden && !panelSelfSave) {
           loadPanelVals().then(() => syncPanel());
         }
+        // 大模型预设：选一家就把 Base URL / 模型填好（'custom' 不动，让用户自己填）
+        if ('llmPreset' in changes) applyLlmPreset(changes.llmPreset.newValue);
         // 主播语音开关：打开就抓音轨，关掉就停
         if ('speechEnabled' in changes) {
           if (settings.speechEnabled) {
@@ -5304,6 +6058,12 @@
           }
           if (!speechMode) speechMode = 'tab'; // 后台抓的音频
           onSpeechText(msg.text);
+          respond({ ok: true });
+          return;
+        }
+        // 浏览器快捷键（Alt+Q / Alt+S / Alt+I）由后台转发到这里
+        if (msg.type === 'dxt-command') {
+          runCommand(msg.command);
           respond({ ok: true });
           return;
         }

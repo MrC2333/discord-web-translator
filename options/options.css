@@ -406,3 +406,103 @@ body::before {
   width: 320px;
   max-width: 56%;
 }
+
+/* ==========================================================================
+   新增：多行输入 / 生词本列表 / 操作按钮组
+   ========================================================================== */
+
+.wide-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #c9ccd2;
+  border-radius: 6px;
+  background: transparent;
+  color: #1f2023;
+  font: 12.5px/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  resize: vertical;
+  outline: none;
+}
+
+.wide-textarea:focus {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--blurple);
+}
+
+.wide-textarea::placeholder {
+  color: #9aa0a8;
+}
+
+.fav-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 生词本条目：原文 / 译文 / 删除 */
+.fav-list {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.fav-item {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+.fav-item:hover {
+  background: rgba(88, 101, 242, 0.08);
+}
+
+.fav-src {
+  color: #2e3138;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fav-dst {
+  color: #5865f2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fav-del {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #9aa0a8;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.fav-del:hover {
+  background: rgba(242, 63, 67, 0.14);
+  color: #d83c3e;
+}
+
+/* 生词本列表自己的滚动条也画细一点 */
+.fav-list::-webkit-scrollbar {
+  width: 6px;
+}
+.fav-list::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.22);
+  border-radius: 999px;
+}
+.fav-list::-webkit-scrollbar-track {
+  background: transparent;
+}

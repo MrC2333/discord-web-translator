@@ -12,7 +12,7 @@
     <div class="logo">译</div>
     <div class="title">
       <h1>Discord / Telegram / Fluxer / Twitch / YouTube 翻译器</h1>
-      <p id="sub">自动翻译外语消息</p>
+      <p id="sub" data-i18n="popup.autoTranslate">自动翻译外语消息</p>
     </div>
     <label class="switch" title="自动翻译开关">
       <input type="checkbox" id="enabled" />
@@ -39,33 +39,33 @@
     </section>
 
     <label class="field">
-      <span>目标语言</span>
+      <span data-i18n="popup.target">目标语言</span>
       <select id="target"></select>
     </label>
 
     <label class="field">
-      <span>翻译源</span>
+      <span data-i18n="popup.provider">翻译源</span>
       <select id="provider"></select>
     </label>
 
     <label class="field">
-      <span>发送前翻译</span>
+      <span data-i18n="popup.outgoing">发送前翻译</span>
       <input type="checkbox" id="outgoingEnabled" />
     </label>
 
     <label class="field">
-      <span>发送目标语言</span>
+      <span data-i18n="popup.outgoingTarget">发送目标语言</span>
       <select id="outgoingTarget"></select>
     </label>
 
     <div class="actions">
-      <button id="translateAll" class="btn primary">翻译当前页消息</button>
+      <button id="translateAll" class="btn primary" data-i18n="popup.translatePage">翻译当前页消息</button>
     </div>
     <div class="actions">
-      <button id="tabAudio" class="btn ghost">用标签页音频翻译主播</button>
+      <button id="tabAudio" class="btn ghost" data-i18n="popup.tabAudio">用标签页音频翻译主播</button>
     </div>
     <div class="actions">
-      <button id="diagnose" class="btn ghost">复制诊断信息（排查用）</button>
+      <button id="diagnose" class="btn ghost" data-i18n="popup.copyDiag">复制诊断信息（排查用）</button>
     </div>
 
     <p id="status" class="status">正在检测 Discord 页面…</p>
@@ -74,12 +74,13 @@
   <footer class="foot">
     <a href="#" id="openOptions">⚙ 更多设置</a>
     <a href="#" id="checkUpdate" class="check-update">检查更新</a>
-    <span class="ver">v1.7.6</span>
+    <span class="ver">v1.8.0</span>
   </footer>
 
   <script src="../shared/build.js"></script>
   <script src="../shared/langs.js"></script>
   <script src="../shared/settings.js"></script>
+  <script src="../shared/extras.js"></script>
   <script src="../shared/select.js"></script>
   <script src="popup.js"></script>
 </body>

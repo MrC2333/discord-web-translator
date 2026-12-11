@@ -42,6 +42,42 @@
     asrKey: '',
     asrModel: 'whisper-1',
 
+    // —— 译文外观 ——
+    transStyle: 'none', // none | underline | marker | quote | blur | highlight
+    hoverOriginal: true, // 悬停译文显示原文
+    ttsEnabled: false, // 译文旁显示朗读按钮
+    favEnabled: true, // 译文旁显示收藏按钮
+
+    // —— 术语表 ——
+    termEnabled: false,
+    termTable: '', // 每行一条：原文=译名
+
+    // —— 翻译规则 ——
+    rulesEnabled: false,
+    rulesList: '', // 每行一条：+强制 / -跳过，可写 user: / channel:
+
+    // —— 界面 ——
+    uiLang: 'zh', // zh | en
+
+    // —— 大模型预设（选一个自动填 base/model，也可以自己改） ——
+    llmPreset: 'deepseek',
+
+    // —— 新增翻译源凭据 ——
+    baiduAppId: '',
+    baiduKey: '',
+    yandexKey: '',
+    yandexFolder: '',
+    deeplxUrl: '',
+    azureKey: '',
+    azureRegion: '',
+    cfAccount: '',
+    cfToken: '',
+    gcloudKey: '',
+    geminiKey: '',
+    geminiModel: 'gemini-2.0-flash',
+    claudeKey: '',
+    claudeModel: 'claude-3-5-haiku-latest',
+
     // —— 网络与接口 ——
     googleUrl: '',
     llmBase: 'https://api.deepseek.com/v1',

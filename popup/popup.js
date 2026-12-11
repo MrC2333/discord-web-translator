@@ -45,6 +45,21 @@ function setStatus(text, kind) {
 async function init() {
   const settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
 
+  // 界面语言：按设置把 data-i18n 标注的文案换掉
+  try {
+    const X = window.DXT_EXTRAS;
+    const lang = settings.uiLang || 'zh';
+    if (X && X.translate) {
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const txt = X.translate(lang, el.getAttribute('data-i18n'), '');
+        if (txt) el.textContent = txt;
+      });
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    }
+  } catch {
+    /* 文案替换失败不影响功能 */
+  }
+
   fillSelect($('target'), window.DXT_LANGS, settings.target, false);
   fillSelect($('provider'), window.DXT_PROVIDERS, settings.provider, true);
   fillSelect($('outgoingTarget'), window.DXT_LANGS, settings.outgoingTarget || 'en', false);

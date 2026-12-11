@@ -251,6 +251,42 @@ class CDP {
       reuse ? reuse.trans.slice(0, 40) : '无'
     );
 
+    // 滚动字幕：同一句逐词增长时不能每变一次就发一次请求
+    const grow = await cdp.eval(`(async () => {
+      const seg = document.getElementById('seg');
+      window.__DXT_MOCK__.resetCalls();
+      const steps = [
+        'Hey',
+        'Hey everyone',
+        'Hey everyone welcome',
+        'Hey everyone welcome back',
+        'Hey everyone welcome back to',
+        'Hey everyone welcome back to the',
+        'Hey everyone welcome back to the stream',
+        'Hey everyone welcome back to the stream today',
+      ];
+      for (const t of steps) {
+        seg.textContent = t;
+        await new Promise((r) => setTimeout(r, 260));
+      }
+      // 等最后一句落定并被翻译
+      await new Promise((r) => setTimeout(r, 2500));
+      return {
+        steps: steps.length,
+        calls: window.__DXT_MOCK__.translateCalls(),
+      };
+    })()`);
+    record(
+      !!(grow && grow.calls < grow.steps),
+      '滚动字幕不会每变一次就翻译一次',
+      grow ? grow.calls + ' 次请求 / ' + grow.steps + ' 个中间态' : '无'
+    );
+    record(
+      !!(grow && grow.calls >= 1),
+      '滚动字幕最终仍然会被翻译',
+      grow ? grow.calls + ' 次' : '无'
+    );
+
     // 诊断里能看到这块状态
     const diag = await cdp.eval(`(() => {
       const fn = chrome && chrome._onMessage;

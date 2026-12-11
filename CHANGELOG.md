@@ -2,6 +2,129 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.8.0] - 2026-12-11
+
+参考 [kiss-translator](https://github.com/fishjar/kiss-translator) 的设计思路，补齐 A/B 两档功能。
+**许可证随之从 MIT 改为 GPL-3.0**（借鉴了 GPL-3.0 项目的实现思路）。
+
+### 新增
+- **术语表（强制译名）**
+  - 每行 `原文=译名`，`#` 开头是注释；英文术语按整词匹配（`AI` 不会匹配 `train`）
+  - 实现：送翻译前把术语换成 `⟦T1⟧` 占位符，拿回结果再换回指定译名；
+    还原时兼容 `[T1]` / `【T1】` / `(1)` 等被翻译服务改写过的形态
+  - 接在 `requestTranslation` 入口，消息 / 字幕 / 划词 / 频道名 / 发送前翻译全都生效
+- **译文样式（6 种）**：普通 / 下划线 / 马克笔 / 侧边竖线 / 模糊（悬停清晰）/ 底色高亮
+- **鼠标悬停显示原文**：悬停译文块临时换回原文，移开恢复
+- **朗读译文**：译文旁 🔊 按钮，用浏览器自带 `speechSynthesis`，按目标语言选发音
+- **生词本 / 收藏句子**：译文旁 ☆ 按钮，存 `storage.local`（上限 500 条）；
+  设置页可查看、单条删除、导出 CSV（带 BOM，Excel 打开不乱码）
+- **翻译规则（白/黑名单）**
+  - 每行一条：`+` 强制翻译、`-` 跳过；可限定 `user:` / `channel:` / `content:`
+  - `+` 优先级高于 `-`；命中 `-` 的消息直接标 `skip`，不再发请求
+  - 频道名用 `document.title` + 路径匹配（Discord / Twitch / YouTube 都会把频道名写进标题）
+- **全局快捷键**（manifest `commands`，可在浏览器扩展快捷键页改）
+  - `Alt+Q` 开关自动翻译
+  - `Alt+S` 翻译选中文字
+  - `Alt+I` 翻译输入框内容并写回
+- **设置导入 / 导出**：面板与设置页都能导出 JSON、导入恢复（只接受已知设置项）
+- **设置项搜索**：面板顶部搜索框，按文案过滤分区与控件
+- **多语言界面（中文 / English）**：面板、设置页、弹窗的文案走 `shared/extras.js` 的字典，
+  共 98 条；面板里可随时切换
+- **字幕断句优化**：直播字幕逐词增长时（新文本是上一句的前缀延伸）多等一会儿再翻。
+  实测 8 个中间态只发 **1 次**请求，字幕也不再闪
+
+- **修复：聊天页滚动时，下拉菜单被弹掉**
+  - 现象：打开面板选翻译源，聊天一有新消息（页面滚动）菜单就自己关了，根本选不了
+  - 原因：下拉浮层的滚动处理是「只要不是浮层内部滚动就直接关闭」
+  - 现在：页面滚动只**重新定位**浮层；只有按钮本身滚出视口才收起。
+    面板下拉与设置页/弹窗的下拉都改了
+- **修复：三个翻译源失效**
+  - **百度**：免 Key 的网页接口已一律返回 `errno 1022 访问出现异常`（需要页面 token，拿不到）。
+    改用**官方 API**：appid + 密钥 + MD5 签名（自带 MD5 实现，已用已知向量校验）；
+    缺凭据时给出可操作提示，错误码 52003/54001/54003 也会翻成人话
+  - **Yandex 免费接口**：实测返回 `400 Invalid parameter: source_lang` —— 这个接口不接受
+    `source_lang=auto`，不传就按自动检测处理。已去掉该参数，实测恢复正常
+  - **DeepL 免费端点**：DeepL 加了版本门，返回的「译文」其实是一段「请更新客户端」的道歉文本。
+    现在会识别出来并明确报错，不再把道歉文本当成译文显示
+- **修复：面板自己的设置输入框被当成消息输入框**
+  - 现象：诊断里 `outgoing.composer` 指向 `dxt-p-input`（例如「Claude 模型」字段），
+    `composerCount` 把面板里十几个设置框都算了进去
+  - 原因：上一版为支持 textarea 放开了输入框识别，但没排除自家 UI ——
+    在面板的「Claude 模型」里按回车会被当成发送前翻译并 `preventDefault` 吞掉
+  - 现在 `isComposerEl()` 会排除 `.dxt-panel` / `.dxt-sel-card` / `.dxt-p-sel-pill` 等自家容器
+- **修复：引用区取原文时把我们的译文也当成了原文**
+  - 现象：诊断里 `quotes[].text` 出现 `@someone hello译 你好` 这种混合内容
+  - 原因：`extractText()` 只跳过了 `dxt-trans`，而 `dxt-quote-trans` / `dxt-embed-trans`
+    里并不包含子串 `dxt-trans` —— 引用区/嵌入卡片的译文节点被漏掉了，极端情况下会二次翻译
+  - 现在三种译文节点全部跳过；引用区诊断取原文时也会先克隆再剔除自家节点
+- **修复：翻译源失效时，悬浮面板打不开（也就换不了源）**
+  - 现象：翻译源一挂，点悬浮按钮怎么点都没反应，面板始终不出现
+  - 原因：`consecutiveFailures >= 3` 时，悬浮按钮的点击被劫持成「重试失败消息」并 `return`，
+    `togglePanel()` 永远执行不到；而源没恢复时失败数会一直是 3，面板就永久打不开
+  - 现在：**点击永远打开面板**（行为可预测）。重试入口移到面板里 ——
+    失败状态下顶部出现提示条「翻译连续失败 N 次」+「重试失败的消息」按钮
+  - 悬浮按钮的提示文案也从「点击重试」改为「点击打开设置（可换翻译源）」
+- **修复：Fluxer 的发送前翻译不生效**
+  - 现象：诊断里 `outgoing.composer` 显示的是**搜索栏**（`LexicalSearchInput`），`composerCount: 1`
+  - 原因：只认 `contenteditable`，而 Fluxer 的消息输入框是 **textarea**；
+    搜索栏反而是 contenteditable，于是被当成了「唯一的输入框」
+  - 现在同时支持 `contenteditable` / `textarea` / `input[type=text]`，
+    并按 `type=search` / `role=searchbox` / class / placeholder / aria-label 排除搜索框
+  - 诊断新增 `searchCount`，`composer` 改为取「最后一个」输入框（消息框在页面靠下，搜索栏在顶部）
+
+- **并入 kiss-translator 的全部翻译源**
+  - 新增 **11 个独立协议**（请求形状移植自 kiss-translator 的 builtin-plugins）：
+    百度、Yandex（官方）、Yandex 免费接口、DeepLX、DeepL 免费端点、火山引擎、
+    Cloudflare Workers AI、Azure 翻译、Google Cloud 翻译、Gemini、Claude
+  - 新增 **17 家大模型预设**（同一份 OpenAI 兼容代码 + 一张预设表）：
+    DeepSeek、OpenAI、SiliconFlow、阿里云百炼/通义、Qwen-MT、智谱 GLM、Moonshot/Kimi、
+    Cerebras、OpenRouter、OrcaRouter、Requesty、小米 MiMo、ePhone AI、APIMart、
+    OpenCode Go、Ollama（本机）、自定义
+  - 语言码按厂家分开映射：百度用 `zh/cht/jp/kor`，其余用两字母 ISO；
+    DeepL 免费端点用 `ZH-HANS/ZH-HANT`
+  - 免 Key 的 4 个非官方源（百度 / Yandex 免费 / 火山 / DeepL 免费）**不加入自动轮换**，
+    避免每条消息都先等一个可能被墙的接口；付费源只有填了 Key 才参与
+  - 付费源的域名走 `optional_host_permissions`，保存设置时按需申请授权
+
+### 变更
+- **许可证 MIT → GPL-3.0**（`LICENSE`、`package.json`、README 徽章与许可证段同步更新）
+- 新增 `shared/extras.js`：术语 / 规则 / 文案三块纯逻辑，零 DOM 依赖，可被 Node 直接单测
+- 面板分区从 7 个扩到 10 个（新增外观 / 术语表 / 规则），文案全部走 `T()`
+
+### 测试
+- 新增 `test/extras.test.cjs`：**11 项**（术语解析与宽容还原、词边界、正则元字符、
+  规则解析与优先级、文案回退、中英 key 对齐）
+- 新增 `tools/test-extras-ui.cjs`：**14 项**（真实浏览器验证术语生效、样式 class、悬停原文、
+  朗读/收藏按钮、收藏写入、规则跳过、快捷键切换、面板新控件、英文界面）
+- `tools/test-youtube-caption.cjs`：12 → **14 项**（新增「滚动字幕不会每变一次就翻译一次」）
+- `test/harness.js` 增加翻译请求计数器，供上面那条断言使用
+- `tools/test-outgoing-yt-twitch.cjs`：12 → **17 项**
+  - 新增 textarea 输入框发送前翻译（Fluxer 的情况）
+  - 新增「搜索栏回车不会被当成消息翻译」
+  - 新增诊断区分消息输入框与搜索框
+- 新增 `test/providers.test.cjs`：**18 项**（注入假 fetch，断言每个新源的
+  URL / method / body / headers / 语言码 / 返回解析，不需要任何 Key、不联网）
+- `tools/test-panel.cjs`：19 → **23 项**
+  - 新增「连续失败后悬浮按钮进入错误态」
+  - 新增「错误态下点悬浮按钮能打开面板」（这条在修复前会失败，已验证）
+  - 新增「面板里能切换翻译源」「面板里出现失败提示与重试按钮」
+- `tools/test-panel.cjs`：23 → **24 项**
+  - 「外部滚动时浮层才收起」改为「页面滚动时下拉不关闭」+「滚动后重新定位」
+    （旧断言写的正是被报告的那个 bug）
+- `test/providers.test.cjs`：18 → **22 项**
+  - 百度改为官方 API：appid + MD5 签名 + `trans_result` 解析 + 缺凭据提示 + 52003 错误码
+  - MD5 三个已知向量（`abc` / 空串 / `你好`）
+  - Yandex 免费：断言不再传 `source_lang`
+  - DeepL 免费：断言能识别版本门道歉文本并报错
+- 新增 `tools/test-composer-safety.cjs`：**8 项**
+  - 面板输入框里的回车不被拦截（用 `defaultPrevented` 判据，修复前为 true）
+  - 面板输入框内容没被改写、不触发翻译请求
+  - 诊断的 composer 不会指向面板输入框
+  - 引用区取原文不包含自家译文
+- `test/validate.cjs`：57 → **63 项**（新增 A/B 档功能完整性、textarea 输入框与搜索框排除、
+  新增翻译源完整性、失败态面板可打开、自家 UI 不被当成消息内容、失效翻译源修复）
+- 全部 19 个模拟页补上 `shared/extras.js`（漏了会导致 `T()` 退回 key、术语/规则失效）
+
 ## [1.7.6] - 2026-12-10
 
 ### 修复

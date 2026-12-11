@@ -270,6 +270,71 @@ class CDP {
     await sleep(2600);
     const fabCount = await cdp.eval(`document.querySelectorAll('.dxt-fab').length`);
     record(fabCount === 1, '主页面只有一个悬浮按钮', '数量=' + fabCount);
+
+    /* ---------- textarea 输入框 + 搜索栏（Fluxer 的情况） ---------- */
+    await cdp.send('Page.navigate', {
+      url: 'file:///' + path.join(ROOT, 'test', 'mock-textarea-send.html').replace(/\\/g, '/'),
+    });
+    await sleep(2400);
+
+    // textarea 里回车：应当被拦下并翻成英文
+    const ta = await cdp.eval(`(async () => {
+      await chrome.storage.sync.set({ enabled: true, outgoingEnabled: true, outgoingTarget: 'en' });
+      await new Promise((r) => setTimeout(r, 400));
+      const c = document.getElementById('composer');
+      c.focus();
+      c.value = '你好，今天天气不错';
+      c.dispatchEvent(new Event('input', { bubbles: true }));
+      c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 1800));
+      return { value: c.value, enters: window.__enters.composer };
+    })()`);
+    // 输入框里的内容必须被改写过（翻完再发）
+    record(
+      !!(ta && ta.value && ta.value !== '你好，今天天气不错'),
+      'textarea 输入框回车后内容被翻译替换',
+      ta ? String(ta.value).slice(0, 40) : '无'
+    );
+    // 页面只应收到 1 次 Enter —— 那是翻译完成后扩展自己派发的「发送」，
+    // 说明原来那次回车被拦下了、没有提前把原文发出去
+    record(
+      !!(ta && ta.enters === 1),
+      'textarea 的原始 Enter 被拦下，只在翻译后派发一次',
+      ta ? '页面收到 ' + ta.enters + ' 次' : '无'
+    );
+
+    // 搜索栏里回车：不该被当成消息输入框翻译
+    const sb = await cdp.eval(`(async () => {
+      const s = document.querySelector('.LexicalSearchInput-editable');
+      s.focus();
+      s.textContent = '你好';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 900));
+      return { text: s.textContent, enters: window.__enters.search };
+    })()`);
+    record(
+      !!(sb && sb.enters === 1 && sb.text === '你好'),
+      '搜索栏回车不会被当成消息翻译',
+      sb ? '页面收到 ' + sb.enters + ' 次 / 内容=' + sb.text : '无'
+    );
+
+    // 诊断要能分辨「消息框」与「搜索框」
+    const diag2 = await cdp.eval(`(() => {
+      let out = null;
+      chrome._onMessage({ type: 'diagnose' }, {}, (r) => { out = r; });
+      return out && out.outgoing ? out.outgoing : null;
+    })()`);
+    record(
+      !!(diag2 && diag2.composerCount >= 1 && diag2.searchCount >= 1),
+      '诊断区分消息输入框与搜索框',
+      diag2 ? 'composer=' + diag2.composerCount + ' search=' + diag2.searchCount : '无'
+    );
+    record(
+      !!(diag2 && diag2.composer && diag2.composer.tag === 'textarea'),
+      '诊断识别出 textarea 输入框',
+      diag2 && diag2.composer ? diag2.composer.tag : '无'
+    );
   } catch (e) {
     record(false, '发送前翻译测试', e.message);
   } finally {

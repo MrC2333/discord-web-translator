@@ -21,6 +21,14 @@
       <h2>基础设置</h2>
 
       <label class="row">
+        <span class="label" data-i18n="panel.uiLang">界面语言</span>
+        <select id="uiLang">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+
+      <label class="row">
         <span class="label">启用自动翻译</span>
         <label class="switch">
           <input type="checkbox" id="enabled" />
@@ -144,6 +152,112 @@
       </label>
     </section>
 
+    <section class="card" id="lookCard">
+      <h2 data-i18n="panel.section.look">译文外观</h2>
+
+      <label class="row">
+        <span class="label" data-i18n="panel.transStyle">译文样式</span>
+        <select id="transStyle">
+          <option value="none">普通</option>
+          <option value="underline">下划线</option>
+          <option value="marker">马克笔</option>
+          <option value="quote">侧边竖线</option>
+          <option value="blur">模糊（悬停清晰）</option>
+          <option value="highlight">底色高亮</option>
+        </select>
+      </label>
+
+      <label class="row">
+        <span class="label" data-i18n="panel.hoverOriginal">鼠标悬停显示原文</span>
+        <label class="switch">
+          <input type="checkbox" id="hoverOriginal" />
+          <span class="slider"></span>
+        </label>
+      </label>
+
+      <label class="row">
+        <span class="label" data-i18n="panel.ttsEnabled">译文旁显示朗读按钮</span>
+        <label class="switch">
+          <input type="checkbox" id="ttsEnabled" />
+          <span class="slider"></span>
+        </label>
+      </label>
+
+      <label class="row">
+        <span class="label" data-i18n="panel.favEnabled">译文旁显示收藏按钮</span>
+        <label class="switch">
+          <input type="checkbox" id="favEnabled" />
+          <span class="slider"></span>
+        </label>
+      </label>
+    </section>
+
+    <section class="card" id="termCard">
+      <h2 data-i18n="panel.section.term">术语表</h2>
+
+      <label class="row">
+        <span class="label" data-i18n="panel.termEnabled">启用术语表（强制译名）</span>
+        <label class="switch">
+          <input type="checkbox" id="termEnabled" />
+          <span class="slider"></span>
+        </label>
+      </label>
+
+      <p class="hint">
+        每行一条，格式 <code>原文=译名</code>，<code>#</code> 开头是注释。英文术语会按整词匹配
+        （<code>AI</code> 不会匹配到 <code>train</code>）。<span id="termCount"></span>
+      </p>
+      <textarea id="termTable" class="wide-textarea" rows="6" spellcheck="false"
+        placeholder="Zelda=塞尔达&#10;Link=林克&#10;AI=人工智能"></textarea>
+    </section>
+
+    <section class="card" id="rulesCard">
+      <h2 data-i18n="panel.section.rules">翻译规则</h2>
+
+      <label class="row">
+        <span class="label" data-i18n="panel.rulesEnabled">启用翻译规则</span>
+        <label class="switch">
+          <input type="checkbox" id="rulesEnabled" />
+          <span class="slider"></span>
+        </label>
+      </label>
+
+      <p class="hint">
+        每行一条。<code>+</code> 强制翻译，<code>-</code> 跳过；可限定范围
+        <code>user:</code> / <code>channel:</code> / <code>content:</code>。
+        <code>+</code> 的优先级高于 <code>-</code>。<span id="ruleCount"></span>
+      </p>
+      <textarea id="rulesList" class="wide-textarea" rows="6" spellcheck="false"
+        placeholder="-刷屏&#10;-user:SpamBot&#10;-channel:general&#10;+公告"></textarea>
+    </section>
+
+    <section class="card" id="favCard">
+      <h2>生词本</h2>
+      <p class="hint">
+        在译文旁点 ☆ 收藏的句子会存在本机。<span id="favCount"></span>
+      </p>
+      <div class="row">
+        <span class="label">导出 / 清空</span>
+        <div class="fav-actions">
+          <button type="button" class="btn ghost" id="favExport">导出 CSV</button>
+          <button type="button" class="btn ghost" id="favClear">清空</button>
+        </div>
+      </div>
+      <div id="favList" class="fav-list"></div>
+    </section>
+
+    <section class="card" id="backupCard">
+      <h2>备份与恢复</h2>
+      <p class="hint">导出的 JSON 含全部设置（含 API Key），请妥善保管。</p>
+      <div class="row">
+        <span class="label">设置文件</span>
+        <div class="fav-actions">
+          <button type="button" class="btn ghost" id="settingsExport">导出设置</button>
+          <button type="button" class="btn ghost" id="settingsImport">导入设置</button>
+        </div>
+      </div>
+    </section>
+
     <section class="card" id="outgoingCard">
       <h2>发送前翻译（输入框）</h2>
       <p class="hint">
@@ -194,6 +308,89 @@
       <label class="row">
         <span class="label">模型名称</span>
         <input type="text" id="llmModel" placeholder="deepseek-chat" />
+      </label>
+    </section>
+
+    <section class="card" id="extraProvidersCard">
+      <h2>新增翻译源</h2>
+      <p class="hint">
+        用哪个填哪个，留空即视为未配置。免 Key 的（百度 / Yandex 免费 / 火山 / DeepL 免费）
+        在「翻译源」里直接选即可，不需要填任何东西。
+      </p>
+
+      <label class="row">
+        <span class="label">大模型服务商预设</span>
+        <select id="llmPreset"></select>
+      </label>
+
+      <label class="row">
+        <span class="label">百度 appid</span>
+        <input type="text" id="baiduAppId" placeholder="百度翻译开放平台的 APP ID" />
+      </label>
+
+      <label class="row">
+        <span class="label">百度密钥</span>
+        <input type="password" id="baiduKey" placeholder="百度翻译开放平台的密钥" />
+      </label>
+
+      <label class="row">
+        <span class="label">DeepLX 地址</span>
+        <input type="url" id="deeplxUrl" placeholder="https://你的-deeplx" />
+      </label>
+
+      <label class="row">
+        <span class="label">Yandex API Key</span>
+        <input type="password" id="yandexKey" placeholder="AQVN..." />
+      </label>
+
+      <label class="row">
+        <span class="label">Yandex folderId</span>
+        <input type="text" id="yandexFolder" placeholder="b1g..." />
+      </label>
+
+      <label class="row">
+        <span class="label">Azure Key</span>
+        <input type="password" id="azureKey" placeholder="xxxxxxxx" />
+      </label>
+
+      <label class="row">
+        <span class="label">Azure 区域</span>
+        <input type="text" id="azureRegion" placeholder="eastasia" />
+      </label>
+
+      <label class="row">
+        <span class="label">Cloudflare 账号 ID</span>
+        <input type="text" id="cfAccount" placeholder="xxxxxxxx" />
+      </label>
+
+      <label class="row">
+        <span class="label">Cloudflare Token</span>
+        <input type="password" id="cfToken" placeholder="xxxxxxxx" />
+      </label>
+
+      <label class="row">
+        <span class="label">Google Cloud Key</span>
+        <input type="password" id="gcloudKey" placeholder="AIza..." />
+      </label>
+
+      <label class="row">
+        <span class="label">Gemini Key</span>
+        <input type="password" id="geminiKey" placeholder="AIza..." />
+      </label>
+
+      <label class="row">
+        <span class="label">Gemini 模型</span>
+        <input type="text" id="geminiModel" placeholder="gemini-2.0-flash" />
+      </label>
+
+      <label class="row">
+        <span class="label">Claude Key</span>
+        <input type="password" id="claudeKey" placeholder="sk-ant-..." />
+      </label>
+
+      <label class="row">
+        <span class="label">Claude 模型</span>
+        <input type="text" id="claudeModel" placeholder="claude-3-5-haiku-latest" />
       </label>
     </section>
 
@@ -285,6 +482,7 @@
   <script src="../shared/build.js"></script>
   <script src="../shared/langs.js"></script>
   <script src="../shared/settings.js"></script>
+  <script src="../shared/extras.js"></script>
   <script src="../shared/select.js"></script>
   <script src="options.js"></script>
 </body>

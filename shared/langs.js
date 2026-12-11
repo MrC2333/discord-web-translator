@@ -22,6 +22,28 @@ window.DXT_LANGS = [
   { code: 'uk', label: 'Українська' },
 ];
 
+// OpenAI 兼容服务商预设：选一家自动填 Base URL / 模型，仍可手改。
+// 这些源协议相同，只是地址和默认模型不同 —— 一份代码覆盖十几家。
+window.DXT_LLM_PRESETS = [
+  { value: 'deepseek', label: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  { value: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { value: 'siliconflow', label: 'SiliconFlow 硅基流动', base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
+  { value: 'aliyun', label: '阿里云百炼 / 通义', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  { value: 'qwenmt', label: 'Qwen-MT 专用翻译模型', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-mt-turbo' },
+  { value: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+  { value: 'moonshot', label: 'Moonshot / Kimi', base: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+  { value: 'cerebras', label: 'Cerebras', base: 'https://api.cerebras.ai/v1', model: 'llama3.1-8b' },
+  { value: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
+  { value: 'orcarouter', label: 'OrcaRouter', base: 'https://api.orcarouter.ai/v1', model: 'gpt-4o-mini' },
+  { value: 'requesty', label: 'Requesty', base: 'https://router.requesty.ai/v1', model: 'openai/gpt-4o-mini' },
+  { value: 'xiaomi', label: '小米 MiMo', base: 'https://api.xiaomimimo.com/v1', model: 'mimo-7b-rl' },
+  { value: 'ephone', label: 'ePhone AI', base: 'https://api.ephone.ai/v1', model: 'gpt-4o-mini' },
+  { value: 'apimart', label: 'APIMart', base: 'https://api.apimart.ai/v1', model: 'gpt-4o-mini' },
+  { value: 'opencode', label: 'OpenCode Go', base: 'https://opencode.ai/inference/go/openai/v1', model: 'gpt-4o-mini' },
+  { value: 'ollama', label: 'Ollama（本机）', base: 'http://127.0.0.1:11434/v1', model: 'llama3.2' },
+  { value: 'custom', label: '自定义（自己填地址）', base: '', model: '' },
+];
+
 window.DXT_PROVIDERS = [
   { value: 'auto', label: '自动（按可用性依次切换）' },
   { value: 'builtin', label: '浏览器内置（离线，免 Key）' },
@@ -34,4 +56,17 @@ window.DXT_PROVIDERS = [
   { value: 'libre', label: 'LibreTranslate（自建实例）' },
   { value: 'hunyuan', label: '腾讯混元（需 API Key，国内直连）' },
   { value: 'llm', label: '大模型（DeepSeek / OpenAI 兼容）' },
+  // —— 免 Key 的非官方接口 ——
+  { value: 'baidu', label: '百度翻译（需 appid + 密钥）' },
+  { value: 'yandexfree', label: 'Yandex 免费接口（免 Key）' },
+  { value: 'volcengine', label: '火山引擎（免 Key）' },
+  { value: 'deeplfree', label: 'DeepL 免费端点（免 Key，可能已失效）' },
+  // —— 需要凭据 ——
+  { value: 'deeplx', label: 'DeepLX（自建，填地址）' },
+  { value: 'yandex', label: 'Yandex 官方（需 Key + folderId）' },
+  { value: 'azure', label: 'Azure 翻译（需 Key + 区域）' },
+  { value: 'cloudflare', label: 'Cloudflare Workers AI' },
+  { value: 'googlecloud', label: 'Google Cloud 翻译（需 Key）' },
+  { value: 'gemini', label: 'Gemini（需 Key）' },
+  { value: 'claude', label: 'Claude（需 Key）' },
 ];
