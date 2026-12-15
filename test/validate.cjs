@@ -107,15 +107,18 @@ check('所有文本文件均为合法 UTF-8（扩展加载会被非 UTF-8 阻断
 });
 
 check('代码使用的翻译域名都在 host_permissions 中', () => {
-  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  // 新增源在 providers-extra.js 里，一起看
+  const sw =
+    fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8') +
+    fs.readFileSync(path.join(ROOT, 'background/providers-extra.js'), 'utf8');
   const hosts = new Set(manifest.host_permissions || []);
   const builtin = [
     'https://translate.googleapis.com',
-    'https://transmart.qq.com',
-    'https://cn.bing.com',
-    'https://www.bing.com',
+    'https://tmt.tencentcloudapi.com',
+    'https://edge.microsoft.com',
     'https://api.mymemory.translated.net',
     'https://api-free.deepl.com',
+    'https://oneshot-free.www.deepl.com',
     'https://openapi.youdao.com',
   ];
   const optional = ['https://api.deepseek.com', 'https://api.openai.com', 'https://api.hunyuan.cloud.tencent.com'];
@@ -560,7 +563,8 @@ check('批量翻译链路（攒批 + 后台合并 + 回退）', () => {
   must(/async function handleTranslateBatch\(/.test(sw), '缺少 handleTranslateBatch');
   must(/async function translateTextBatch\(/.test(sw), '缺少 translateTextBatch');
   must(/function splitByMarkers\(/.test(sw), '缺少标记切分 splitByMarkers');
-  must(/async function tencentTranslateBatch\(/.test(sw), '缺少腾讯原生批量');
+  must(/async function tencentTranslate\(/.test(sw), '缺少腾讯翻译（腾讯云 TMT）');
+  must(/TC3-HMAC-SHA256/.test(sw), '腾讯云 TMT 没有 TC3 签名');
   must(/async function deeplTranslateBatch\(/.test(sw), '缺少 DeepL 原生批量');
   must(/async function llmTranslateBatch\(/.test(sw), '缺少大模型批量');
   // 单条与批量必须共用同一套源顺序（否则行为不一致）
@@ -1656,9 +1660,9 @@ check('失效翻译源的修复（百度官方 / Yandex 免费 / DeepL 免费）
   const yfBody = yf.slice(0, yf.indexOf('async function', 10) > 0 ? yf.indexOf('async function', 10) : 2000);
   must(!/source_lang\s*:/.test(yfBody), 'Yandex 免费接口仍传了 source_lang');
 
-  // DeepL 免费端点：要识别「请更新客户端」的版本门
-  must(/older version of DeepL/.test(extra), 'DeepL 免费端点没有识别版本门文本');
-  must(/已被官方限制/.test(extra), 'DeepL 免费端点没有给出可操作的错误');
+  // DeepL 免费端点：已从 jsonrpc 迁到 oneshot 接口
+  must(/oneshot-free\.www\.deepl\.com/.test(extra), 'DeepL 免费端点没有用 oneshot 接口');
+  must(/Authorization: 'None'/.test(extra), 'DeepL oneshot 缺 Authorization: None');
 
   // 下拉菜单：页面滚动不能关闭
   const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
@@ -1681,7 +1685,7 @@ check('失效翻译源的修复（百度官方 / Yandex 免费 / DeepL 免费）
   must(/页面滚动时下拉不关闭/.test(test), '缺少「页面滚动不关闭下拉」的回归');
   const ptest = fs.readFileSync(path.join(ROOT, 'test/providers.test.cjs'), 'utf8');
   must(/不应传 source_lang/.test(ptest), '缺少 Yandex 免费接口参数回归');
-  must(/已被官方限制/.test(ptest), '缺少 DeepL 版本门回归');
+  must(/oneshot-free/.test(ptest), '缺少 DeepL oneshot 回归');
 
   return '百度官方签名 + Yandex 参数 + DeepL 版本门 + 下拉不弹掉';
 });
@@ -1714,6 +1718,68 @@ check('面板改外观设置要立刻作用到已有译文块', () => {
   must(/换译文样式后已有译文块立刻应用/.test(test), '缺少「样式立刻生效」的回归');
 
   return '外观就地重绘 + 术语/规则重译';
+});
+
+check('设置搜索 / popup 站点判断 / web_accessible_resources 覆盖', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  const popup = fs.readFileSync(path.join(ROOT, 'popup/popup.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+
+  // 设置项搜索：裸的 .dxt-p-row（不带 hint 的开关 / 下拉）也得能隐藏
+  must(/!f\.closest\('\.dxt-p-field'\)/.test(content), '搜索过滤没有处理裸 .dxt-p-row');
+  // 光设 hidden 不行：.dxt-p-row 的 display:flex 会盖过 UA 的 [hidden]{display:none}
+  const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
+  must(/\.dxt-panel \.dxt-p-row\[hidden\]/.test(css), '缺少 .dxt-p-row[hidden] 的 display:none 规则');
+
+  // popup 的「支持站点」判断要跟 content 的 SITE 覆盖一致（twitch / youtube 也要）
+  const mm = popup.match(/const SUPPORTED_TAB_RE\s*=\s*(\/[\s\S]*?\/);/);
+  must(!!mm, 'popup 缺少 SUPPORTED_TAB_RE');
+  let re = null;
+  try {
+    re = new Function('return ' + mm[1])();
+  } catch {
+    must(false, 'SUPPORTED_TAB_RE 不是合法正则');
+  }
+  for (const url of [
+    'https://www.twitch.tv/someone',
+    'https://www.youtube.com/watch?v=1',
+    'https://youtube.com/watch?v=1',
+    'https://m.youtube.com/watch?v=1',
+    'https://discord.com/channels/1/2',
+    'https://web.telegram.org/k/',
+    'https://fluxer.com/channels/1/2',
+  ]) {
+    must(re.test(url), 'popup 支持站点正则不匹配 ' + url);
+  }
+  for (const url of ['https://evil.com/x', 'https://notyoutube.com/x', 'https://youtube.com.evil.com/x']) {
+    must(!re.test(url), 'popup 支持站点正则误匹配 ' + url);
+  }
+
+  // web_accessible_resources 要覆盖所有 content_scripts 的匹配
+  const cs = manifest.content_scripts.flatMap((c) => c.matches || []);
+  const war = manifest.web_accessible_resources.flatMap((w) => w.matches || []);
+  const miss = [...new Set(cs.filter((x) => !war.includes(x)))];
+  must(!miss.length, 'web_accessible_resources 漏了: ' + miss.join(', '));
+
+  // 回归测试
+  const test = fs.readFileSync(path.join(ROOT, 'tools/test-panel.cjs'), 'utf8');
+  must(/设置搜索：没命中的裸行也隐藏/.test(test), '缺少「设置搜索过滤裸行」的回归');
+
+  return '搜索过滤 + popup 站点 + war 覆盖一致';
+});
+
+check('语音识别语言设置项可用', () => {
+  const shared = require(path.join(ROOT, 'shared', 'settings.js'));
+  must('asrLang' in shared.DEFAULTS, 'DEFAULTS 缺少 asrLang');
+  const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
+  must(/'asrLang'/.test(content), '面板缺少语音识别语言输入框');
+  const html = fs.readFileSync(path.join(ROOT, 'options/options.html'), 'utf8');
+  must(/id="asrLang"/.test(html), '设置页缺少语音识别语言输入框');
+  const js = fs.readFileSync(path.join(ROOT, 'options/options.js'), 'utf8');
+  must(/asrLang:/.test(js), 'options.js 没有读写 asrLang');
+  const sw = fs.readFileSync(path.join(ROOT, 'background/service-worker.js'), 'utf8');
+  must(/form\.append\('language'/.test(sw), 'service worker 没有把 language 传给 ASR');
+  return 'asrLang 设置项 + UI + 请求字段';
 });
 
 check('四处版本号与 manifest 一致', () => {

@@ -1329,3 +1329,10 @@ html.dxt-sub-on .ytp-caption-window-container { visibility: hidden; }
   flex: 0 0 auto;
   margin: 0;
 }
+
+/* 设置项搜索过滤靠 hidden 属性：.dxt-p-row 自带的 display:flex 会盖过
+   UA 的 [hidden] { display: none }，所以这里显式声明一下，否则过滤不掉裸行 */
+.dxt-panel .dxt-p-row[hidden],
+.dxt-panel .dxt-p-field[hidden] {
+  display: none !important;
+}

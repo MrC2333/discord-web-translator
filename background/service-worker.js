@@ -410,116 +410,39 @@ async function googleTranslate(text, target, settings) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 翻译源：Bing（网页版 translator 免费接口；cn.bing.com 国内可用）      */
+/* 翻译源：Bing（Edge 内置翻译用的公开接口，免 Key）                      */
 /* ------------------------------------------------------------------ */
 
-let bingSession = { host: '', ig: '', iid: '', key: '', token: '', exp: 0 };
-
-const BING_HOSTS = ['https://cn.bing.com', 'https://www.bing.com'];
-let bingHostIdx = 0;
-
-function parseBingPage(html) {
-  const ig = (html.match(/IG:"([0-9A-F]+)"/i) || [])[1];
-  const iid = (html.match(/data-iid="([^"]+)"/) || [])[1];
-  const helper = (html.match(/params_AbusePreventionHelper\s*=\s*\[([^\]]+)\]/) || [])[1] || '';
-  const parts = helper.split(',').map((x) => x.trim().replace(/^"|"$/g, ''));
-  if (!ig || !iid || !parts[0] || !parts[1]) return null;
-  return { ig, iid, key: parts[0], token: parts[1] };
-}
-
-async function bingGetSession(force = false) {
-  if (!force && bingSession.token && Date.now() < bingSession.exp) return bingSession;
-  let lastErr = null;
-  for (let i = 0; i < BING_HOSTS.length; i++) {
-    const host = BING_HOSTS[(bingHostIdx + i) % BING_HOSTS.length];
-    try {
-      const res = await limited('bing', () =>
-        fetchWithTimeout(
-          host + '/translator',
-          {
-            headers: { Accept: 'text/html', 'Accept-Language': 'zh-CN,zh;q=0.9' },
-            credentials: 'include',
-          },
-          8000
-        )
-      );
-      if (!res.ok) throw new Error('Bing 页面 HTTP ' + res.status);
-      const html = await res.text();
-      const sess = parseBingPage(html);
-      if (!sess) throw new Error('Bing 页面缺少翻译参数');
-      let servedHost = host;
-      try {
-        const u = new URL(res.url);
-        if (u.origin) servedHost = u.origin;
-      } catch {
-        /* 保留原 host */
-      }
-      bingHostIdx = (bingHostIdx + i) % BING_HOSTS.length;
-      bingSession = { host: servedHost, ...sess, exp: Date.now() + 30 * 60000 };
-      return bingSession;
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  throw lastErr || new Error('Bing 页面不可用');
-}
+// 旧做法：抓 cn.bing.com/translator 页面拿 IG/iid/token，再 POST /ttranslatev3。
+// 2026-12 起该接口一律 401 {"ShowCaptcha":false}；改用它自家 Edge 浏览器翻译
+// 用的接口 edge.microsoft.com/translate/translatetext —— 免 Key，
+// POST 一个 JSON 字符串数组，返回结构和 ttranslatev3 一样。
+const BING_EDGE_URL = 'https://edge.microsoft.com/translate/translatetext';
 
 async function bingTranslate(text, target) {
   const tl = (TARGET_MAP.bing && TARGET_MAP.bing[target]) || target;
+  const url = BING_EDGE_URL + '?from=&to=' + encodeURIComponent(tl) + '&isEnterpriseClient=false';
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const sess = await bingGetSession(attempt > 0);
-      const body = new URLSearchParams({
-        fromLang: 'auto-detect',
-        text,
-        to: tl,
-        token: sess.token,
-        key: sess.key,
-      }).toString();
       const res = await limited('bing', () =>
         fetchWithTimeout(
-          sess.host + '/ttranslatev3?isVertical=1&&IG=' + sess.ig + '&IID=' + encodeURIComponent(sess.iid),
+          url,
           {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              Accept: 'application/json',
-            },
-            credentials: 'include',
-            body,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify([text]),
           },
           8000
         )
       );
-      if (res.status === 401 || res.status === 403) {
-        bingSession.exp = 0;
-        bingHostIdx = (bingHostIdx + 1) % BING_HOSTS.length;
-        const err = new Error('Bing HTTP ' + res.status);
-        err.retryable = true;
-        throw err;
-      }
       if (res.status === 429 || res.status >= 500) {
         const err = new Error('Bing HTTP ' + res.status);
         err.retryable = true;
         throw err;
       }
       if (!res.ok) throw new Error('Bing HTTP ' + res.status);
-      const raw = await res.text();
-      if (!raw.trim()) {
-        bingSession.exp = 0;
-        bingHostIdx = (bingHostIdx + 1) % BING_HOSTS.length;
-        const err = new Error('Bing 返回为空');
-        err.retryable = true;
-        throw err;
-      }
-      let data;
-      try {
-        data = JSON.parse(raw);
-      } catch {
-        bingSession.exp = 0;
-        throw new Error('Bing 返回格式异常');
-      }
+      const data = await res.json();
       const item = Array.isArray(data) ? data[0] : null;
       const translation = item && item.translations && item.translations[0];
       if (!translation || !translation.text) throw new Error('Bing 返回为空');
@@ -531,11 +454,16 @@ async function bingTranslate(text, target) {
       await sleep(400);
     }
   }
-  throw lastErr;
+  throw lastErr || new Error('Bing 翻译失败');
 }
 
-/* 翻译源：腾讯翻译君（网页版接口，国内可直连、免 Key）                  */
 /* ------------------------------------------------------------------ */
+/* 翻译源：腾讯云机器翻译 TMT（官方 API，需 SecretId / SecretKey）          */
+/* ------------------------------------------------------------------ */
+//
+// 腾讯交互翻译 TranSmart（transmart.qq.com/api/imt）已于 2026-11-24 正式关闭，
+// 原免 Key 网页接口直接 ECONNRESET；腾讯翻译君的网页接口现在也要过验证码。
+// 改走腾讯云机器翻译官方 TextTranslate（TC3-HMAC-SHA256 签名）。
 
 const TENCENT_LANG = {
   'zh-CN': 'zh',
@@ -560,64 +488,125 @@ const TENCENT_LANG = {
   uk: 'uk',
 };
 
-async function tencentTranslate(text, target) {
-  const tl = TENCENT_LANG[target] || target;
-  const chunks = splitText(text, 1800);
-  const parts = [];
-  let lang = '';
-  for (const chunk of chunks) {
-    const body = JSON.stringify({
-      header: { fn: 'auto_translation', client_key: 'browser-chrome-110.0.0-Mac OS' },
-      type: 'text',
-      model_category: 'normal',
-      source: { lang: 'auto', text_list: [chunk] },
-      target: { lang: tl },
-    });
-    let lastErr = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await limited('tencent', () =>
-          fetchWithTimeout(
-            'https://transmart.qq.com/api/imt',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body,
-            },
-            6000
-          )
-        );
-        if (res.status === 429 || res.status >= 500) {
-          const err = new Error('腾讯翻译 HTTP ' + res.status);
-          err.retryable = true;
-          throw err;
-        }
-        if (!res.ok) throw new Error('腾讯翻译 HTTP ' + res.status);
-        const data = await res.json();
-        if (!data || !data.header || data.header.ret_code !== 'succ') {
-          const msg = (data && data.message) || '未知错误';
-          const err = new Error('腾讯翻译失败：' + msg);
-          // 系统繁忙/请求频繁这类是可恢复的，值得重试一次
-          err.retryable = /繁忙|频繁|稍后|重试|busy|retry|timeout/i.test(msg);
-          throw err;
-        }
-        const t = (data.auto_translation || [])[0];
-        if (typeof t !== 'string' || !t.trim()) throw new Error('腾讯翻译返回为空');
-        parts.push(t);
-        lang = lang || data.src_lang || '';
-        lastErr = null;
-        break;
-      } catch (e) {
-        lastErr = e;
-        // 超时通常是网络/出口问题，立刻换下一个源比再等一次更划算
-        if (e && e.name === 'AbortError') throw e;
-        if (!e.retryable || attempt === 1) break;
-        await sleep(700);
-      }
-    }
-    if (lastErr) throw lastErr;
+const TC3_HOST = 'tmt.tencentcloudapi.com';
+const TC3_ENDPOINT = 'https://tmt.tencentcloudapi.com';
+const TC3_SERVICE = 'tmt';
+const TC3_VERSION = '2018-03-21';
+const TC3_REGION = 'ap-guangzhou';
+
+function tc3Hex(buf) {
+  const b = new Uint8Array(buf);
+  let out = '';
+  for (let i = 0; i < b.length; i++) out += b[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+async function tc3Sha256Hex(str) {
+  const data = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return tc3Hex(digest);
+}
+
+async function tc3HmacSha256(key, str) {
+  const keyBytes = typeof key === 'string' ? new TextEncoder().encode(key) : key;
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    keyBytes,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(str));
+  return new Uint8Array(sig);
+}
+
+/** 腾讯云 API 3.0 签名（TC3-HMAC-SHA256） */
+async function tencentTc3Auth(secretId, secretKey, payload, timestamp) {
+  const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
+  const contentType = 'application/json; charset=utf-8';
+  const canonicalHeaders =
+    'content-type:' + contentType + '\nhost:' + TC3_HOST + '\nx-tc-action:texttranslate\n';
+  const signedHeaders = 'content-type;host;x-tc-action';
+  const canonicalRequest =
+    'POST\n/\n\n' +
+    canonicalHeaders +
+    '\n' +
+    signedHeaders +
+    '\n' +
+    (await tc3Sha256Hex(payload));
+  const credentialScope = date + '/' + TC3_SERVICE + '/tc3_request';
+  const stringToSign =
+    'TC3-HMAC-SHA256\n' +
+    timestamp +
+    '\n' +
+    credentialScope +
+    '\n' +
+    (await tc3Sha256Hex(canonicalRequest));
+  const secretDate = await tc3HmacSha256('TC3' + secretKey, date);
+  const secretService = await tc3HmacSha256(secretDate, TC3_SERVICE);
+  const secretSigning = await tc3HmacSha256(secretService, 'tc3_request');
+  const signature = tc3Hex(await tc3HmacSha256(secretSigning, stringToSign));
+  return (
+    'TC3-HMAC-SHA256 Credential=' + secretId + '/' + credentialScope +
+    ', SignedHeaders=' + signedHeaders + ', Signature=' + signature
+  );
+}
+
+async function tencentTranslate(text, target, settings) {
+  const secretId = String((settings && settings.tencentSecretId) || '').trim();
+  const secretKey = String((settings && settings.tencentSecretKey) || '').trim();
+  if (!secretId || !secretKey) {
+    throw new Error(
+      '腾讯翻译已改版：TranSmart 已关闭，改走腾讯云机器翻译 —— 请在设置里填 SecretId / SecretKey'
+    );
   }
-  return { text: parts.join('\n'), lang };
+  const tl = TENCENT_LANG[target] || target;
+  const payload = JSON.stringify({ SourceText: text, Source: 'auto', Target: tl, ProjectId: 0 });
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const authorization = await tencentTc3Auth(secretId, secretKey, payload, timestamp);
+      const res = await fetchWithTimeout(
+        TC3_ENDPOINT,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            Authorization: authorization,
+            'X-TC-Action': 'TextTranslate',
+            'X-TC-Version': TC3_VERSION,
+            'X-TC-Timestamp': String(timestamp),
+            'X-TC-Region': TC3_REGION,
+          },
+          body: payload,
+        },
+        15000
+      );
+      if (res.status === 429 || res.status >= 500) {
+        const err = new Error('腾讯云翻译 HTTP ' + res.status);
+        err.retryable = true;
+        throw err;
+      }
+      if (!res.ok) throw new Error('腾讯云翻译 HTTP ' + res.status);
+      const data = await res.json().catch(() => null);
+      const r = data && data.Response;
+      if (!r) throw new Error('腾讯云翻译返回格式异常');
+      if (r.Error) {
+        const err = new Error('腾讯云翻译失败：' + (r.Error.Message || r.Error.Code || ''));
+        err.retryable = /繁忙|频繁|稍后|重试|busy|retry|timeout/i.test(String(r.Error.Message || ''));
+        throw err;
+      }
+      if (!r.TargetText) throw new Error('腾讯云翻译返回为空');
+      return { text: r.TargetText, lang: r.Source || '' };
+    } catch (e) {
+      lastErr = e;
+      if (!e || !e.retryable || attempt === 1) break;
+      await sleep(700);
+    }
+  }
+  throw lastErr || new Error('腾讯云翻译失败');
 }
 
 /* ------------------------------------------------------------------ */
@@ -910,7 +899,7 @@ async function runProvider(provider, text, target, settings) {
     case 'google':
       return await googleTranslate(text, target, settings);
     case 'tencent':
-      return await tencentTranslate(text, target);
+      return await tencentTranslate(text, target, settings);
     case 'bing':
       return await bingTranslate(text, target);
     case 'mymemory':
@@ -1110,53 +1099,6 @@ function chunkIndexes(texts, maxTotal) {
   return out;
 }
 
-/** 腾讯：text_list 原生支持多条，一次请求返回 auto_translation 数组 */
-async function tencentTranslateBatch(texts, target) {
-  const tl = TENCENT_LANG[target] || target;
-  const body = JSON.stringify({
-    header: { fn: 'auto_translation', client_key: 'browser-chrome-110.0.0-Mac OS' },
-    type: 'text',
-    model_category: 'normal',
-    source: { lang: 'auto', text_list: texts },
-    target: { lang: tl },
-  });
-  let lastErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await limited('tencent', () =>
-        fetchWithTimeout(
-          'https://transmart.qq.com/api/imt',
-          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
-          12000
-        )
-      );
-      if (res.status === 429 || res.status >= 500) {
-        const err = new Error('腾讯翻译 HTTP ' + res.status);
-        err.retryable = true;
-        throw err;
-      }
-      if (!res.ok) throw new Error('腾讯翻译 HTTP ' + res.status);
-      const data = await res.json();
-      if (!data || !data.header || data.header.ret_code !== 'succ') {
-        const msg = (data && data.message) || '未知错误';
-        const err = new Error('腾讯翻译失败：' + msg);
-        err.retryable = /繁忙|频繁|稍后|重试|busy|retry|timeout/i.test(msg);
-        throw err;
-      }
-      const list = (data.auto_translation || []).map((t) => String(t || '').trim());
-      if (list.length !== texts.length || list.some((t) => !t)) {
-        throw new Error('腾讯批量返回条数不符');
-      }
-      return { texts: list, lang: data.src_lang || '' };
-    } catch (e) {
-      lastErr = e;
-      if (!e || !e.retryable || attempt === 1) break;
-      await sleep(200);
-    }
-  }
-  throw lastErr || new Error('腾讯翻译失败');
-}
-
 /** DeepL：/v2/translate 支持重复 text 参数，一次最多 50 条 */
 async function deeplTranslateBatch(texts, target, settings) {
   const key = (settings.deeplKey || '').trim();
@@ -1280,7 +1222,6 @@ async function hunyuanTranslateBatch(texts, target, settings) {
 
 /** 按源的能力选择批量方式，返回 { texts, lang } */
 async function runProviderBatch(p, texts, target, settings) {
-  if (p === 'tencent') return await tencentTranslateBatch(texts, target);
   if (p === 'deepl') return await deeplTranslateBatch(texts, target, settings);
   if (p === 'llm') return await llmTranslateBatch(texts, target, settings);
   if (p === 'hunyuan') return await hunyuanTranslateBatch(texts, target, settings);
@@ -1896,7 +1837,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.8.0' });
+    sendResponse({ ok: true, version: '1.8.1' });
     return;
   }
   if (msg.type === 'check-update') {

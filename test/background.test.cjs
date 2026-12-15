@@ -11,6 +11,9 @@ const assert = require('assert');
 
 /* ---------- chrome API 桩 ---------- */
 const syncStore = {};
+// 腾讯云机器翻译凭据（新 tencentTranslate 需要；mock 走 tmt 接口）
+syncStore.tencentSecretId = 'sid';
+syncStore.tencentSecretKey = 'skey';
 const localStore = {};
 let fetchCalls = [];
 
@@ -73,35 +76,38 @@ globalThis.fetch = async (url, options = {}) => {
   fetchCalls.push({ url: String(url), options });
   const u = String(url);
 
-  if (u.includes('cn.bing.com/translator') || u.includes('www.bing.com/translator')) {
-    return text(
-      '<html><script>var params_AbusePreventionHelper = [1795754774393,"TOKEN123",3600000];</script>' +
-        '<div data-iid="translator.5023"></div><script>IG:"49D9021A58264985821928461241A358"</script></html>'
-    );
+  if (u.includes('edge.microsoft.com/translate/translatetext')) {
+    let arr = ['hello world'];
+    try {
+      arr = JSON.parse(options.body || '[]');
+    } catch {}
+    const t = arr[0] || '';
+    if (t.includes('UNSUPPORTED')) {
+      return json([{ translations: [], detectedLanguage: { language: 'en' } }]);
+    }
+    let out = t === 'hello world' ? '你好，世界' : '译:' + t;
+    if (t.includes('[[')) {
+      out = t.replace(/\[\[\s*(\d+)\s*\]\]\s*([^\n]*)/g, (_m, n, body2) => `[[${n}]] 译:${body2.trim()}`);
+    }
+    return json([{ translations: [{ text: out, to: 'zh-Hans' }], detectedLanguage: { language: 'en' } }]);
   }
-  if (u.includes('/ttranslatev3')) {
-    return json([
-      { translations: [{ text: '你好，世界', to: 'zh-Hans' }], detectedLanguage: { language: 'en' } },
-    ]);
-  }
-  if (u.includes('transmart.qq.com')) {
+  if (u.includes('tmt.tencentcloudapi.com')) {
     let body = {};
     try {
       body = JSON.parse(options.body || '{}');
     } catch {}
-    const list = (body.source && body.source.text_list) || [''];
-    const text = list[0] || '';
-    if (text.includes('UNSUPPORTED')) {
-      return json({ header: { ret_code: 'error' }, message: 'Required engine is not found' });
+    const t = body.SourceText || '';
+    if (t.includes('UNSUPPORTED')) {
+      return json({ Response: { Error: { Code: 'FailedOperation.UnsupportedLanguage', Message: 'unsupported language' } } });
     }
-    // 单条保持原来的固定译文（不破坏既有断言）；多条时一条输入对应一条输出
-    const out = list.length === 1 ? ['你好，世界'] : list.map((t) => '译:' + t);
-    return json({
-      header: { type: 'auto_translation', ret_code: 'succ' },
-      auto_translation: out,
-      src_lang: 'en',
-      tgt_lang: 'zh',
-    });
+    if (t.includes('系统繁忙')) {
+      return json({ Response: { Error: { Code: 'InternalError', Message: '系统繁忙，请稍后重试' } } });
+    }
+    let out = t === 'hello world' ? '你好，世界' : '译:' + t;
+    if (t.includes('[[')) {
+      out = t.replace(/\[\[\s*(\d+)\s*\]\]\s*([^\n]*)/g, (_m, n, body2) => `[[${n}]] 译:${body2.trim()}`);
+    }
+    return json({ Response: { TargetText: out, Source: 'en', Target: 'zh', RequestId: 'x' } });
   }
   if (u.includes('/audio/transcriptions')) {
     // 记录 multipart 里的字段，供断言使用
@@ -315,7 +321,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('auto 模式使用混元兜底');
   }
 
-  /* 4. Bing 网页版翻译（cn.bing.com） */  {
+  /* 4. Bing（edge.microsoft.com 翻译接口） */  {
     syncStore.__x = 1;
     const r = await T.bingTranslate('hello world', 'zh-CN');
     assert.strictEqual(r.text, '你好，世界');
@@ -325,17 +331,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* 4b. 腾讯翻译君：成功与引擎不支持 */
   {
-    const r = await T.tencentTranslate('hello world', 'zh-CN');
+    const TS = { tencentSecretId: 'sid', tencentSecretKey: 'skey' };
+    const r = await T.tencentTranslate('hello world', 'zh-CN', TS);
     assert.strictEqual(r.text, '你好，世界');
     assert.strictEqual(r.lang, 'en');
     let err = null;
     try {
-      await T.tencentTranslate('UNSUPPORTED here', 'zh-CN');
+      await T.tencentTranslate('UNSUPPORTED here', 'zh-CN', TS);
     } catch (e) {
       err = e;
     }
-    assert.ok(err && /引擎|腾讯翻译失败/.test(err.message));
-    ok('腾讯翻译君解析与错误处理');
+    assert.ok(err && /腾讯云翻译失败/.test(err.message));
+    ok('腾讯云机器翻译（TMT）解析与错误处理');
   }
 
   /* 5. MyMemory 正常与额度耗尽 */
@@ -392,7 +399,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let blocked = 0;
     globalThis.fetch = async (url, options = {}) => {
       const u = String(url);
-      if (u.includes('translate.googleapis.com') || u.includes('transmart.qq.com')) {
+      if (u.includes('translate.googleapis.com') || u.includes('tmt.tencentcloudapi.com')) {
         blocked++;
         throw new Error('network down');
       }
@@ -547,7 +554,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const origFetch = globalThis.fetch;
     let tencentCalled = false;
     globalThis.fetch = async (url) => {
-      if (String(url).includes('transmart.qq.com')) {
+      if (String(url).includes('tmt.tencentcloudapi.com')) {
         tencentCalled = true;
         return json({ header: { ret_code: 'succ' }, auto_translation: ['不该走到这里'] });
       }
@@ -609,13 +616,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (u.includes('translate.googleapis.com')) {
         return json({ sentences: [{ trans: 'thank u' }], src: 'en' });
       }
-      if (u.includes('transmart.qq.com')) {
+      if (u.includes('tmt.tencentcloudapi.com')) {
         tencentCalled = true;
-        return json({ header: { ret_code: 'succ' }, auto_translation: ['谢谢你'], src_lang: 'en' });
+        return json({ Response: { TargetText: '谢谢你', Source: 'en' } });
       }
       return origFetch(url, options);
     };
-    const r = await T.translateText('thank u', 'zh-CN', 'auto', {});
+    const r = await T.translateText('thank u', 'zh-CN', 'auto', { tencentSecretId: 'sid', tencentSecretKey: 'skey' });
     globalThis.fetch = origFetch;
     assert.strictEqual(tencentCalled, true);
     assert.strictEqual(r.text, '谢谢你');
@@ -633,13 +640,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (u.includes('translate.googleapis.com')) {
         return json({ sentences: [{ trans: 'ok' }], src: 'en' });
       }
-      if (u.includes('transmart.qq.com')) {
+      if (u.includes('tmt.tencentcloudapi.com')) {
         tencentCalled = true;
-        return json({ header: { ret_code: 'succ' }, auto_translation: ['好的'], src_lang: 'en' });
+        return json({ Response: { TargetText: '好的', Source: 'en' } });
       }
       return origFetch(url, options);
     };
-    const r = await T.translateText('ok', 'zh-CN', 'auto', {});
+    const r = await T.translateText('ok', 'zh-CN', 'auto', { tencentSecretId: 'sid', tencentSecretKey: 'skey' });
     globalThis.fetch = origFetch;
     assert.strictEqual(r.text, 'ok', '极短消息应直接接受原样结果');
     assert.strictEqual(tencentCalled, false, '不应再请求下一个源');
@@ -657,20 +664,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     globalThis.fetch = async (url, options = {}) => {
       const u = String(url);
       if (u.includes('translate.googleapis.com')) throw new Error('Failed to fetch');
-      if (u.includes('transmart.qq.com')) {
-        return json({ header: { ret_code: 'succ' }, auto_translation: ['探测成功'], src_lang: 'en' });
+      if (u.includes('tmt.tencentcloudapi.com')) {
+        return json({ Response: { TargetText: '探测成功', Source: 'en' } });
       }
       throw new Error('offline');
     };
     // 第一次探测最早的 google，必然失败
     let firstErr = null;
     try {
-      await T.translateText('probe one', 'zh-CN', 'auto', {});
+      await T.translateText('probe one', 'zh-CN', 'auto', { tencentSecretId: 'sid', tencentSecretKey: 'skey' });
     } catch (e) {
       firstErr = e;
     }
     // 第二次应该轮到 tencent 并成功
-    const r = await T.translateText('probe two', 'zh-CN', 'auto', {});
+    const r = await T.translateText('probe two', 'zh-CN', 'auto', { tencentSecretId: 'sid', tencentSecretKey: 'skey' });
     globalThis.fetch = origFetch;
     assert.ok(firstErr, '第一次探测应失败');
     assert.strictEqual(r.provider, 'tencent');
@@ -684,14 +691,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const origFetch = globalThis.fetch;
     let n = 0;
     globalThis.fetch = async (url) => {
-      if (String(url).includes('transmart.qq.com')) {
+      if (String(url).includes('tmt.tencentcloudapi.com')) {
         n++;
-        if (n === 1) return json({ header: { ret_code: 'error' }, message: '系统繁忙，请稍后重试' });
-        return json({ header: { ret_code: 'succ' }, auto_translation: ['重试成功'], src_lang: 'en' });
+        if (n === 1) return json({ Response: { Error: { Code: 'InternalError', Message: '系统繁忙，请稍后重试' } } });
+        return json({ Response: { TargetText: '重试成功', Source: 'en' } });
       }
       throw new Error('unexpected');
     };
-    const r = await T.tencentTranslate('busy test', 'zh-CN');
+    const r = await T.tencentTranslate('busy test', 'zh-CN', { tencentSecretId: 'sid', tencentSecretKey: 'skey' });
     globalThis.fetch = origFetch;
     assert.strictEqual(n, 2);
     assert.strictEqual(r.text, '重试成功');
@@ -804,13 +811,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('批量按长度切组');
   }
 
-  /* 4. 腾讯原生批量：一次请求翻多条 */
+  /* 4. 腾讯批量（原生的 text_list 已随 TranSmart 关闭，走标记拼接） */
   {
     const before = fetchCalls.length;
-    const r = await T.translateTextBatch(['alpha', 'beta', 'gamma'], 'zh-CN', 'tencent', {});
+    const r = await T.translateTextBatch(['alpha', 'beta', 'gamma'], 'zh-CN', 'tencent', { tencentSecretId: 'sid', tencentSecretKey: 'skey' });
     assert.deepStrictEqual(r.texts, ['译:alpha', '译:beta', '译:gamma'], '批量结果不对');
     assert.strictEqual(fetchCalls.length - before, 1, '3 条文本应该只发 1 次请求');
-    ok('腾讯原生批量（3 条 → 1 次请求）');
+    ok('腾讯批量（3 条 → 1 次请求）');
   }
 
   /* 5. Google 走标记拼接批量 */

@@ -63,6 +63,7 @@ function readForm() {
     asrBase: $('asrBase').value.trim(),
     asrKey: $('asrKey').value.trim(),
     asrModel: $('asrModel').value.trim(),
+    asrLang: $('asrLang').value.trim(),
     // —— 新增：外观 / 术语表 / 规则 / 界面语言 ——
     uiLang: $('uiLang').value,
     transStyle: $('transStyle').value,
@@ -77,6 +78,8 @@ function readForm() {
     llmPreset: $('llmPreset').value,
     baiduAppId: $('baiduAppId').value.trim(),
     baiduKey: $('baiduKey').value.trim(),
+    tencentSecretId: $('tencentSecretId').value.trim(),
+    tencentSecretKey: $('tencentSecretKey').value.trim(),
     deeplxUrl: $('deeplxUrl').value.trim(),
     yandexKey: $('yandexKey').value.trim(),
     yandexFolder: $('yandexFolder').value.trim(),
@@ -341,6 +344,7 @@ async function init() {
   $('asrBase').value = settings.asrBase || 'https://api.openai.com/v1';
   $('asrKey').value = settings.asrKey || '';
   $('asrModel').value = settings.asrModel || 'whisper-1';
+  $('asrLang').value = settings.asrLang || '';
   // 新增控件
   $('uiLang').value = settings.uiLang || 'zh';
   $('transStyle').value = settings.transStyle || 'none';
@@ -356,6 +360,8 @@ async function init() {
   fillSelect($('llmPreset'), window.DXT_LLM_PRESETS || [], settings.llmPreset || 'deepseek', true);
   $('baiduAppId').value = settings.baiduAppId || '';
   $('baiduKey').value = settings.baiduKey || '';
+  $('tencentSecretId').value = settings.tencentSecretId || '';
+  $('tencentSecretKey').value = settings.tencentSecretKey || '';
   $('deeplxUrl').value = settings.deeplxUrl || '';
   $('yandexKey').value = settings.yandexKey || '';
   $('yandexFolder').value = settings.yandexFolder || '';

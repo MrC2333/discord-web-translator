@@ -24,15 +24,17 @@ function fillSelect(sel, items, value, useValue) {
   if (window.DXT_SELECT) window.DXT_SELECT.refreshAll();
 }
 
+// 支持的站点（和 content.js 的 SITE 判断保持一致）。
+// 早先只写了 Discord / Telegram / Fluxer —— 后来加了 Twitch / YouTube，
+// 这里没跟上：在直播页打开弹窗会被判成「不支持的页面」，
+// 「用标签页音频翻译主播」这个按钮（恰恰是给直播用的）也就再也点不动了。
+const SUPPORTED_TAB_RE =
+  /^https:\/\/(([\w-]+\.)?discord\.com|web\.telegram\.org|([\w-]+\.)?fluxer\.(app|com)|(www\.)?twitch\.tv|(www\.|m\.)?youtube\.com)\//;
+
 async function activeDiscordTab() {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const tab = tabs[0];
-  if (
-    !tab ||
-    !tab.url ||
-    !/^https:\/\/(([\w-]+\.)?discord\.com|web\.telegram\.org|([\w-]+\.)?fluxer\.(app|com))\//.test(tab.url)
-  )
-    return null;
+  if (!tab || !tab.url || !SUPPORTED_TAB_RE.test(tab.url)) return null;
   return tab;
 }
 
@@ -193,7 +195,7 @@ async function init() {
 
   const tab = await activeDiscordTab();
   if (!tab) {
-    setStatus('请先打开 Discord、Telegram 或 Fluxer 网页版再使用。');
+    setStatus('请先打开 Discord、Telegram、Fluxer、Twitch 或 YouTube 网页版再使用。');
     $('translateAll').disabled = true;
     $('diagnose').disabled = true;
     return;

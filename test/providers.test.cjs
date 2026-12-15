@@ -191,53 +191,57 @@ const bodyOf = (c) => {
     ok('DeepLX：兼容 translations[] 返回格式');
   }
 
-  /* ---------------- DeepL 免费端点 ---------------- */
-  {
-    calls = [];
-    routes = [['www2.deepl.com/jsonrpc', () => ({ json: { result: { texts: [{ text: '你好' }], lang: 'EN' } } })]];
-    const r = await P.deeplfree('hello', 'zh-CN');
-    const c = lastCall();
-    const body = bodyOf(c);
-    assert.strictEqual(body.method, 'LMT_handle_texts');
-    assert.strictEqual(body.params.lang.target_lang, 'ZH-HANS', '中文目标码应是 ZH-HANS');
-    assert.strictEqual(body.params.texts[0].text, 'hello');
-    // 签名核心：timestamp 必须能被「文本里 i 的个数 + 1」整除
-    const iCount = ('hello'.match(/[i]/g) || []).length + 1;
-    assert.strictEqual(body.params.timestamp % iCount, 0, '时间戳对齐签名不成立');
-    assert.strictEqual(r.text, '你好');
-    ok('DeepLFree：JSON-RPC + 时间戳对齐签名 + ZH-HANS');
-  }
-
-  {
-    calls = [];
-    routes = [['www2.deepl.com', () => ({ json: { result: { texts: [{ text: '嗨' }] } } })]];
-    await P.deeplfree('hi', 'zh-TW');
-    assert.strictEqual(bodyOf(lastCall()).params.lang.target_lang, 'ZH-HANT', '繁体应是 ZH-HANT');
-    ok('DeepLFree：繁体走 ZH-HANT');
-  }
-
-  // DeepL 版本门：返回的是道歉文本，必须当失败处理
+  /* ---------------- DeepL 免费端点（oneshot 接口） ---------------- */
   {
     calls = [];
     routes = [
       [
-        'www2.deepl.com',
-        () => ({
-          json: {
-            result: {
-              texts: [{ text: "You're using an older version of DeepL. To continue using the app, please update." }],
-            },
-          },
-        }),
+        'oneshot-free.www.deepl.com/v1/translate',
+        () => ({ json: { translations: [{ detected_source_language: 'en', text: '你好' }] } }),
       ],
     ];
-    await assert.rejects(
-      () => P.deeplfree('hello', 'zh-CN'),
-      /已被官方限制/,
-      '版本门道歉文本必须当失败处理，不能当译文显示'
-    );
-    ok('DeepLFree：识别「请更新客户端」并明确报错');
+    const r = await P.deeplfree('hello', 'zh-CN');
+    const c = lastCall();
+    assert.ok(c.url.includes('oneshot-free.www.deepl.com/v1/translate'), 'URL 不对：' + c.url);
+    assert.strictEqual(c.method, 'POST');
+    assert.strictEqual(c.headers.Authorization, 'None', '匿名要送字面量 Authorization: None');
+    assert.ok(/DeepL\/26\.52/.test(c.headers['User-Agent']), 'UA 不对：' + c.headers['User-Agent']);
+    assert.ok(c.headers['x-app-os-version'], '缺 x-app-os-version');
+    assert.ok(c.headers['x-app-instance-id'], '缺 x-app-instance-id');
+    assert.ok(c.headers['x-app-session-id'], '缺 x-app-session-id');
+    const body = bodyOf(c);
+    assert.deepStrictEqual(body.text, ['hello']);
+    assert.strictEqual(body.target_lang, 'zh-Hans', '中文目标码应是 zh-Hans');
+    assert.strictEqual(body.usage_type, 'translate');
+    assert.ok(body.app_information && body.app_information.os === 'iOS', '缺 app_information');
+    assert.strictEqual(body.app_information.instance_id, c.headers['x-app-instance-id'], 'instance_id 应一致');
+    assert.strictEqual(r.text, '你好');
+    ok('DeepLFree：oneshot 接口 + iOS 头 + zh-Hans');
   }
+
+  {
+    calls = [];
+    routes = [['oneshot-free.www.deepl.com', () => ({ json: { translations: [{ text: '嗨' }] } })]];
+    await P.deeplfree('hi', 'zh-TW');
+    assert.strictEqual(bodyOf(lastCall()).target_lang, 'zh-Hant', '繁体应是 zh-Hant');
+    ok('DeepLFree：繁体走 zh-Hant');
+  }
+
+  // 不支持的语种会 200 原样回显 → 必须当失败
+  {
+    calls = [];
+    routes = [['oneshot-free.www.deepl.com', () => ({ json: { translations: [{ text: 'hello' }] } })]];
+    await assert.rejects(() => P.deeplfree('hello', 'zh-CN'), /未返回译文/, '原样回显应判失败');
+    ok('DeepLFree：原样回显判为未返回译文');
+  }
+
+  {
+    calls = [];
+    routes = [['oneshot-free.www.deepl.com', () => ({ ok: false, status: 429, json: 'too many' })]];
+    await assert.rejects(() => P.deeplfree('hello', 'zh-CN'), /限流/, '429 应报限流');
+    ok('DeepLFree：429 报限流');
+  }
+
 
   /* ---------------- 火山引擎 ---------------- */
   {

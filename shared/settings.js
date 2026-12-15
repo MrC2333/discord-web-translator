@@ -41,6 +41,10 @@
     asrBase: 'https://api.openai.com/v1',
     asrKey: '',
     asrModel: 'whisper-1',
+    // 语音识别语言提示：留空 = 自动检测。service-worker 早就在读 settings.asrLang
+    // 并发给 /audio/transcriptions 的 language 字段，但这里一直没定义过这个键，
+    // 界面也没有入口 —— 这个功能等于不存在。
+    asrLang: '',
 
     // —— 译文外观 ——
     transStyle: 'none', // none | underline | marker | quote | blur | highlight
@@ -65,6 +69,8 @@
     // —— 新增翻译源凭据 ——
     baiduAppId: '',
     baiduKey: '',
+    tencentSecretId: '',
+    tencentSecretKey: '',
     yandexKey: '',
     yandexFolder: '',
     deeplxUrl: '',

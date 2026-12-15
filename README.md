@@ -6,7 +6,7 @@
 > 译文贴在原文下方，原文一个字都不动。
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.1-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
 [![No Build](https://img.shields.io/badge/build-none-success.svg)](#从源码安装)
 [![Tests](https://img.shields.io/badge/tests-176%20passed-brightgreen.svg)](#测试)
@@ -571,7 +571,7 @@ Web A    [data-message-id]               → .message-content
 | 扩展内更新提示 | 有 | 无（`DXT_BUILD.store` 为真时关闭） |
 | `downloads` 权限 | 需要 | 不需要，打包时移除 |
 | 打包 | 全量目录 | `node tools/pack-store.cjs` |
-| 产物 | `discord-translator-1.8.0.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
+| 产物 | `discord-translator-1.8.1.zip` | `dist-store/discord-translator-store-1.7.1.zip` |
 
 商店版的上架流程见 [SUBMIT-EDGE.md](SUBMIT-EDGE.md)。
 

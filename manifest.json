@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Discord / Telegram / Fluxer / Twitch / YouTube 外语翻译器",
   "short_name": "DXT",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "自动翻译 Discord、Telegram、Fluxer、Twitch 与 YouTube 网页版里的外语消息，支持 Google、腾讯、Bing、DeepL、有道、大模型等多种翻译源。",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -38,7 +38,10 @@
     "https://translate.yandex.net/*",
     "https://translate.volcengine.com/*",
     "https://www2.deepl.com/*",
-    "https://fanyi-api.baidu.com/*"
+    "https://fanyi-api.baidu.com/*",
+    "https://edge.microsoft.com/*",
+    "https://oneshot-free.www.deepl.com/*",
+    "https://tmt.tencentcloudapi.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -109,7 +112,8 @@
         "https://*.fluxer.com/*",
         "https://www.twitch.tv/*",
         "https://www.youtube.com/*",
-        "https://youtube.com/*"
+        "https://youtube.com/*",
+        "https://m.youtube.com/*"
       ]
     }
   ],

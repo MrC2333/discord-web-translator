@@ -573,6 +573,39 @@ class CDP {
       await sleep(700);
     }
 
+    // 设置项搜索的过滤：不带 hint 的开关 / 下拉（裸 .dxt-p-row）也必须被隐藏。
+    // 以前只隐藏 .dxt-p-field，裸 row 永远留在屏幕上（搜「目标语言」能看到 13 行）。
+    {
+      const sr = await cdp.eval(`(async () => {
+        const p = document.getElementById('dxt-panel');
+        if (!p || p.hidden) { document.querySelector('.dxt-fab').click(); await new Promise(r=>setTimeout(r,600)); }
+        const search = document.querySelector('.dxt-p-search-input');
+        if (!search) return { err: 'no search input' };
+        search.value = '目标语言';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 200));
+        const vis = (k) => {
+          const el = document.querySelector('#dxt-panel [data-k="' + k + '"]');
+          if (!el) return null;
+          const r = el.closest('.dxt-p-row') || el.closest('.dxt-p-field');
+          return r ? r.offsetParent !== null : null;
+        };
+        const out = { targetVisible: vis('target'), enabledVisible: vis('enabled'), providerVisible: vis('provider') };
+        search.value = '';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 200));
+        out.afterClear = vis('enabled');
+        return out;
+      })()`);
+      record(!!(sr && sr.targetVisible === true), '设置搜索：命中的项仍可见', JSON.stringify(sr));
+      record(
+        !!(sr && sr.enabledVisible === false && sr.providerVisible === false),
+        '设置搜索：没命中的裸行也隐藏',
+        JSON.stringify(sr)
+      );
+      record(!!(sr && sr.afterClear === true), '设置搜索：清空关键词后恢复显示', JSON.stringify(sr));
+    }
+
     record(true, '（诊断内容结构由 content.js 的 collectDiagnostics 提供）', info ? 'ok' : '—');
   } catch (e) {
     record(false, '面板功能测试', e.message);

@@ -363,49 +363,130 @@
     return { text: out, lang: data.source_lang || '' };
   }
 
-  /* ---------------- DeepL 免费端点（JSON-RPC + 时间戳对齐签名） ---------------- */
+  /* ---------------- DeepL 免费端点（oneshot：官方扩展 / iOS App 同款接口） ---------------- */
+  //
+  // 2026-11 起旧 www2.deepl.com/jsonrpc 会把「请更新客户端」当译文返回（200）。
+  // 官方扩展和 iOS App 走的是 stateless oneshot 接口：
+  //   POST https://oneshot-free.www.deepl.com/v1/translate
+  //   Authorization: None（匿名字面量）
+  //   body: { text: [...], target_lang, usage_type: 'translate', app_information }
+  // 匿名单次上限 1500 个 UTF-16 码元；目标语言码分大小写（zh-Hans / zh-Hant / en-US / pt-BR）——
+  // 写法不对会被原样回显，所以必须精确映射。
 
-  let deeplFreeId = 1e4 * Math.round(1e4 * Math.random());
+  const DEEPL_ONESHOT_TARGET = {
+    'zh-CN': 'zh-Hans',
+    'zh-TW': 'zh-Hant',
+    en: 'en-US',
+    'pt-BR': 'pt-BR',
+    ja: 'ja',
+    ko: 'ko',
+    ru: 'ru',
+    fr: 'fr',
+    de: 'de',
+    es: 'es',
+    it: 'it',
+    ar: 'ar',
+    th: 'th',
+    vi: 'vi',
+    id: 'id',
+    hi: 'hi',
+    tr: 'tr',
+    nl: 'nl',
+    pl: 'pl',
+    uk: 'uk',
+  };
+
+  const DEEPL_ONESHOT_MAX = 1500;
+  let deeplInstanceId = '';
+  let deeplSessionId = '';
+
+  function deeplUuid() {
+    try {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    } catch {
+      /* fallthrough */
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function deeplOneshotIds() {
+    if (!deeplInstanceId) deeplInstanceId = deeplUuid();
+    if (!deeplSessionId) deeplSessionId = deeplUuid();
+    return { instanceId: deeplInstanceId, sessionId: deeplSessionId };
+  }
+
+  /** 按 UTF-16 长度切成不超过 max 的块（优先在句末 / 空白处断） */
+  function deeplChunks(text, max) {
+    const out = [];
+    let rest = String(text || '');
+    while (rest.length > max) {
+      const slice = rest.slice(0, max);
+      let cut = max;
+      const m = slice.search(/[.!?。！？\n]\s*[^.!?。！？\n]*$/);
+      if (m > max * 0.5) cut = m + 1;
+      else {
+        const sp = slice.lastIndexOf(' ');
+        if (sp > max * 0.5) cut = sp + 1;
+      }
+      out.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+    }
+    if (rest) out.push(rest);
+    return out;
+  }
 
   async function deeplFreeTranslate(text, target) {
-    const toLang = target.startsWith('zh')
-      ? target === 'zh-TW'
-        ? 'ZH-HANT'
-        : 'ZH-HANS'
-      : (ISO1[target] || 'en').toUpperCase();
-    // DeepL 网关会校验 timestamp % (文本里 i 的个数 + 1) === 0
-    const iCount = (text.match(/[i]/g) || []).length + 1;
-    let timestamp = Date.now();
-    timestamp = timestamp + (iCount - (timestamp % iCount));
-    deeplFreeId++;
-    const body = {
-      jsonrpc: '2.0',
-      method: 'LMT_handle_texts',
-      params: {
-        splitting: 'newlines',
-        lang: { target_lang: toLang, source_lang_user_selected: 'auto' },
-        commonJobParams: { wasSpoken: false, transcribe_as: '' },
-        texts: [{ text, requestAlternatives: 3 }],
-        timestamp,
-      },
-      id: deeplFreeId,
-    };
-    const res = await req('https://www2.deepl.com/jsonrpc', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error(await detailOf(res, 'DeepLFree'));
-    const data = await res.json().catch(() => null);
-    const t = data && data.result && data.result.texts && data.result.texts[0];
-    if (!t || !t.text) throw new Error('DeepLFree 返回为空');
-    // DeepL 现在会版本门：拿到的「译文」其实是一段「请更新客户端」的道歉文本。
-    // 必须识别出来并明确报错，否则这段德语/英语道歉会被当成译文显示出去。
-    if (/older version of DeepL|verwenden eine \u00e4ltere Version|使用较旧版本/i.test(t.text)) {
-      throw new Error('DeepL 免费端点已被官方限制（返回「请更新客户端」），请改用 DeepL 官方 API 或其它源');
+    const to = DEEPL_ONESHOT_TARGET[target] || ISO1[target] || 'en';
+    const { instanceId, sessionId } = deeplOneshotIds();
+    const parts = [];
+    let lang = '';
+    for (const chunk of deeplChunks(text, DEEPL_ONESHOT_MAX)) {
+      const body = {
+        text: [chunk],
+        target_lang: to,
+        usage_type: 'translate',
+        app_information: {
+          os: 'iOS',
+          os_version: '26.0',
+          app_version: '26.52',
+          app_build: '5443737',
+          instance_id: instanceId,
+        },
+      };
+      const res = await req('https://oneshot-free.www.deepl.com/v1/translate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'None',
+          'User-Agent': 'DeepL/26.52 CFNetwork/3826.600.41 Darwin/25.0.0',
+          'x-app-os-version': '26.0',
+          'x-app-instance-id': instanceId,
+          'x-app-session-id': sessionId,
+          Accept: '*/*',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 429) throw new Error('DeepL 免费端点限流（429）——稍后再试，或改用其它源');
+      if (!res.ok) throw new Error(await detailOf(res, 'DeepLFree'));
+      const data = await res.json().catch(() => null);
+      const t = data && data.translations && data.translations[0];
+      if (!t || !t.text) throw new Error('DeepLFree 返回为空');
+      if (/older version of DeepL/i.test(t.text)) {
+        throw new Error('DeepL 免费端点已提示需更新客户端（已不可用），请改用 DeepL 官方 API 或其它源');
+      }
+      // 不支持的语种会 200 原样回显 —— 判成失败，让上层换下一个源
+      if (t.text.trim() === chunk.trim()) throw new Error('DeepL 未返回译文（该语种可能不支持）');
+      parts.push(t.text);
+      lang = lang || t.detected_source_language || '';
     }
-    return { text: t.text, lang: (data.result.lang || '').split('-')[0] };
+    return { text: parts.join('\n'), lang };
   }
+
 
   /* ---------------- 火山引擎（网页版免 Key 接口） ---------------- */
 

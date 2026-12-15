@@ -2,6 +2,51 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.8.1] - 2026-12-15
+
+### 修复
+- **语音识别语言（asrLang）设置项从未生效** — service-worker 一直在读 `settings.asrLang` 并把它
+  发给 `/audio/transcriptions` 的 `language` 字段，但 DEFAULTS 里没有这个键、界面也没入口。
+  现在补上 `asrLang` 默认值 + 面板 / 设置页输入框
+- **设置项搜索过滤不全** — 搜索「目标语言」时，自动翻译 / 翻译源 / 悬浮按钮等不相关的行还留在面板上
+  - 原因一：过滤只隐藏了 `.dxt-p-field`（带 hint 的项），不带 hint 的开关 / 下拉是裸 `.dxt-p-row`，从没被隐藏
+  - 原因二：`.dxt-p-row` 自带 `display:flex`，会盖过 `hidden` 属性默认的 `display:none`
+  - 现在裸 row 一并过滤，并补了 `.dxt-panel .dxt-p-row[hidden] { display:none !important }`
+- **popup 在 Twitch / YouTube 上被判成「不支持的页面」** — `activeDiscordTab()` 的 URL 正则只写了
+  Discord / Telegram / Fluxer，直播页打开弹窗会提示「请先打开 Discord、Telegram 或 Fluxer 网页版再使用」，
+  给直播用的「用标签页音频翻译主播」按钮完全点不了。已把 twitch / youtube（含 m.youtube）加进正则
+- **`web_accessible_resources` 漏了 `m.youtube.com`** — content script 匹配了它，但面板图片
+  （头像 / 水印 / 悬浮按钮图标）在 m.youtube 上会被拦。已补
+
+### 翻译源修复（2026-12-15）
+
+- **腾讯翻译 TranSmart 已停服** — 腾讯交互翻译 2026-11-24 正式关闭，`transmart.qq.com/api/imt`
+  直接 ECONNRESET；腾讯翻译君的网页接口也要过验证码。改用**腾讯云机器翻译 TMT** 官方
+  `TextTranslate`（TC3-HMAC-SHA256 签名），需在设置里填 `tencentSecretId` / `tencentSecretKey`。
+  原来的原生 `text_list` 批量同时移除（批量改走通用标记拼接）
+- **Bing 网页版翻译 401** — 抓 `cn.bing.com/translator` 页面拿 IG/iid/token 再 POST `ttranslatev3`
+  的流程现在一律 `401 {"ShowCaptcha":false}`。改用 Edge 浏览器翻译用的公开接口
+  `edge.microsoft.com/translate/translatetext`（免 Key，POST JSON 字符串数组，返回结构同 ttranslatev3）
+- **DeepL 免费端点返回「请更新客户端」** — 旧 `www2.deepl.com/jsonrpc` 自 2026-11 起把道歉文本当译文
+  返回（200）。改到 **oneshot** 接口 `oneshot-free.www.deepl.com/v1/translate`：
+  `Authorization: None` + iOS 客户端头（`DeepL/26.52 CFNetwork/... Darwin/...`、x-app-os-version、
+  x-app-instance-id、x-app-session-id）+ body `usage_type` / `app_information`；
+  目标语言码改 `zh-Hans` / `zh-Hant` / `en-US` / `pt-BR`；单次 ≤1500 UTF-16 码元分块；
+  原样回显判失败；429 提示限流
+  - 注：普通 Node fetch 会因 **TLS 指纹** 被 429，需在真实浏览器（扩展 SW）里才 200 —— 已实测
+- `manifest.host_permissions` 新增 `https://edge.microsoft.com/*`、`https://oneshot-free.www.deepl.com/*`、
+  `https://tmt.tencentcloudapi.com/*`
+
+### 优化
+- **规则关闭时不再每条消息白跑 `authorOf()`** — 调用点写成 `ruleVerdict(rowContext(text, authorOf(row)))`，
+  参数先求值：即使 `rulesEnabled === false`（默认），每条消息也会先跑 5 次 querySelector 找作者名。
+  改成 `settings.rulesEnabled && ...` 短路（三处：Twitch / YouTube / Discord）
+
+### 测试
+- `tools/test-panel.cjs`：33 → **36 项**（设置搜索过滤的 3 条回归）
+- `test/validate.cjs`：64 → **66 项**（新增「设置搜索 / popup 站点判断 / web_accessible_resources 覆盖」、
+  「语音识别语言设置项可用」）
+
 ## [1.8.0] - 2026-12-11
 
 参考 [kiss-translator](https://github.com/fishjar/kiss-translator) 的设计思路，补齐 A/B 两档功能。

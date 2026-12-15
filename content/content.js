@@ -1884,7 +1884,9 @@
       return;
     }
     // 规则：命中 -user: / -channel: / -关键词 就跳过
-    if (ruleVerdict(rowContext(text, authorOf(row))) === 'deny') {
+    // 注意先把开关判断放前面：authorOf() 要跑 5 次 querySelector，
+    // 规则没开（默认）时不该每条消息都白算一遍
+    if (settings.rulesEnabled && ruleVerdict(rowContext(text, authorOf(row))) === 'deny') {
       row.dataset.dxtState = 'skip';
       return;
     }
@@ -3118,7 +3120,10 @@
       return;
     }
     // 规则：Discord / Telegram / Fluxer 都走这里
-    if (ruleVerdict(rowContext(text, authorOf(content.closest(MSG_SEL) || content.parentElement || content))) === 'deny') {
+    if (
+      settings.rulesEnabled &&
+      ruleVerdict(rowContext(text, authorOf(content.closest(MSG_SEL) || content.parentElement || content))) === 'deny'
+    ) {
       content.dataset.dxtState = 'skip';
       return;
     }
@@ -4339,23 +4344,29 @@
     search.addEventListener('input', () => {
       const q = search.value.trim().toLowerCase();
       body.querySelectorAll('.dxt-p-section').forEach((sec) => {
+        // 过滤项 = 外层 .dxt-p-field，或不在 field 里的独立 .dxt-p-row。
+        // 不带 hint 的开关 / 下拉 / 输入框都直接是 .dxt-p-row（没有 field 包裹），
+        // 以前只隐藏 .dxt-p-field，这些行搜完还全都留在屏幕上。
+        const items = Array.from(sec.querySelectorAll('.dxt-p-field, .dxt-p-row')).filter(
+          (f) => f.classList.contains('dxt-p-field') || !f.closest('.dxt-p-field')
+        );
         if (!q) {
           sec.hidden = false;
-          sec.querySelectorAll('.dxt-p-field').forEach((f) => {
+          items.forEach((f) => {
             f.hidden = false;
           });
           return;
         }
         let any = false;
-        sec.querySelectorAll('.dxt-p-field, .dxt-p-row').forEach((f) => {
+        items.forEach((f) => {
           const hit = (f.textContent || '').toLowerCase().includes(q);
-          if (f.classList.contains('dxt-p-field')) f.hidden = !hit;
+          f.hidden = !hit;
           if (hit) any = true;
         });
         // 分区标题自己命中也算
         if (!any && (sec.querySelector('.dxt-p-h3')?.textContent || '').toLowerCase().includes(q)) {
           any = true;
-          sec.querySelectorAll('.dxt-p-field').forEach((f) => {
+          items.forEach((f) => {
             f.hidden = false;
           });
         }
@@ -4443,6 +4454,7 @@
     );
     voice.appendChild(panelInput('语音识别 Key', 'asrKey', 'sk-...', 'password'));
     voice.appendChild(panelInput('语音识别模型', 'asrModel', 'whisper-1', 'text', '例如 whisper-1、whisper-large-v3。'));
+    voice.appendChild(panelInput('语音识别语言', 'asrLang', '留空=自动检测', 'text', '填 zh / en / ja 等；留空让模型自动判断。'));
 
     const pingRow = el('div', { cls: 'dxt-p-row' });
     // 结果显示在按钮正下方，不用滚到面板底部找
@@ -4526,6 +4538,8 @@
     // —— 新增源凭据（用哪个填哪个，留空即视为未配置）——
     other.appendChild(panelInput('百度 appid', 'baiduAppId', '百度翻译开放平台的 APP ID', 'text'));
     other.appendChild(panelInput('百度密钥', 'baiduKey', '百度翻译开放平台的密钥', 'password'));
+    other.appendChild(panelInput('腾讯云 SecretId', 'tencentSecretId', '腾讯云机器翻译 TMT 的 SecretId', 'text'));
+    other.appendChild(panelInput('腾讯云 SecretKey', 'tencentSecretKey', '腾讯云机器翻译 TMT 的 SecretKey', 'password'));
     other.appendChild(panelInput('DeepLX 地址', 'deeplxUrl', 'https://你的-deeplx/translate', 'url'));
     other.appendChild(panelInput('Yandex API Key', 'yandexKey', 'AQVN...', 'password'));
     other.appendChild(panelInput('Yandex folderId', 'yandexFolder', 'b1g...', 'text'));
