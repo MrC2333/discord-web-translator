@@ -217,7 +217,7 @@ async function httpJson(url) {
       defaults ? defaults.asrBase + ' / ' + defaults.asrModel : '无'
     );
     await sleep(900); // 等一帧渲染完成再截图
-    // 1a2) 设置页配色必须和页内悬浮面板一致（白底 + 角色水印 + 扁平分区 + 圆形开关）
+    // 1a2) 设置页配色必须和页内悬浮面板一致（1.8.3 浅色主题 + 角色水印 + 白色卡片 + 滑动开关）
     const optStyle = await cdp.eval(`(() => {
       const cs = (el, p) => (el ? getComputedStyle(el)[p] : '');
       const card = document.querySelector('.card');
@@ -238,20 +238,20 @@ async function httpJson(url) {
         logoImg: cs(logo, 'backgroundImage'),
       };
     })()`);
-    record(!!(optStyle && optStyle.bg === 'rgb(255, 255, 255)'), '设置页是白底', optStyle && optStyle.bg);
+    record(!!(optStyle && optStyle.bg === 'rgb(244, 246, 252)'), '设置页用浅色主题底', optStyle && optStyle.bg);
     record(
       !!(optStyle && /panel-bg\.png/.test(optStyle.watermark || '')),
       '设置页有角色水印',
       optStyle ? String(optStyle.watermark).slice(0, 60) : '无'
     );
     record(
-      !!(optStyle && optStyle.cardBg === 'rgba(0, 0, 0, 0)' && optStyle.h2Transform === 'uppercase'),
-      '设置页分区改为扁平（无卡片底色 + 大写小标题）',
+      !!(optStyle && optStyle.cardBg === 'rgb(255, 255, 255)' && optStyle.h2Transform === 'none'),
+      '设置页分区是白色圆角卡片（标题不大写）',
       optStyle ? optStyle.cardBg + ' / ' + optStyle.h2Transform : '无'
     );
     record(
-      !!(optStyle && optStyle.switchRadius === '50%' && optStyle.switchW === '15px'),
-      '设置页开关是圆形（和面板一致）',
+      !!(optStyle && optStyle.switchRadius === '22px' && optStyle.switchW === '36px'),
+      '设置页开关是滑动开关（和面板一致）',
       optStyle ? optStyle.switchW + ' ' + optStyle.switchRadius : '无'
     );
     record(
@@ -279,7 +279,7 @@ async function httpJson(url) {
       selState ? selState.nativeDisplay : '无'
     );
     record(
-      !!(selState && /简体中文/.test(selState.btnText) && selState.btnH === '32px' && selState.btnW >= 200),
+      !!(selState && /简体中文/.test(selState.btnText) && selState.btnH === '36px' && selState.btnW >= 200),
       '设置页下拉按钮显示当前值且尺寸正常',
       selState ? selState.btnText + ' / ' + selState.btnH + ' / ' + selState.btnW + 'px' : '无'
     );
@@ -402,15 +402,15 @@ async function httpJson(url) {
             headBorder: cs(document.querySelector('.head'), 'borderBottomWidth'),
           };
         })()`);
-        record(!!(popStyle && popStyle.bg === 'rgb(255, 255, 255)'), '弹窗是白底', popStyle && popStyle.bg);
+        record(!!(popStyle && popStyle.bg === 'rgb(245, 246, 252)'), '弹窗用浅色主题底', popStyle && popStyle.bg);
         record(
           !!(popStyle && /panel-bg\.png/.test(popStyle.watermark || '')),
           '弹窗有角色水印',
           popStyle ? String(popStyle.watermark).slice(0, 60) : '无'
         );
         record(
-          !!(popStyle && popStyle.switchRadius === '50%' && popStyle.switchW === '15px'),
-          '弹窗开关是圆形（和面板一致）',
+          !!(popStyle && popStyle.switchRadius === '22px' && popStyle.switchW === '36px'),
+          '弹窗开关是滑动开关（和面板一致）',
           popStyle ? popStyle.switchW + ' ' + popStyle.switchRadius : '无'
         );
         record(
