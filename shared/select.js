@@ -43,6 +43,7 @@
     function sync() {
       const opt = select.options[select.selectedIndex];
       label.textContent = opt ? opt.text : '';
+      btn.title = label.textContent;
       btn.disabled = !!select.disabled;
     }
 
@@ -134,7 +135,23 @@
     });
 
     btn.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (menu.hidden) open();
+        const items = Array.from(menu.children);
+        const active = items.findIndex((item) => item.classList.contains('is-cursor'));
+        const step = ev.key === 'ArrowUp' ? -1 : 1;
+        const index = active < 0 ? Math.max(select.selectedIndex, 0) : (active + step + items.length) % items.length;
+        items.forEach((item, i) => item.classList.toggle('is-cursor', i === index));
+        items[index]?.scrollIntoView({ block: 'nearest' });
+      } else if (!menu.hidden && (ev.key === 'Enter' || ev.key === ' ')) {
+        ev.preventDefault();
+        const item = menu.querySelector('.is-cursor');
+        if (item) item.click();
+        else close();
+      } else if (ev.key === 'Tab') close();
+      else if (ev.key === 'Escape' && !menu.hidden) {
+        ev.preventDefault();
         close();
         ev.stopPropagation();
       }

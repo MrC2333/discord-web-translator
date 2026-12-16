@@ -1,14 +1,14 @@
 # Edge Add-ons · Store listing copy (English)
 
 > Paste-ready text for the Partner Center form. The bracketed notes are for you, not for the form.
-> Matches extension version 1.8.2.
+> Matches extension version 1.8.3.
 
 ---
 
 ## 1. Single purpose
 
 ```
-Translates non-target-language content into the user's chosen language inside the Discord, Telegram Web, Fluxer, Twitch and YouTube web chat, post and live-chat interfaces, and displays the translation beneath the original.
+Translates non-target-language content into the user's chosen language inside the Discord, Telegram Web, Fluxer, Twitch and YouTube web chat, post and live-chat interfaces, and displays the translation beside or below the original.
 ```
 
 ---
@@ -20,7 +20,7 @@ Translates non-target-language content into the user's chosen language inside th
 ```
 Foreign-language messages fly by in Discord, Telegram Web and Fluxer. By the time you switch to a translation tool and back, the conversation has moved on.
 
-This extension puts the translation right where the message is: it detects content that is not in your target language, translates it, and attaches the result as a small "译" block under the original message. The original stays untouched, so nothing interrupts your reading.
+Read short translations inline and longer ones on the next line. Click “译” to collapse or expand a translation. The settings panel follows the site theme and offers an optional frosted glass effect.
 
 ■ Five sites supported
 · Discord (discord.com)

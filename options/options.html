@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Discord 翻译器 — 设置</title>
+  <title>聊天翻译器 · 设置</title>
   <link rel="stylesheet" href="options.css" />
   <link rel="stylesheet" href="../shared/select.css" />
 </head>
@@ -12,13 +12,23 @@
     <header class="head">
       <div class="logo">译</div>
       <div>
-        <h1>Discord 外语翻译器</h1>
-        <p>自动翻译 Discord 网页版中的外语消息</p>
+        <h1>聊天翻译器</h1>
+        <p>Discord · Telegram · Fluxer · Twitch · YouTube</p>
       </div>
     </header>
 
-    <section class="card">
-      <h2>基础设置</h2>
+    <nav class="sections" aria-label="设置分类">
+      <button data-page="chat"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4z M8 9h8 M8 12h4"/></svg>聊天翻译</button>
+      <button data-page="look"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M3 4h18v13H3z M12 17v4 M8 21h8 M6 7h4"/></svg>外观与显示</button>
+      <button data-page="words"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>词库与规则</button>
+      <button data-page="media"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 9v6 M8 5v14 M12 2v20 M16 6v12 M20 9v6"/></svg>字幕与语音</button>
+      <button data-page="api"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 4h16v6H4z M4 14h16v6H4z M7 7h.5 M7 17h.5"/></svg>翻译接口</button>
+      <button data-page="tools"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M3 7h5m4 0h9M3 17h9m4 0h5 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>测试与维护</button>
+      <button data-page="help"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2l-2 2v1 M12 17h.01"/></svg>使用说明</button>
+    </nav>
+    <main>
+    <section class="card" data-page="chat">
+      <h2>接收消息</h2>
 
       <label class="row">
         <span class="label" data-i18n="panel.uiLang">界面语言</span>
@@ -30,10 +40,10 @@
 
       <label class="row">
         <span class="label">启用自动翻译</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="enabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
@@ -47,77 +57,70 @@
       </label>
 
       <label class="row">
-        <span class="label">Google 镜像地址（可选）</span>
-        <input type="url" id="googleUrl" placeholder="https://你的-worker.workers.dev" />
-      </label>
-      <p class="hint">
-        网络能访问 Google、但官方接口被验证码拦截时，填一个反向代理地址即可；留空则用官方接口。
-        可用 Cloudflare Worker 转发：<code>fetch('https://translate.googleapis.com' + new URL(req.url).pathname + new URL(req.url).search)</code>
-      </p>
-
-      <label class="row">
-        <span class="label">显示页面悬浮开关</span>
-        <label class="switch">
-          <input type="checkbox" id="showFab" />
-          <span class="slider"></span>
-        </label>
-      </label>
-
-      <label class="row">
-        <span class="label">拖动后吸附到边缘</span>
-        <label class="switch">
-          <input type="checkbox" id="fabSnap" />
-          <span class="slider"></span>
-        </label>
-      </label>
-      <p class="hint">关闭后，悬浮按钮会停在松手的位置，不会被吸到左侧或右侧边缘。</p>
-
-      <label class="row">
         <span class="label">跳过已是目标语言的消息</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="skipSameLang" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
         <span class="label">翻译左侧频道列表</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="channelTranslate" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
+        <span class="label">选中文字后显示翻译按钮</span>
+        <span class="switch">
+          <input type="checkbox" id="selectionTranslate" />
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row">
+        <span class="label">选中后立即翻译（不点按钮）</span>
+        <span class="switch">
+          <input type="checkbox" id="selectionAuto" />
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
+
+    <section class="card" data-page="media">
+      <h2>字幕与语音</h2>
+      <label class="row">
         <span class="label">翻译主播说话的字幕（YouTube）</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="subtitleEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
         <span class="label">字幕条同时显示原文</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="subtitleShowOriginal" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
         <span class="label">没字幕时自动打开 CC</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="subtitleAutoCC" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
         <span class="label">翻译主播说话的声音（抓页面音轨）</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="speechEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
@@ -140,25 +143,44 @@
         <input type="text" id="asrLang" placeholder="留空=自动检测，如 zh / en" />
       </label>
 
-      <label class="row">
-        <span class="label">选中文字后显示翻译按钮</span>
-        <label class="switch">
-          <input type="checkbox" id="selectionTranslate" />
-          <span class="slider"></span>
-        </label>
-      </label>
-
-      <label class="row">
-        <span class="label">选中后立即翻译（不点按钮）</span>
-        <label class="switch">
-          <input type="checkbox" id="selectionAuto" />
-          <span class="slider"></span>
-        </label>
-      </label>
     </section>
-
-    <section class="card" id="lookCard">
+    <section class="card" data-page="look" id="lookCard">
       <h2 data-i18n="panel.section.look">译文外观</h2>
+      <div class="sample">
+        <div class="sample-name">Mika <span>10:24</span></div>
+        <span>See you in the next round!</span>
+        <span id="sampleText"><b>译</b><span>下一局见！</span></span>
+      </div>
+      <label class="row">
+        <span class="label" data-i18n="panel.transLayout">译文位置</span>
+        <select id="transLayout">
+          <option value="auto" data-i18n="layout.auto">自动（短句行内）</option>
+          <option value="inline" data-i18n="layout.inline">跟在原文后</option>
+          <option value="below" data-i18n="layout.below">另起一行</option>
+        </select>
+      </label>
+      <label class="row">
+        <span class="label" data-i18n="panel.glass">毛玻璃面板</span>
+        <span class="switch"><input type="checkbox" id="panelGlass" /><span class="slider"></span></span>
+      </label>
+      <label class="row">
+        <span class="label">显示页面悬浮开关</span>
+        <span class="switch">
+          <input type="checkbox" id="showFab" />
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row">
+        <span class="label">拖动后吸附到边缘</span>
+        <span class="switch">
+          <input type="checkbox" id="fabSnap" />
+          <span class="slider"></span>
+        </span>
+      </label>
+      <p class="hint">关闭后，悬浮按钮会停在松手的位置，不会被吸到左侧或右侧边缘。</p>
+
+
 
       <label class="row">
         <span class="label" data-i18n="panel.transStyle">译文样式</span>
@@ -174,38 +196,38 @@
 
       <label class="row">
         <span class="label" data-i18n="panel.hoverOriginal">鼠标悬停显示原文</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="hoverOriginal" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
         <span class="label" data-i18n="panel.ttsEnabled">译文旁显示朗读按钮</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="ttsEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
         <span class="label" data-i18n="panel.favEnabled">译文旁显示收藏按钮</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="favEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
     </section>
 
-    <section class="card" id="termCard">
+    <section class="card" data-page="words" id="termCard">
       <h2 data-i18n="panel.section.term">术语表</h2>
 
       <label class="row">
         <span class="label" data-i18n="panel.termEnabled">启用术语表（强制译名）</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="termEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <p class="hint">
@@ -216,15 +238,15 @@
         placeholder="Zelda=塞尔达&#10;Link=林克&#10;AI=人工智能"></textarea>
     </section>
 
-    <section class="card" id="rulesCard">
+    <section class="card" data-page="words" id="rulesCard">
       <h2 data-i18n="panel.section.rules">翻译规则</h2>
 
       <label class="row">
         <span class="label" data-i18n="panel.rulesEnabled">启用翻译规则</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="rulesEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <p class="hint">
@@ -236,7 +258,7 @@
         placeholder="-刷屏&#10;-user:SpamBot&#10;-channel:general&#10;+公告"></textarea>
     </section>
 
-    <section class="card" id="favCard">
+    <section class="card" data-page="words" id="favCard">
       <h2>生词本</h2>
       <p class="hint">
         在译文旁点 ☆ 收藏的句子会存在本机。<span id="favCount"></span>
@@ -251,7 +273,7 @@
       <div id="favList" class="fav-list"></div>
     </section>
 
-    <section class="card" id="backupCard">
+    <section class="card" data-page="tools" id="backupCard">
       <h2>备份与恢复</h2>
       <p class="hint">导出的 JSON 含全部设置（含 API Key），请妥善保管。</p>
       <div class="row">
@@ -263,7 +285,7 @@
       </div>
     </section>
 
-    <section class="card" id="outgoingCard">
+    <section class="card" data-page="chat" id="outgoingCard">
       <h2>发送前翻译（输入框）</h2>
       <p class="hint">
         开启后，在聊天框输入母语、按回车发送前会自动翻译成下面选的语言；也可以用
@@ -273,10 +295,10 @@
 
       <label class="row">
         <span class="label">开启发送前翻译</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="outgoingEnabled" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
 
       <label class="row">
@@ -286,19 +308,24 @@
 
       <label class="row">
         <span class="label">译文下方附带原文</span>
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="outgoingKeepOriginal" />
           <span class="slider"></span>
-        </label>
+        </span>
       </label>
     </section>
 
-    <section class="card" id="llmCard">
-      <h2>大模型翻译（推荐，质量最好）</h2>
+    <section class="card" data-page="api" id="llmCard">
+      <h2>大模型翻译</h2>
       <p class="hint">
         兼容 OpenAI 接口的服务均可，例如 DeepSeek（<code>https://api.deepseek.com/v1</code>）、
         OpenAI（<code>https://api.openai.com/v1</code>）或自建服务。
       </p>
+
+      <label class="row">
+        <span class="label">大模型服务商预设</span>
+        <select id="llmPreset"></select>
+      </label>
 
       <label class="row">
         <span class="label">接口地址 Base URL</span>
@@ -316,17 +343,12 @@
       </label>
     </section>
 
-    <section class="card" id="extraProvidersCard">
-      <h2>新增翻译源</h2>
+    <section class="card" data-page="api" id="extraProvidersCard">
+      <h2>其他翻译服务</h2>
       <p class="hint">
         用哪个填哪个，留空即视为未配置。免 Key 的（百度 / Yandex 免费 / 火山 / DeepL 免费）
         在「翻译源」里直接选即可，不需要填任何东西。
       </p>
-
-      <label class="row">
-        <span class="label">大模型服务商预设</span>
-        <select id="llmPreset"></select>
-      </label>
 
       <label class="row">
         <span class="label">百度 appid</span>
@@ -409,7 +431,7 @@
       </label>
     </section>
 
-    <section class="card" id="hunyuanCard">
+    <section class="card" data-page="api" id="hunyuanCard">
       <h2>腾讯混元（可选，国内直连）</h2>
       <p class="hint">
         使用腾讯混元的 OpenAI 兼容接口，一个 API Key 即可；在
@@ -425,7 +447,7 @@
       </label>
     </section>
 
-    <section class="card">
+    <section class="card" data-page="api">
       <h2>更多翻译源（可选，填了自动参与切换）</h2>
       <p class="hint">
         DeepL 免费 Key 每月 50 万字符；有道智云国内可直连（需在 openapi.youdao.com 申请）；
@@ -458,7 +480,19 @@
       </label>
     </section>
 
-    <section class="card">
+    <section class="card" data-page="api">
+      <h2>网络</h2>
+      <label class="row">
+        <span class="label">Google 镜像地址（可选）</span>
+        <input type="url" id="googleUrl" placeholder="https://你的-worker.workers.dev" />
+      </label>
+      <p class="hint">
+        网络能访问 Google、但官方接口被验证码拦截时，填一个反向代理地址即可；留空则用官方接口。
+        可用 Cloudflare Worker 转发：<code>fetch('https://translate.googleapis.com' + new URL(req.url).pathname + new URL(req.url).search)</code>
+      </p>
+
+    </section>
+    <section class="card" data-page="tools">
       <h2>测试与维护</h2>
       <div class="test-row">
         <button id="testBtn" class="btn ghost">测试当前翻译源</button>
@@ -470,7 +504,7 @@
       </div>
     </section>
 
-    <section class="card notes">
+    <section class="card notes" data-page="help">
       <h2>使用说明</h2>
       <ul>
         <li>安装后打开 <b>discord.com</b>、<b>web.telegram.org</b> 或 <b>fluxer.app</b> 并刷新页面即可生效；译文会显示在消息下方，点击「译」可收起。</li>
@@ -479,18 +513,19 @@
         <li>用鼠标选中消息里的文字，会出现「译」按钮，点一下就能翻译选中的内容（可在上方改为「选中即翻译」）。</li>
         <li>回复消息里引用的内容也会单独翻译，显示在引用行下方（Discord / Fluxer）。</li>
         <li>链接预览、机器人卡片里的标题和描述也会翻译，显示在卡片下方（Discord）。</li>
-        <li>「自动」模式会按 浏览器内置 → Google → 腾讯翻译君 → Bing → MyMemory →（已配置的 DeepL/有道/LibreTranslate/大模型）依次切换，一个不可用就自动换下一个。</li>
+        <li>「自动」模式会按 浏览器内置 → Google → 腾讯云（已配置时）→ Bing → MyMemory →（已配置的 DeepL/有道/LibreTranslate/大模型）依次切换，一个不可用就自动换下一个。</li>
         <li><b>浏览器内置（离线，免 Key）</b>：使用 Chrome/Edge 自带的端侧翻译，首次点一次页面上的「下载内置翻译包」即可，之后完全离线、无额度限制；网络翻译源全部失效时它也能兜底。</li>
         <li><b>腾讯混元</b>：在 <code>console.cloud.tencent.com/hunyuan/start</code> 创建 API Key 填入即可；默认 <code>hunyuan-lite</code> 免费，国内直连。</li>
-        <li>腾讯翻译君不支持俄语等部分语种；这类消息建议使用 Google（需代理）、有道智云或大模型。</li>
+        <li>腾讯云翻译源暂不支持俄语等部分语种；这类消息建议使用 Google（需代理）、有道智云或大模型。</li>
         <li><b>Google 镜像地址</b>：如果你的网络能访问 Google、但官方接口被验证码拦截，填一个反向代理地址即可（Cloudflare Worker 转发到 <code>translate.googleapis.com</code>）。</li>
         <li>消息内容只会发送给所选的翻译服务，扩展不会上传其它数据；缓存仅保存在本地。</li>
       </ul>
     </section>
 
+    </main>
     <footer class="foot">
       <button id="saveBtn" class="btn primary">保存设置</button>
-      <span id="saveHint" class="save-hint"></span>
+      <span id="saveHint" role="status" class="save-hint"></span>
     </footer>
   </div>
 

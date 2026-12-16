@@ -179,6 +179,7 @@
         // Telegram 频道/群组消息会把「发送者名字」渲染在气泡内部，
         // 不能把它翻进译文。这里按结构排除：位于正文之前、带粗体样式的作者节点。
         if (isTelegram() && el !== root) {
+          if (cls && /(?:^|\s)(?:time|MessageMeta|message-meta)(?:\s|$)/.test(cls)) return;
           const authorish = el.getAttribute && el.getAttribute('data-author');
           if (authorish) return;
           // 常见类名（不同版本可能不同，做宽松匹配）
@@ -987,6 +988,64 @@
   }
 
   function isLightPage() {
+    const light = detectPageLight();
+    const theme = light ? 'light' : 'dark';
+    if (document.documentElement.dataset.dxtTheme !== theme) {
+      document.documentElement.dataset.dxtTheme = theme;
+      if (panelRoot) paintPanel(panelRoot, light);
+    }
+    return light;
+  }
+
+  function paintPanel(root, light) {
+    root.classList.toggle('dxt-light', light);
+    root.classList.toggle('dxt-dark', !light);
+    root.dataset.glass = String(settings.panelGlass !== false);
+  }
+
+  // 只观察主题宿主的属性，不扫描聊天区子树。换色通过根节点 CSS 变量完成。
+  const themeRoots = {
+    discord: '#app-mount, [class*="appMount"]',
+    'telegram-k': '#page-chats, #column-center',
+    'telegram-a': '#root, #MiddleColumn',
+    fluxer: '#root, #app, [data-flx*="app-layout"]',
+    twitch: '#root, .tw-root, .chat-room',
+    youtube: 'ytd-app, ytm-app, yt-live-chat-app, yt-live-chat-renderer',
+  };
+
+  function watchSiteTheme() {
+    const html = document.documentElement;
+    html.dataset.dxtSite = isTelegram() ? 'telegram' : SITE;
+    const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+    let frame = 0;
+    const refresh = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        pageIsLightAt = 0;
+        isLightPage();
+      });
+    };
+    const observer = new MutationObserver(refresh);
+    const nodes = [html, document.body, ...document.querySelectorAll(themeRoots[SITE])];
+    for (const node of nodes) {
+      if (node) observer.observe(node, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'dark', 'data-dark', 'data-theme', 'data-color-mode', 'data-color-scheme'],
+      });
+    }
+    scheme?.addEventListener?.('change', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    isLightPage();
+    return () => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+      scheme?.removeEventListener?.('change', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }
+
+  function detectPageLight() {
     const now = Date.now();
     if (pageIsLight !== null && now - pageIsLightAt < LIGHT_CACHE_MS) return pageIsLight;
 
@@ -1001,10 +1060,19 @@
       try {
         const html = document.documentElement;
         const body = document.body;
-        if (html.hasAttribute('dark') || html.hasAttribute('data-dark')) return false;
-        const cls = ((html.className || '') + ' ' + ((body && body.className) || '')).toLowerCase();
-        if (/theme-dark|dark-mode|dark-theme|tw-root--theme-dark/.test(cls)) return false;
-        if (/theme-light|light-mode|light-theme|tw-root--theme-light/.test(cls)) return true;
+        if (html.hasAttribute('dark') && html.getAttribute('dark') !== 'false') return false;
+        for (const node of [html, body, document.querySelector(themeRoots[SITE])]) {
+          if (!node) continue;
+          const flag = node.getAttribute('data-dark');
+          if (flag !== null) return flag === 'false' || flag === '0';
+          const theme = [node.dataset.theme, node.dataset.colorMode, node.dataset.colorScheme]
+            .filter(Boolean).join(' ').toLowerCase();
+          if (/\b(dark|night|midnight|amoled|darker|onyx)\b/.test(theme)) return false;
+          if (/\b(light|day)\b/.test(theme)) return true;
+          const cls = String(node.className || '').toLowerCase();
+          if (/theme-dark|dark-mode|dark-theme|tw-root--theme-dark|theme-midnight|theme-darker|theme-onyx|(?:^|\s)(?:dark|night|is-night|night-mode)(?:\s|$)/.test(cls)) return false;
+          if (/theme-light|light-mode|light-theme|tw-root--theme-light|(?:^|\s)light(?:\s|$)/.test(cls)) return true;
+        }
       } catch {
         /* ignore */
       }
@@ -1027,7 +1095,10 @@
               '[data-test-selector="chat-scrollable-area__message-container"], .chat-scrollable-area__message-container, .chat-room'
             )
           : null,
-        isFluxer() ? document.querySelector('[data-flx*="channel-list-content"], main') : null,
+        isFluxer() ? document.querySelector('[data-flx-message-id], main, [data-flx*="channel-list-content"]') : null,
+        isTelegram() ? document.querySelector('.bubble:not(.is-out) .bubble-content, .message:not(.is-out) .message-content, #MiddleColumn, #column-center') : null,
+        SITE === 'discord' ? document.querySelector('[data-list-id="chat-messages"], main, #app-mount') : null,
+        document.querySelector(themeRoots[SITE]),
         document.body,
         document.documentElement,
         document.querySelector('ytd-app, #app-mount, [class*="appMount"], [class*="theme-"], main'),
@@ -1360,14 +1431,43 @@
       } catch {
         return;
       }
-      if (collapsed) next.classList.add('dxt-collapsed');
+      for (const cls of ['dxt-twitch-trans', 'dxt-yt-trans', 'dxt-post-trans']) {
+        if (old.classList.contains(cls)) next.classList.add(cls);
+      }
+      if (collapsed) {
+        next.classList.add('dxt-collapsed');
+        next.querySelector('.dxt-badge').setAttribute('aria-expanded', 'false');
+      }
       old.replaceWith(next);
     });
   }
 
+  // 单独切换排版时只改属性，保留焦点、收藏和折叠状态。
+  function refreshLayouts() {
+    document.querySelectorAll('.' + TRANS_CLS).forEach((wrap) => {
+      const layout = translationLayout(wrap.dataset.dxtOrig, wrap.dataset.dxtTrans, settings.transLayout, SITE);
+      if (wrap.dataset.layout !== layout) wrap.dataset.layout = layout;
+    });
+  }
+
+  // 按文字宽度估算，不在弹幕热路径调用 getBoundingClientRect。
+  function translationLayout(source, translated, mode, site) {
+    if (mode === 'inline' || mode === 'below') return mode;
+    const from = String(source || '');
+    const to = String(translated || '');
+    const limit = { twitch: 34, youtube: 34, 'telegram-a': 44, 'telegram-k': 44 }[site] || 64;
+    if (from.length + to.length > limit) return 'below';
+    const both = from + to;
+    if (/[\r\n]/.test(both)) return 'below';
+    let width = 0;
+    for (const c of both) width += c.codePointAt(0) >= 0x2e80 ? 2 : 1;
+    return width <= limit ? 'inline' : 'below';
+  }
+
   function makeTransBlock(source, translated, lang) {
-    const wrap = document.createElement('div');
+    const wrap = document.createElement('span');
     wrap.className = TRANS_CLS + styleClass();
+    wrap.dataset.layout = translationLayout(source, translated, settings.transLayout, SITE);
     // 浅色主题用深色文字，避免白底上发灰看不清
     if (isLightPage()) wrap.classList.add('dxt-light');
     wrap.dataset.dxt = '1';
@@ -1377,17 +1477,27 @@
     wrap.title =
       (lang ? lang + ' → ' : '→ ') + settings.target + '｜' + T('common.collapse');
 
-    const badge = document.createElement('span');
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.setAttribute('aria-label', T('common.collapse'));
+    badge.setAttribute('aria-expanded', 'true');
     badge.className = 'dxt-badge';
     badge.textContent = '译';
     badge.title = '收起 / 展开译文';
     badge.addEventListener('click', (e) => {
       e.stopPropagation();
-      wrap.classList.toggle('dxt-collapsed');
+      e.preventDefault();
+      const collapsed = wrap.classList.toggle('dxt-collapsed');
+      if (!collapsed && txt.classList.contains('dxt-showing-orig')) {
+        txt.classList.remove('dxt-showing-orig');
+        txt.textContent = translated;
+      }
+      badge.setAttribute('aria-expanded', String(!collapsed));
     });
 
     const txt = document.createElement('span');
     txt.className = 'dxt-text';
+    txt.dir = 'auto';
     txt.textContent = translated;
 
     wrap.append(badge, txt);
@@ -1416,7 +1526,12 @@
   function render(contentEl, source, translated, lang) {
     const old = contentEl.querySelector('.' + TRANS_CLS);
     if (old) old.remove();
-    contentEl.appendChild(makeTransBlock(source, translated, lang));
+    const wrap = makeTransBlock(source, translated, lang);
+    // Telegram 的时间、已读标记属于气泡尾部。仅操作正文的直接子节点。
+    const meta = isTelegram()
+      ? contentEl.querySelector(':scope > .message-time, :scope > .time, :scope > .MessageMeta, :scope > .message-meta')
+      : null;
+    contentEl.insertBefore(wrap, meta);
   }
 
   /** 引用区里的被引用正文：用更紧凑的内联样式 */
@@ -1524,7 +1639,7 @@
         } else if (wrap) {
           // 消息被编辑（Telegram 有「已编辑」标记）：原文变了就重新翻译
           const src = sources.get(wrap);
-          const now = extractText(c);
+          const now = extractTelegramText(c);
           if (src !== undefined && now !== src) {
             wrap.remove();
             delete c.dataset.dxtState;
@@ -1861,6 +1976,7 @@
     if (!row) return '';
     const clone = row.cloneNode(true);
     // 去掉用户名、徽章、时间、按钮、表情图，避免人名和图片混进正文
+    clone.querySelectorAll('.' + TRANS_CLS).forEach((n) => n.remove());
     clone.querySelectorAll(TWITCH_USER).forEach((n) => n.remove());
     clone.querySelectorAll(TWITCH_SKIP).forEach((n) => n.remove());
     const parts = Array.from(clone.querySelectorAll(TWITCH_TEXT))
@@ -1872,7 +1988,7 @@
     return text.replace(/\s+/g, ' ').trim();
   }
 
-  /** 译文挂在弹幕行末尾（独占一行），不塞进正文节点里 */
+  /** 译文挂在弹幕行末尾，不塞进正文节点里 */
   function twitchHostFor(row) {
     const body = row.querySelector('[data-a-target="chat-line-message-body"]');
     return body || row;
@@ -1917,7 +2033,7 @@
         row.dataset.dxtState = 'done';
         return;
       }
-      // 弹幕行是 flex 布局，译文要独占一行
+      // 保留弹幕的原始分段，在尾部单独挂译文
       const host = twitchHostFor(row);
       const wrap = makeTransBlock(text, translated, res.lang);
       wrap.classList.add('dxt-twitch-trans');
@@ -2022,7 +2138,7 @@
         row.dataset.dxtState = 'done';
         return;
       }
-      // 译文插在 #message 后面（同一容器内），独占一行
+      // 译文插在 #message 后面（同一容器内）
       const host = msg.parentElement || row;
       const wrap = makeTransBlock(text, translated, res.lang);
       wrap.classList.add('dxt-yt-trans');
@@ -2750,7 +2866,9 @@
         // 不能塞进目标内部（会被裁掉），也不能用 render（会误删同级的另一段译文）
         const host = el.parentElement || el;
         el.dataset.dxtPostDone = '1';
-        host.insertBefore(makeTransBlock(text, translated, res.lang), el.nextSibling);
+        const post = makeTransBlock(text, translated, res.lang);
+        post.classList.add('dxt-post-trans');
+        host.insertBefore(post, el.nextSibling);
       }
       card.dataset.dxtPostState = 'done';
     } catch {
@@ -3852,7 +3970,8 @@
           return;
         }
         const src = sources.get(wrap);
-        const now = extractText(content);
+        const now = isTelegram() ? extractTelegramText(content)
+          : isFluxer() ? extractFluxerText(content) : extractText(content);
         if (src !== undefined && now !== src) {
           wrap.remove();
           resetContentState(content);
@@ -4107,6 +4226,7 @@
       },
     });
     btn.dataset.k = key;
+    btn.title = cur().label;
     btn.appendChild(el('span', { cls: 'dxt-p-select-label', text: cur().label }));
     btn.appendChild(el('span', { cls: 'dxt-p-caret', text: '▾' }));
 
@@ -4133,6 +4253,7 @@
           ev.stopPropagation();
           panelVals[key] = o.value;
           btn.querySelector('.dxt-p-select-label').textContent = o.label;
+          btn.title = o.label;
           panelSave(key, o.value);
           closeMenu();
         });
@@ -4143,6 +4264,8 @@
     const positionMenu = () => {
       const r = btn.getBoundingClientRect();
       menu.style.minWidth = Math.round(r.width) + 'px';
+      menu.style.maxWidth = Math.max(0, window.innerWidth - 16) + 'px';
+      menu.style.boxSizing = 'border-box';
       // 先挪到屏幕外量尺寸，避免用户看到跳动
       menu.style.left = '-9999px';
       menu.style.top = '-9999px';
@@ -4196,6 +4319,7 @@
       if (panelMenuCloser && panelMenuCloser !== closeMenu) panelMenuCloser();
       panelMenuCloser = closeMenu;
       renderOptions();
+      menu.dataset.glass = String(panelVals.panelGlass !== false);
       (document.body || document.documentElement).appendChild(menu);
       menu.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
@@ -4213,7 +4337,25 @@
     });
 
     btn.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (menu.hidden) openMenu();
+        const list = Array.from(menu.children);
+        const active = list.findIndex((node) => node.classList.contains('dxt-p-cursor'));
+        const selected = list.findIndex((node) => node.getAttribute('aria-selected') === 'true');
+        const step = ev.key === 'ArrowDown' ? 1 : -1;
+        const index = active < 0 ? Math.max(selected, 0) : (active + step + list.length) % list.length;
+        list.forEach((node, i) => node.classList.toggle('dxt-p-cursor', i === index));
+        list[index]?.scrollIntoView({ block: 'nearest' });
+      } else if (!menu.hidden && (ev.key === 'Enter' || ev.key === ' ')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const item = menu.querySelector('.dxt-p-cursor');
+        if (item) item.click();
+        else closeMenu();
+      } else if (ev.key === 'Tab') closeMenu();
+      else if (ev.key === 'Escape' && !menu.hidden) {
         closeMenu();
         ev.stopPropagation();
       }
@@ -4306,10 +4448,15 @@
     return sec;
   }
 
+  let currentGroup = 'chat';
   function buildPanel() {
+    const english = panelVals.uiLang === 'en';
+    const ui = (zh, en) => english ? en : zh;
     if (panelRoot) return panelRoot;
     const root = el('div', { cls: 'dxt-panel', id: PANEL_ID });
     root.hidden = true;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-label', T('panel.title'));
     // 角色背景图与头像：注入的 CSS 里相对路径会按页面地址解析（404），
     // 所以这里用 getURL 算出绝对地址，交给 CSS 变量
     try {
@@ -4326,12 +4473,15 @@
     const logo = el('div', { cls: 'dxt-p-logo' });
     const titleBox = el('div', { cls: 'dxt-p-titlebox' });
     titleBox.appendChild(el('strong', { text: T('panel.title') }));
-    titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: '我是爱吃大白米饭的大肥鱼' }));
+    logo.title = '我是爱吃大白米饭的大肥鱼';
+    const platform = { discord: 'Discord', 'telegram-a': 'Telegram', 'telegram-k': 'Telegram',
+      youtube: 'YouTube', twitch: 'Twitch', fluxer: 'Fluxer' }[SITE] || 'DXT';
+    titleBox.appendChild(el('span', { cls: 'dxt-p-sub', text: platform + ui(' · 更改自动保存', ' · Auto-save') }));
     const close = el('button', {
       cls: 'dxt-p-close',
       type: 'button',
       text: '✕',
-      attrs: { title: '关闭' },
+      attrs: { title: ui('关闭', 'Close'), 'aria-label': ui('关闭', 'Close') },
       onClick: () => togglePanel(false),
     });
     head.appendChild(logo);
@@ -4348,61 +4498,31 @@
     search.type = 'search';
     search.className = 'dxt-p-input dxt-p-search-input';
     search.placeholder = T('panel.searchSettings');
-    search.addEventListener('input', () => {
-      const q = search.value.trim().toLowerCase();
-      body.querySelectorAll('.dxt-p-section').forEach((sec) => {
-        // 过滤项 = 外层 .dxt-p-field，或不在 field 里的独立 .dxt-p-row。
-        // 不带 hint 的开关 / 下拉 / 输入框都直接是 .dxt-p-row（没有 field 包裹），
-        // 以前只隐藏 .dxt-p-field，这些行搜完还全都留在屏幕上。
-        const items = Array.from(sec.querySelectorAll('.dxt-p-field, .dxt-p-row')).filter(
-          (f) => f.classList.contains('dxt-p-field') || !f.closest('.dxt-p-field')
-        );
-        if (!q) {
-          sec.hidden = false;
-          items.forEach((f) => {
-            f.hidden = false;
-          });
-          return;
-        }
-        let any = false;
-        items.forEach((f) => {
-          const hit = (f.textContent || '').toLowerCase().includes(q);
-          f.hidden = !hit;
-          if (hit) any = true;
-        });
-        // 分区标题自己命中也算
-        if (!any && (sec.querySelector('.dxt-p-h3')?.textContent || '').toLowerCase().includes(q)) {
-          any = true;
-          items.forEach((f) => {
-            f.hidden = false;
-          });
-        }
-        sec.hidden = !any;
-      });
-    });
+    search.setAttribute('aria-label', search.placeholder);
     searchWrap.appendChild(search);
-    body.appendChild(searchWrap);
+    root.appendChild(searchWrap);
+    const nav = el('div', { cls: 'dxt-p-nav', attrs: { role: 'group', 'aria-label': ui('设置分类', 'Categories') } });
+    root.appendChild(nav);
+    const empty = el('p', { cls: 'dxt-p-empty', text: ui('没有匹配的设置，试试「字幕」或「模型」', 'No matches. Try another keyword.') });
+    body.appendChild(empty);
 
     /* —— 设置 —— */
-    /* —— 设置（全部展开，不再折叠） —— */
     const basic = panelSection(T('panel.section.basic'));
     basic.appendChild(panelToggle(T('panel.autoTranslate'), 'enabled'));
     basic.appendChild(panelSelect(T('panel.target'), 'target', window.DXT_LANGS || [], false));
     basic.appendChild(panelSelect(T('panel.provider'), 'provider', window.DXT_PROVIDERS || [], true));
-    basic.appendChild(panelToggle(T('panel.showFab'), 'showFab'));
-    basic.appendChild(panelToggle(T('panel.fabSnap'), 'fabSnap'));
     basic.appendChild(panelToggle(T('panel.skipSameLang'), 'skipSameLang'));
     basic.appendChild(panelToggle(T('panel.channelTranslate'), 'channelTranslate'));
-    basic.appendChild(
-      panelSelect(T('panel.uiLang'), 'uiLang', [
-        { value: 'zh', label: '中文' },
-        { value: 'en', label: 'English' },
-      ], true)
-    );
     body.appendChild(basic);
 
     /* —— 译文外观 —— */
     const look = panelSection(T('panel.section.look'));
+    look.appendChild(panelToggle(T('panel.glass'), 'panelGlass'));
+    look.appendChild(panelSelect(T('panel.transLayout'), 'transLayout', [
+      { value: 'auto', label: T('layout.auto') },
+      { value: 'inline', label: T('layout.inline') },
+      { value: 'below', label: T('layout.below') },
+    ], true));
     look.appendChild(
       panelSelect(T('panel.transStyle'), 'transStyle', [
         { value: 'none', label: T('style.none') },
@@ -4416,6 +4536,14 @@
     look.appendChild(panelToggle(T('panel.hoverOriginal'), 'hoverOriginal'));
     look.appendChild(panelToggle(T('panel.ttsEnabled'), 'ttsEnabled'));
     look.appendChild(panelToggle(T('panel.favEnabled'), 'favEnabled'));
+    look.appendChild(panelToggle(T('panel.showFab'), 'showFab'));
+    look.appendChild(panelToggle(T('panel.fabSnap'), 'fabSnap'));
+    look.appendChild(
+      panelSelect(T('panel.uiLang'), 'uiLang', [
+        { value: 'zh', label: '中文' },
+        { value: 'en', label: 'English' },
+      ], true)
+    );
     body.appendChild(look);
 
     const sel = panelSection(T('panel.section.selection'));
@@ -4828,7 +4956,7 @@
     body.appendChild(acts2);
 
     const status = el('p', { cls: 'dxt-p-status' });
-    body.appendChild(status);
+    status.setAttribute('role', 'status');
 
     /* —— 页脚：版本号 —— */
     const foot = el('div', { cls: 'dxt-p-foot' });
@@ -4848,7 +4976,65 @@
     );
     body.appendChild(foot);
 
-    root.appendChild(body);
+    // 分组只控制可见性。搜索时跨组查找，不重建输入框，也不读取密码值。
+    const groups = [
+      ['chat', ui('常用', 'Chat'), [basic, sel]],
+      ['look', ui('外观', 'View'), [look]],
+      ['words', ui('词库', 'Words'), [term, rules]],
+      ['media', ui('字幕', 'Live'), [sub, voice]],
+      ['api', ui('接口', 'API'), [llm, other, net]],
+      ['tools', ui('工具', 'Tools'), [acts, acts2, foot]],
+    ];
+    const dock = el('div', { cls: 'dxt-p-dock' });
+    const translate = acts.querySelector('.primary');
+    translate.textContent = ui('翻译当前页', 'Translate page');
+    dock.append(translate, status);
+    const entries = [];
+    for (const [id, label, sections] of groups) {
+      const button = el('button', { cls: 'dxt-p-tab', type: 'button', text: label, onClick() {
+        currentGroup = id;
+        search.value = '';
+        filterPanel();
+      } });
+      nav.appendChild(button);
+      for (const section of sections) {
+        const items = Array.from(section.children).filter((node) =>
+          node.matches('.dxt-p-field, .dxt-p-row, .dxt-p-btn'));
+        entries.push({ id, button, section, items });
+      }
+    }
+    function filterPanel() {
+      const q = search.value.trim().toLowerCase();
+      let any = false;
+      for (const { id, button, section, items } of entries) {
+        button.setAttribute('aria-pressed', String(!q && id === currentGroup));
+        const heading = section.querySelector('.dxt-p-h3')?.textContent || '';
+        const full = !q || heading.toLowerCase().includes(q);
+        let match = false;
+        for (const item of items) {
+          const key = item.querySelector('[data-k]')?.dataset.k || '';
+          item.hidden = !full && !(item.textContent + ' ' + key).toLowerCase().includes(q);
+          if (!item.hidden) match = true;
+        }
+        section.hidden = q ? !match : id !== currentGroup;
+        if (!section.hidden) any = true;
+      }
+      empty.hidden = any;
+      body.scrollTop = 0;
+    }
+    search.addEventListener('input', filterPanel);
+    search.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && search.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        search.value = '';
+        filterPanel();
+      }
+    });
+    filterPanel();
+    const warning = body.querySelector('.dxt-p-warn');
+    if (warning) body.prepend(warning);
+    root.append(body, dock);
     (document.body || document.documentElement).appendChild(root);
     panelRoot = root;
     return root;
@@ -4860,6 +5046,8 @@
     // 重建前先关掉下拉浮层，否则旧浮层会留在 body 上
     if (panelMenuCloser) panelMenuCloser();
     const scrollTop = panelRoot.querySelector('.dxt-p-body')?.scrollTop || 0;
+    const query = panelRoot.querySelector('.dxt-p-search-input').value;
+    const searching = document.activeElement === panelRoot.querySelector('.dxt-p-search-input');
     const wasOpen = !panelRoot.hidden;
     const activeKey = document.activeElement?.dataset?.k || '';
     panelRoot.remove();
@@ -4867,7 +5055,15 @@
     const root = buildPanel();
     root.hidden = !wasOpen;
     const body = root.querySelector('.dxt-p-body');
+    const search = root.querySelector('.dxt-p-search-input');
+    if (query) {
+      search.value = query;
+      search.dispatchEvent(new Event('input'));
+    }
+    if (searching) search.focus({ preventScroll: true });
     if (body) body.scrollTop = scrollTop;
+    paintPanel(root, isLightPage());
+    if (wasOpen) positionPanel();
     // 重建后把焦点还给刚才编辑的输入框，否则输入会被打断
     if (activeKey) {
       const again = root.querySelector('[data-k="' + activeKey + '"]');
@@ -4882,8 +5078,6 @@
         }
       }
     }
-    // 面板固定用浅色主题（不受页面深浅色影响，白底更清爽）
-    root.classList.add('dxt-light');
   }
 
   async function loadPanelVals() {
@@ -4901,8 +5095,8 @@
   function positionPanel() {
     if (!panelRoot || !fab) return;
     const fr = fab.getBoundingClientRect();
-    const pw = panelRoot.offsetWidth || 340;
-    const ph = panelRoot.offsetHeight || 420;
+    const pw = panelRoot.offsetWidth || 368;
+    const ph = panelRoot.offsetHeight || 658;
     const gap = 8;
     const margin = 8;
     const vw = window.innerWidth;
@@ -4934,6 +5128,7 @@
       if (panelRoot) panelRoot.hidden = true;
       return;
     }
+    currentGroup = 'chat';
     await loadPanelVals();
     // 每次打开都按最新设置重建，保证控件显示的是当前值
     if (panelRoot) {
@@ -4942,8 +5137,8 @@
     }
     const root = buildPanel();
     root.hidden = false;
-    // 面板固定用浅色主题（不受页面深浅色影响，白底更清爽）
-    root.classList.add('dxt-light');
+    pageIsLightAt = 0;
+    paintPanel(root, isLightPage());
     positionPanel();
     panelStatus('');
   }
@@ -5882,6 +6077,7 @@
     // 只在受支持的站点里工作：YouTube 的 content script 带 all_frames，
     // 若某些帧不是目标站点，直接退出，避免凭空多出一个悬浮按钮
     if (SITE === 'other') return;
+    const stopThemeWatch = watchSiteTheme();
 
     try {
       const s = await chrome.storage.sync.get(DEFAULTS);
@@ -6069,8 +6265,10 @@
           }
         }
         // 只影响「怎么显示」的设置：就地重绘已有译文块，不用重新请求翻译
+        if (changes.panelGlass && panelRoot) paintPanel(panelRoot, isLightPage());
         const appearanceKeys = ['transStyle', 'hoverOriginal', 'ttsEnabled', 'favEnabled'];
         if (appearanceKeys.some((k) => k in changes)) refreshTransBlocks();
+        else if (changes.transLayout) refreshLayouts();
 
         // 影响翻译结果的设置才需要清空重译；划词开关之类只更新状态即可。
         // 术语表和规则会改变译文本身，所以也走重译路径。
@@ -6105,6 +6303,10 @@
     try {
       chrome.runtime.onMessage.addListener((msg, sender, respond) => {
         if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'dxt-theme') {
+          respond({ light: isLightPage() });
+          return;
+        }
         if (msg.type === 'translate-all') {
           // 手动触发时同时解除熔断并重试失败消息
           try {
@@ -6150,6 +6352,7 @@
 
     window.addEventListener('pagehide', () => {
       alive = false;
+      stopThemeWatch();
       observer.disconnect();
       // 卸载时把还在跑的定时器停掉，避免残留回调
       clearInterval(captionTimer);

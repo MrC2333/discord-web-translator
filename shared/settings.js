@@ -47,6 +47,8 @@
     asrLang: '',
 
     // —— 译文外观 ——
+    transLayout: 'auto', // auto | inline | below
+    panelGlass: true,
     transStyle: 'none', // none | underline | marker | quote | blur | highlight
     hoverOriginal: true, // 悬停译文显示原文
     ttsEnabled: false, // 译文旁显示朗读按钮

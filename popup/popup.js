@@ -44,6 +44,8 @@ function setStatus(text, kind) {
   el.className = 'status' + (kind ? ' ' + kind : '');
 }
 
+document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
 async function init() {
   const settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
 
@@ -65,7 +67,10 @@ async function init() {
   fillSelect($('target'), window.DXT_LANGS, settings.target, false);
   fillSelect($('provider'), window.DXT_PROVIDERS, settings.provider, true);
   fillSelect($('outgoingTarget'), window.DXT_LANGS, settings.outgoingTarget || 'en', false);
+  const english = settings.uiLang === 'en';
+  document.querySelector('h1').textContent = english ? 'Chat translator' : '聊天翻译器';
   $('enabled').checked = settings.enabled !== false;
+  $('sendLanguage').hidden = !settings.outgoingEnabled;
   $('outgoingEnabled').checked = settings.outgoingEnabled === true;
 
   $('enabled').addEventListener('change', (e) => {
@@ -78,6 +83,7 @@ async function init() {
     chrome.storage.sync.set({ provider: e.target.value });
   });
   $('outgoingEnabled').addEventListener('change', (e) => {
+    $('sendLanguage').hidden = !e.target.checked;
     chrome.storage.sync.set({ outgoingEnabled: e.target.checked });
   });
   $('outgoingTarget').addEventListener('change', (e) => {
@@ -198,11 +204,18 @@ async function init() {
     setStatus('请先打开 Discord、Telegram、Fluxer、Twitch 或 YouTube 网页版再使用。');
     $('translateAll').disabled = true;
     $('diagnose').disabled = true;
+    $('tabAudio').disabled = true;
     return;
   }
-  const providerLabel =
-    (window.DXT_PROVIDERS.find((p) => p.value === settings.provider) || {}).label || settings.provider;
-  setStatus('已连接到聊天页面 · 翻译源：' + providerLabel);
+  // 获取当前网页的实际主题，避免系统和站点深浅偏好相反时弹窗刺眼。
+  chrome.tabs.sendMessage(tab.id, { type: 'dxt-theme' }, { frameId: 0 })
+    .then((r) => {
+      if (typeof r?.light === 'boolean') document.documentElement.dataset.theme = r.light ? 'light' : 'dark';
+    }).catch(() => { /* 内容脚本尚未就绪时跟随系统 */ });
+  const host = new URL(tab.url).hostname;
+  const site = host.includes('youtube') ? 'YouTube' : host.includes('twitch') ? 'Twitch'
+    : host.includes('telegram') ? 'Telegram' : host.includes('fluxer') ? 'Fluxer' : 'Discord';
+  setStatus(site + (english ? ' · Settings auto-save' : ' · 更改自动保存'));
 
   $('translateAll').addEventListener('click', async () => {
     $('translateAll').disabled = true;
@@ -211,11 +224,11 @@ async function init() {
       setStatus(
         res && res.ok
           ? '已开始翻译，译文会显示在每条消息下方。'
-          : '没有收到页面响应，请刷新 Discord 页面后重试。',
+          : '没有收到页面响应，请刷新当前页面后重试。',
         res && res.ok ? 'ok' : 'err'
       );
     } catch (e) {
-      setStatus('无法连接页面脚本，请刷新 Discord 页面后重试。', 'err');
+      setStatus('无法连接页面脚本，请刷新当前页面后重试。', 'err');
     }
     setTimeout(() => {
       $('translateAll').disabled = false;
@@ -267,7 +280,7 @@ async function init() {
       setStatus('诊断信息已复制，请粘贴给开发者。', 'ok');
     } catch (e) {
       setStatus(
-        '诊断失败：' + (e && e.message ? e.message : e) + '，请刷新 Discord 页面后重试。',
+        '诊断失败：' + (e && e.message ? e.message : e) + '，请刷新当前页面后重试。',
         'err'
       );
     }

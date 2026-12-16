@@ -439,7 +439,7 @@
 .dxt-panel {
   position: fixed;
   /* 面板底色（底部遮罩也用它，所以单独抽成变量）。
-     面板固定浅色，不跟随页面深浅色 */
+     以下为主题初始化前的默认值 */
   --dxt-panel-solid: #ffffff;
   /* 打开时定位在悬浮按钮正下方（JS 会写入 left/top / right/top） */
   right: 16px;
@@ -668,32 +668,35 @@
   color: #dbdee1;
 }
 
-/* 开关做成圆形：未开启是空心圆，开启是实心紫圆 */
+/* 开关轨道和滑块同时表示状态 */
 .dxt-p-check {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 20px;
   margin: 0;
   padding: 0;
-  /* 去掉原生方块外观，自己画圆 */
-  -webkit-appearance: none;
   appearance: none;
-  border-radius: 50%;
-  border: 1.5px solid #c9ccd2;
-  background: transparent;
+  border-radius: 999px;
+  border: 0;
+  background: #a2aac0;
   cursor: pointer;
   position: relative;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background .16s;
 }
-
-.dxt-p-check:hover {
-  border-color: #5865f2;
+.dxt-p-check::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #14234630;
+  transition: transform .16s;
 }
-
-.dxt-p-check:checked {
-  background: #5865f2;
-  border-color: #5865f2;
-}
+.dxt-p-check:checked { background: #5865f2; }
+.dxt-p-check:checked::before { transform: translateX(14px); }
 
 /* 键盘聚焦时给一圈光晕，鼠标点击不显示 */
 .dxt-p-check:focus-visible {
@@ -944,7 +947,7 @@
   color: #f23f43;
 }
 
-/* 浅色主题（面板固定用它，不跟随页面深浅色） */
+/* 浅色主题 */
 .dxt-panel.dxt-light {
   --dxt-panel-solid: #ffffff;
   /* 让原生表单控件（复选框、下拉框）也走浅色渲染，
@@ -1335,4 +1338,260 @@ html.dxt-sub-on .ytp-caption-window-container { visibility: hidden; }
 .dxt-panel .dxt-p-row[hidden],
 .dxt-panel .dxt-p-field[hidden] {
   display: none !important;
+}
+
+/* 面板导航和固定操作区 */
+.dxt-panel, .dxt-panel * { box-sizing: border-box; }
+.dxt-panel [hidden] { display: none !important; }
+.dxt-panel:is(.dxt-light, .dxt-dark) {
+  width: 368px;
+  height: min(82vh, 658px);
+  max-height: calc(100vh - 24px);
+  border-radius: 18px;
+  border-color: #dfe2ef;
+  box-shadow: 0 18px 56px #12173838, 0 2px 8px #151a3520;
+}
+.dxt-panel:is(.dxt-light, .dxt-dark)::before { opacity: .065; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-head {
+  background: linear-gradient(112deg, #eef0ff, #f6f8ff 64%, #fff);
+  border: 0;
+  padding: 14px 16px 12px;
+}
+.dxt-panel .dxt-p-logo { width: 38px; height: 38px; flex-basis: 38px; }
+.dxt-panel .dxt-p-titlebox strong { font-size: 15px; color: #232747; }
+.dxt-panel .dxt-p-sub { margin-top: 3px; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-close { width: 30px; height: 30px; border-radius: 50%; background: #eef0f8; }
+.dxt-panel .dxt-p-search { position: relative; padding: 10px 16px 6px; }
+.dxt-panel .dxt-p-search::before {
+  content: ''; position: absolute; left: 28px; top: 20px; width: 9px; height: 9px;
+  border: 1.6px solid #79809b; border-radius: 50%; pointer-events: none;
+}
+.dxt-panel .dxt-p-search::after {
+  content: ''; position: absolute; left: 38px; top: 32px; width: 6px; height: 1.6px;
+  transform: rotate(45deg); background: #79809b; pointer-events: none;
+}
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-search-input {
+  max-width: none; width: 100%; height: 35px; background: #f5f6fb;
+  padding: 0 10px 0 34px; border: 1px solid transparent; border-radius: 10px;
+}
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-input::placeholder { color: #6b728b; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-search-input:focus { background: white; border-color: #5865f2; }
+.dxt-p-nav, .dxt-p-dock { z-index: 1; position: relative; flex: none; background: #fff; }
+.dxt-p-nav { display: flex; gap: 1px; padding: 3px 11px 8px; border-bottom: 1px solid #e8eaf3; }
+.dxt-panel .dxt-p-tab {
+  font: inherit; font-size: 12.5px; font-weight: 550; flex: 1; padding: 7px 0;
+  background: transparent; color: #585f78; border: 0; border-radius: 8px; cursor: pointer;
+}
+.dxt-panel .dxt-p-tab:hover { background: #f4f5fc; }
+.dxt-panel .dxt-p-tab[aria-pressed="true"] { background: #e9ecff; color: #3847ca; font-weight: 700; }
+.dxt-panel button:focus-visible, .dxt-p-opt.dxt-p-cursor { outline: 2px solid #5865f2; outline-offset: -2px; }
+.dxt-panel .dxt-p-body { padding: 0 17px 12px; min-height: 0; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-h3 {
+  margin: 6px 0; color: #4753cb; font-size: 12px; font-weight: 650; text-transform: none;
+}
+.dxt-panel .dxt-p-section { padding: 7px 0 4px; }
+.dxt-panel .dxt-p-section:not([hidden]) ~ .dxt-p-section { border-top: 1px solid #e9ebf5; margin-top: 5px; }
+.dxt-panel .dxt-p-row { min-height: 34px; border-radius: 8px; }
+.dxt-panel .dxt-p-row:hover { background: #636be409; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-label { color: #303651; font-size: 13px; line-height: 1.45; }
+.dxt-panel .dxt-p-select, .dxt-panel .dxt-p-row .dxt-p-input {
+  width: 64%; min-width: 0; max-width: none; min-height: 33px; border-radius: 8px;
+}
+.dxt-panel .dxt-p-row:has([data-k="enabled"]) .dxt-p-label { font-weight: 650; }
+.dxt-p-dock { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid #e7eaf3; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-dock .primary {
+  background: #505de3; color: white; border-radius: 10px; min-height: 38px;
+  font-size: 13px; flex: 1 0 42%; box-shadow: 0 3px 7px #525ede28;
+}
+.dxt-panel .dxt-p-status { margin: 0; max-height: 62px; overflow: auto; flex: 1; }
+.dxt-panel .dxt-p-status:empty { display: none; }
+.dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-status.err { color: #bb324e; }
+.dxt-panel .dxt-p-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: none; }
+.dxt-panel .dxt-p-empty { margin: 50px 0; text-align: center; color: #626984; }
+@media (max-height: 530px) {
+  .dxt-panel:is(.dxt-light, .dxt-dark) { height: calc(100vh - 16px); }
+  .dxt-panel:is(.dxt-light, .dxt-dark) .dxt-p-head, .dxt-p-dock { padding-block: 5px; }
+  .dxt-panel .dxt-p-sub { display: none; }
+  .dxt-panel .dxt-p-search { padding-block: 3px; }
+  .dxt-panel .dxt-p-search::before { top: 13px; }
+  .dxt-panel .dxt-p-search::after { top: 25px; }
+}
+
+/* 仅在扩展自己的控件中使用站点色，避免影响网页内置主题。 */
+:root[data-dxt-site] {
+  --dxt-brand: #5865f2;
+  --dxt-ink: #414fc9;
+  --dxt-tint: #b7beff;
+}
+:root[data-dxt-site="telegram"] { --dxt-brand: #0879b6; --dxt-ink: #00679c; --dxt-tint: #85d8ff; }
+:root[data-dxt-site="fluxer"] { --dxt-brand: #5260d6; --dxt-ink: #454cca; --dxt-tint: #babaff; }
+:root[data-dxt-site="twitch"] { --dxt-brand: #8042d8; --dxt-ink: #7029bf; --dxt-tint: #d6b4ff; }
+:root[data-dxt-site="youtube"] { --dxt-brand: #cc3049; --dxt-ink: #ae253d; --dxt-tint: #ffa1aa; }
+
+:root[data-dxt-theme] {
+  --dxt-surface: #f9faff;
+  --dxt-glass: rgba(250, 251, 255, .84);
+  --dxt-fg: #202743;
+  --dxt-muted: #525e77;
+  --dxt-edge: #25315a26;
+  --dxt-field: #ffffff80;
+  --dxt-over: #32416e0c;
+  --dxt-accent: var(--dxt-ink);
+  --dxt-ok: #12734b;
+  --dxt-error: #b22043;
+}
+:root[data-dxt-theme="dark"] {
+  --dxt-surface: #20222e;
+  --dxt-glass: rgba(25, 27, 39, .81);
+  --dxt-fg: #f3f4fc;
+  --dxt-muted: #bfc5d9;
+  --dxt-edge: #d5dbff29;
+  --dxt-field: #e6edff0e;
+  --dxt-over: #dce4ff12;
+  --dxt-accent: var(--dxt-tint);
+  --dxt-ok: #74e2b3;
+  --dxt-error: #ff9da9;
+}
+:root[data-dxt-theme] :is(.dxt-panel, .dxt-p-menu, .dxt-sel-card) {
+  color: var(--dxt-fg);
+  background: var(--dxt-surface);
+  border: 1px solid var(--dxt-edge);
+  box-shadow: inset 0 1px 0 #ffffff20, 0 20px 60px #080c2436, 0 3px 10px #080c2417;
+}
+:root[data-dxt-theme="dark"] :is(.dxt-panel, .dxt-p-menu, .dxt-sel-card) { color-scheme: dark; }
+:root[data-dxt-theme="light"] :is(.dxt-panel, .dxt-p-menu, .dxt-sel-card) { color-scheme: light; }
+:root[data-dxt-theme] .dxt-p-menu { backdrop-filter: none; }
+@supports (backdrop-filter: blur(1px)) {
+  :root[data-dxt-theme] :is(.dxt-panel, .dxt-p-menu)[data-glass="true"] {
+    background: var(--dxt-glass);
+    backdrop-filter: blur(22px) saturate(145%);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-dxt-theme] :is(.dxt-panel, .dxt-p-menu)[data-glass="true"] {
+    background: var(--dxt-surface);
+    backdrop-filter: none;
+  }
+  .dxt-panel::before { display: none; }
+}
+:root[data-dxt-theme] .dxt-panel::after { display: none; }
+:root[data-dxt-theme] .dxt-panel::before { opacity: .055; }
+:root[data-dxt-theme] .dxt-panel .dxt-p-head {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--dxt-brand) 14%, transparent), transparent 85%);
+}
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-nav, .dxt-p-dock, .dxt-p-search) {
+  background: transparent;
+  border-color: var(--dxt-edge);
+}
+:root[data-dxt-theme] .dxt-panel .dxt-p-section { border-color: var(--dxt-edge); }
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-titlebox strong, .dxt-p-label) { color: var(--dxt-fg); }
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-sub, .dxt-p-tab, .dxt-p-hint, .dxt-p-status, .dxt-p-ver, .dxt-p-ver-note, .dxt-p-count, .dxt-p-empty) {
+  color: var(--dxt-muted);
+}
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-h3, .dxt-p-tab[aria-pressed="true"]) { color: var(--dxt-accent); }
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-input, .dxt-p-select, .dxt-p-textarea, .dxt-p-btn, .dxt-p-close) {
+  color: var(--dxt-fg);
+  background: var(--dxt-field);
+  border-color: var(--dxt-edge);
+}
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-input, .dxt-p-textarea)::placeholder { color: var(--dxt-muted); opacity: .9; }
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-input, .dxt-p-textarea, .dxt-p-select):focus {
+  outline: 2px solid var(--dxt-accent);
+  background: var(--dxt-surface);
+}
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-row, .dxt-p-tab, .dxt-p-close, .dxt-p-btn):hover,
+:root[data-dxt-theme] .dxt-p-opt:hover { background: var(--dxt-over); }
+:root[data-dxt-theme] .dxt-panel .dxt-p-tab[aria-pressed="true"],
+:root[data-dxt-theme] .dxt-p-opt[aria-selected="true"] {
+  background: color-mix(in srgb, var(--dxt-accent) 15%, transparent);
+  color: var(--dxt-accent);
+}
+:root[data-dxt-theme] .dxt-panel .dxt-p-check:checked,
+:root[data-dxt-theme] .dxt-panel .dxt-p-dock .dxt-p-btn.primary {
+  background: var(--dxt-brand);
+  border-color: transparent;
+  box-shadow: none;
+  color: #fff;
+}
+:root[data-dxt-theme="dark"] .dxt-panel .dxt-p-check:not(:checked) { background: #696f85; }
+:root[data-dxt-theme] .dxt-panel .dxt-p-foot { border-color: var(--dxt-edge); }
+:root[data-dxt-theme] .dxt-panel .dxt-p-status.ok { color: var(--dxt-ok); }
+:root[data-dxt-theme] .dxt-panel :is(.dxt-p-status.err, .dxt-p-warn-text) { color: var(--dxt-error); }
+:root[data-dxt-theme] .dxt-p-body::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dxt-muted) 38%, transparent); }
+:root[data-dxt-theme] .dxt-sel-head { border-color: var(--dxt-edge); }
+:root[data-dxt-theme] :is(.dxt-sel-copy, .dxt-sel-close) { color: var(--dxt-fg); background: var(--dxt-field); }
+:root[data-dxt-theme] .dxt-sel-card :is(.dxt-sel-lang, .dxt-sel-orig) { color: var(--dxt-muted); }
+:root[data-dxt-theme] .dxt-sel-card .dxt-sel-error { color: var(--dxt-error); }
+:root[data-dxt-theme] .dxt-sel-card .dxt-sel-trans { color: var(--dxt-fg); }
+
+/* 短句与原文一起排版，长句另起一行；不再额外占用一整块底色。 */
+:root[data-dxt-theme] .dxt-trans[data-layout] {
+  display: block;
+  width: auto;
+  margin: .16em 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dxt-fg);
+  font: inherit;
+  font-size: .94em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: pre-wrap;
+  unicode-bidi: isolate;
+}
+:root[data-dxt-theme] .dxt-trans[data-layout="inline"]:not(.dxt-post-trans),
+:root[data-dxt-theme] .dxt-trans[data-layout].dxt-collapsed {
+  display: inline;
+  margin: 0;
+  margin-inline-start: .44em;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+:root[data-dxt-theme] .dxt-trans .dxt-badge {
+  display: inline-block;
+  font: 600 11px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;
+  color: var(--dxt-accent);
+  background: color-mix(in srgb, var(--dxt-accent) 13%, transparent);
+  border: 0;
+  border-radius: 5px;
+  padding: 0 4px;
+  min-width: 0;
+  margin: 0;
+  margin-inline-end: .38em;
+  vertical-align: .08em;
+  cursor: pointer;
+}
+:root[data-dxt-theme] .dxt-trans .dxt-badge:hover { background: var(--dxt-brand); color: white; }
+:root[data-dxt-theme] .dxt-trans .dxt-badge:focus-visible { outline: 2px solid currentColor; }
+:root[data-dxt-theme] .dxt-trans .dxt-text { unicode-bidi: isolate; }
+:root[data-dxt-theme] .dxt-trans .dxt-lang { font: 500 10px/1.2 system-ui; opacity: .72; margin-inline: .45em 0; }
+:root[data-dxt-theme] .dxt-trans.dxt-collapsed .dxt-tools { display: none; }
+:root[data-dxt-theme] .dxt-trans .dxt-tool { color: inherit; }
+:root[data-dxt-theme] :is(.dxt-quote-trans, .dxt-embed-trans) {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--dxt-accent);
+}
+:root[data-dxt-theme] .dxt-channel-trans { color: inherit; opacity: .8; }
+:root[data-dxt-site="telegram"] .dxt-trans[data-layout] { color: inherit; }
+:root[data-dxt-site="telegram"] .dxt-trans .dxt-badge {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+:root[data-dxt-site="telegram"] .dxt-trans[data-layout="below"] { padding-inline-end: .4em; }
+:root[data-dxt-site="fluxer"] .dxt-trans.dxt-post-trans { flex-basis: 100%; font-size: .91em; }
+:root[data-dxt-theme] .dxt-trans:is(.dxt-twitch-trans, .dxt-yt-trans) {
+  font-size: .94em;
+  line-height: 1.32;
+}
+:root[data-dxt-theme] .dxt-trans:is(.dxt-twitch-trans, .dxt-yt-trans)[data-layout="below"]:not(.dxt-collapsed) {
+  flex-basis: 100%;
+  margin-top: 1px;
+}
+:root[data-dxt-theme] .dxt-trans:is(.dxt-twitch-trans, .dxt-yt-trans)[data-layout="inline"] .dxt-lang { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dxt-panel *, .dxt-trans * { transition: none !important; }
 }

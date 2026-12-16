@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="300" viewBox="0 0 1040 300" role="img" aria-labelledby="title desc">
+  <title id="title">五站点外语翻译器 · Translation layout</title>
+  <desc id="desc">Short messages show inline translations. Longer translations start on the next line.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".45">
+      <stop stop-color="#191c29"/><stop offset=".55" stop-color="#252942"/><stop offset="1" stop-color="#484e8d"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".8" y2="1">
+      <stop stop-color="#f6f8ff"/><stop offset="1" stop-color="#dadfff"/>
+    </linearGradient>
+    <g id="badge">
+      <rect width="30" height="25" rx="6" fill="#41496c"/>
+      <text x="15" y="18" fill="#dbe1ff" text-anchor="middle" font-size="16" font-weight="600">译</text>
+    </g>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#f5f6ff">
+    <rect width="1040" height="300" rx="20" fill="url(#bg)"/>
+    <path d="M704 300L950 0h90v280q0 20-20 20Z" fill="#a8b1ff" opacity=".09"/>
+    <text x="32" y="43" font-size="21" font-weight="600">#  game-night</text>
+    <circle cx="651" cy="35" r="5" fill="#6dddb2"/>
+    <text x="666" y="41" font-size="16" fill="#c2c9e7">v1.8.3</text>
+    <path d="M32 63h684" stroke="#ffffff" opacity=".13"/>
+    <circle cx="57" cy="111" r="24" fill="#b4bcff"/>
+    <circle cx="57" cy="198" r="24" fill="#8ce0c6"/>
+    <g text-anchor="middle" font-size="21" font-weight="700" fill="#242844">
+      <text x="57" y="119">M</text><text x="57" y="206">R</text>
+    </g>
+    <g font-size="19" font-weight="600">
+      <text x="99" y="102" fill="#b4bcff">Mika</text><text x="99" y="189" fill="#8ce0c6">Ren</text>
+    </g>
+    <g fill="#9da6c6" font-size="15"><text x="156" y="102">19:00</text><text x="147" y="189">19:01</text></g>
+    <g font-size="21">
+      <text x="99" y="136">Ready?</text>
+      <use href="#badge" x="184" y="115"/>
+      <text x="224" y="136">准备好了吗？</text>
+      <text x="99" y="223">I’ll bring two friends. Is there still room for both of them?</text>
+      <use href="#badge" x="99" y="236"/>
+      <text x="139" y="257">我会带两个朋友来，还能再加两个人吗？</text>
+    </g>
+    <g transform="translate(750 28)">
+      <rect width="262" height="244" rx="18" fill="url(#glass)" stroke="#fff" stroke-opacity=".8"/>
+      <g fill="#292f50" font-size="18">
+        <text x="22" y="39" font-weight="700">译文位置</text>
+        <text x="237" y="39" text-anchor="end" font-size="13" fill="#555f88">LAYOUT</text>
+        <rect x="15" y="59" width="232" height="50" rx="10" fill="#515edc"/>
+        <text x="30" y="90" fill="#fff">自动 · Auto</text>
+        <path d="M211 83l6 6 11-13" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <text x="30" y="149">跟在原文后 · Inline</text>
+        <path d="M23 172h215" stroke="#c7cdeb"/>
+        <text x="30" y="208">另起一行 · Below</text>
+      </g>
+    </g>
+  </g>
+</svg>

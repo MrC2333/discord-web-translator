@@ -25,7 +25,9 @@ function setResult(el, text, kind) {
   el.className = 'test-result' + (kind ? ' ' + kind : '');
 }
 
+let hintTimer;
 function setSaveHint(text, kind) {
+  clearTimeout(hintTimer);
   const el = $('saveHint');
   el.textContent = text;
   el.className = 'save-hint' + (kind ? ' ' + kind : '');
@@ -66,6 +68,8 @@ function readForm() {
     asrLang: $('asrLang').value.trim(),
     // —— 新增：外观 / 术语表 / 规则 / 界面语言 ——
     uiLang: $('uiLang').value,
+    transLayout: $('transLayout').value,
+    panelGlass: $('panelGlass').checked,
     transStyle: $('transStyle').value,
     hoverOriginal: $('hoverOriginal').checked,
     ttsEnabled: $('ttsEnabled').checked,
@@ -322,6 +326,7 @@ function applyI18n(lang) {
     if (txt) el.textContent = txt;
   });
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  window.DXT_SELECT?.refreshAll();
 }
 
 async function init() {
@@ -347,6 +352,8 @@ async function init() {
   $('asrLang').value = settings.asrLang || '';
   // 新增控件
   $('uiLang').value = settings.uiLang || 'zh';
+  $('transLayout').value = settings.transLayout || 'auto';
+  $('panelGlass').checked = settings.panelGlass !== false;
   $('transStyle').value = settings.transStyle || 'none';
   $('hoverOriginal').checked = settings.hoverOriginal !== false;
   $('ttsEnabled').checked = !!settings.ttsEnabled;
@@ -389,9 +396,12 @@ async function init() {
 
   $('saveBtn').addEventListener('click', async () => {
     try {
+      setSaveHint('保存中…');
       await applyForm();
-      setSaveHint('已保存，Discord 页面会自动应用。', 'ok');
-      setTimeout(() => setSaveHint(''), 3000);
+      if (!$('saveHint').classList.contains('err')) {
+        setSaveHint('设置已保存', 'ok');
+        hintTimer = setTimeout(() => setSaveHint(''), 3000);
+      }
     } catch (e) {
       setSaveHint('保存失败：' + (e && e.message ? e.message : e), 'err');
     }
@@ -409,11 +419,16 @@ async function init() {
     }
   });
 
-  $('provider').addEventListener('change', () => {
-    const isLlm = $('provider').value === 'llm';
-    $('llmCard').style.opacity = isLlm ? '1' : '0.75';
-  });
-  $('provider').dispatchEvent(new Event('change'));
+  const preview = () => {
+    $('sampleText').dataset.style = $('transStyle').value;
+    $('sampleText').dataset.layout = $('transLayout').value;
+  };
+  $('transLayout').addEventListener('change', preview);
+  $('transStyle').addEventListener('change', preview);
+  preview();
+  const showDirty = () => setSaveHint('有未保存的更改');
+  document.querySelector('main').addEventListener('input', showDirty);
+  document.querySelector('main').addEventListener('change', showDirty);
 
   // 新增控件的事件
   $('termTable').addEventListener('input', refreshCounts);
@@ -440,6 +455,21 @@ async function init() {
   applyI18n($('uiLang').value || 'zh');
   await updateCacheInfo();
 }
+
+// 切换时只隐藏分区，保留所有编辑中的值。
+const pages = Array.from(document.querySelectorAll('.sections button'));
+function selectPage(page) {
+  if (!pages.some((btn) => btn.dataset.page === page)) page = 'chat';
+  for (const btn of pages) btn.setAttribute('aria-pressed', String(btn.dataset.page === page));
+  for (const card of document.querySelectorAll('main > .card')) card.hidden = card.dataset.page !== page;
+  window.scrollTo(0, 0);
+}
+for (const btn of pages) btn.addEventListener('click', () => {
+  if (location.hash !== '#' + btn.dataset.page) location.hash = btn.dataset.page;
+  selectPage(btn.dataset.page);
+});
+window.addEventListener('hashchange', () => selectPage(location.hash.slice(1)));
+selectPage(location.hash.slice(1));
 
 init().catch((e) => {
   setSaveHint('初始化失败：' + (e && e.message ? e.message : e), 'err');

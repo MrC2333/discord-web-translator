@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Discord 翻译器</title>
+  <title>聊天翻译器</title>
   <link rel="stylesheet" href="popup.css" />
   <link rel="stylesheet" href="../shared/select.css" />
 </head>
@@ -11,11 +11,11 @@
   <header class="head">
     <div class="logo">译</div>
     <div class="title">
-      <h1>Discord / Telegram / Fluxer / Twitch / YouTube 翻译器</h1>
+      <h1>聊天翻译器</h1>
       <p id="sub" data-i18n="popup.autoTranslate">自动翻译外语消息</p>
     </div>
     <label class="switch" title="自动翻译开关">
-      <input type="checkbox" id="enabled" />
+      <input type="checkbox" id="enabled" aria-labelledby="sub" />
       <span class="slider"></span>
     </label>
   </header>
@@ -38,6 +38,7 @@
       </p>
     </section>
 
+    <section class="cluster">
     <label class="field">
       <span data-i18n="popup.target">目标语言</span>
       <select id="target"></select>
@@ -48,33 +49,33 @@
       <select id="provider"></select>
     </label>
 
-    <label class="field">
-      <span data-i18n="popup.outgoing">发送前翻译</span>
-      <input type="checkbox" id="outgoingEnabled" />
-    </label>
-
-    <label class="field">
-      <span data-i18n="popup.outgoingTarget">发送目标语言</span>
-      <select id="outgoingTarget"></select>
-    </label>
+    </section>
+    <section class="cluster">
+      <label class="outgoing-switch">
+        <span data-i18n="popup.outgoing">发送前翻译</span>
+        <span class="switch"><input type="checkbox" id="outgoingEnabled" /><span class="slider"></span></span>
+      </label>
+      <label class="field" id="sendLanguage" hidden>
+        <span data-i18n="popup.outgoingTarget">发送目标语言</span>
+        <select id="outgoingTarget"></select>
+      </label>
+    </section>
 
     <div class="actions">
       <button id="translateAll" class="btn primary" data-i18n="popup.translatePage">翻译当前页消息</button>
     </div>
-    <div class="actions">
-      <button id="tabAudio" class="btn ghost" data-i18n="popup.tabAudio">用标签页音频翻译主播</button>
-    </div>
-    <div class="actions">
-      <button id="diagnose" class="btn ghost" data-i18n="popup.copyDiag">复制诊断信息（排查用）</button>
+    <div class="secondary">
+      <button id="tabAudio" class="btn ghost" data-i18n="popup.tabAudio">翻译标签页音频</button>
+      <button id="diagnose" class="btn ghost" data-i18n="popup.copyDiag">复制诊断信息</button>
     </div>
 
-    <p id="status" class="status">正在检测 Discord 页面…</p>
+    <p id="status" class="status" role="status">正在检测当前页面…</p>
   </main>
 
   <footer class="foot">
-    <a href="#" id="openOptions">⚙ 更多设置</a>
+    <a href="#" id="openOptions">更多设置</a>
     <a href="#" id="checkUpdate" class="check-update">检查更新</a>
-    <span class="ver">v1.8.2</span>
+    <span class="ver">v1.8.3</span>
   </footer>
 
   <script src="../shared/build.js"></script>

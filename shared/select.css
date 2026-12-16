@@ -134,3 +134,11 @@
   background: rgba(88, 101, 242, 0.18);
   font-weight: 600;
 }
+
+.dxts-opt.is-cursor { outline: 2px solid #5865f2; outline-offset: -2px; }
+.dxts-menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
+
+:root[data-theme="dark"] .dxts-menu { color: #f2f4ff; background: rgba(31,35,49,.95); border-color: #40465c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dxts-menu { color: #f2f4ff; background: rgba(31,35,49,.95); border-color: #40465c; }
+}

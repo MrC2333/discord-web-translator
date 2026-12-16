@@ -632,7 +632,7 @@ check('Fluxer 论坛帖子列表翻译', () => {
   // 结构兜底：命名不匹配时也要能翻
   must(/结构兜底/.test(content), '缺少结构兜底逻辑');
   // 译文要插到目标元素后面（卡片有 line-clamp，塞进去会被裁掉）
-  must(/insertBefore\(makeTransBlock/.test(content), '帖子译文没有插到目标元素之后');
+  must(/host\.insertBefore\(post, el\.nextSibling\)/.test(content), '帖子译文没有插到目标元素之后');
   // 作者名不能被翻译，card-preview 里还要剥离作者前缀
   must(/FLUXER_POST_SKIP/.test(content), '缺少跳过规则（作者名/时间/页脚/按钮）');
   must(/startsWith\(author\)/.test(content), 'card-preview 没有剥离作者名前缀');
@@ -1726,7 +1726,9 @@ check('设置搜索 / popup 站点判断 / web_accessible_resources 覆盖', () 
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
 
   // 设置项搜索：裸的 .dxt-p-row（不带 hint 的开关 / 下拉）也得能隐藏
-  must(/!f\.closest\('\.dxt-p-field'\)/.test(content), '搜索过滤没有处理裸 .dxt-p-row');
+  must(content.includes("node.matches('.dxt-p-field, .dxt-p-row, .dxt-p-btn')") &&
+    content.includes('section.children') && content.includes('item.hidden = !full'),
+    '搜索需要过滤独立设置行、组合字段及工具按钮');
   // 光设 hidden 不行：.dxt-p-row 的 display:flex 会盖过 UA 的 [hidden]{display:none}
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
   must(/\.dxt-panel \.dxt-p-row\[hidden\]/.test(css), '缺少 .dxt-p-row[hidden] 的 display:none 规则');
@@ -1864,20 +1866,16 @@ check('面板滚动条美化（细 + 半透明）', () => {
   return `滚动条 ${wm[1]}px，半透明圆角，无箭头`;
 });
 
-check('面板固定浅色 + 角色水印居中偏上', () => {
+check('站点主题联动、毛玻璃降级和居中水印', () => {
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
   const content = fs.readFileSync(path.join(ROOT, 'content/content.js'), 'utf8');
   const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
-  // 面板底色固定白色，不跟随页面深浅色
-  const panelRule = (cssNoComments.match(/\.dxt-panel\s*\{[\s\S]*?\}/) || [''])[0];
-  must(/color-scheme:\s*light/.test(panelRule), '面板没有设置 color-scheme: light（复选框会变黑块）');
-  must(/background:\s*#ffffff/.test(panelRule), '面板底色不是白色');
-  must(/color:\s*#1f2023/.test(panelRule), '面板文字色不是深色');
-
-  // JS 必须无条件加 dxt-light，而不是按页面主题切换
-  must(/classList\.add\('dxt-light'\)/.test(content), '面板没有固定加 dxt-light');
-  must(!/toggle\('dxt-light', isLightPage\(\)\)/.test(content), '面板仍跟随页面深浅色');
+  must(content.includes("root.classList.toggle('dxt-light', light)") &&
+    content.includes("root.classList.toggle('dxt-dark', !light)"), '面板没有同步网页主题');
+  must(content.includes('watchSiteTheme()') && content.includes('stopThemeWatch()'), '缺少切换监听或清理');
+  must(cssNoComments.includes('prefers-reduced-transparency') &&
+    cssNoComments.includes('@supports (backdrop-filter: blur(1px))'), '毛玻璃缺少无障碍或兼容降级');
 
   // 角色水印：用 top + translate 居中，不能贴底
   const before = (cssNoComments.match(/\.dxt-panel::before\s*\{[\s\S]*?\}/) || [''])[0];
@@ -1885,7 +1883,7 @@ check('面板固定浅色 + 角色水印居中偏上', () => {
   must(/translate\(-50%,\s*-50%\)/.test(before), '角色水印没有做居中位移');
   must(!/bottom:\s*-?\d+px/.test(before), '角色水印仍用 bottom 像素定位（会贴到底部）');
 
-  return '面板白底 + 角色居中';
+  return '跟随站点 + 毛玻璃降级 + 角色居中';
 });
 
 check('面板输入框透明（能看到角色背景）', () => {
@@ -1929,21 +1927,16 @@ check('面板输入框透明（能看到角色背景）', () => {
   return '输入框透明 + 下拉浮层圆润半透明 + 内部可滚动';
 });
 
-check('面板开关是圆形（空心 / 实心紫）', () => {
+check('面板开关能通过颜色和位置区分状态', () => {
   const css = fs.readFileSync(path.join(ROOT, 'content/content.css'), 'utf8');
   const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
   const base = (cssNoComments.match(/\.dxt-p-check\s*\{[\s\S]*?\}/) || [''])[0];
   must(!!base, '找不到 .dxt-p-check 样式');
   must(/appearance:\s*none/.test(base), '开关没有去掉原生外观（appearance: none）');
-  must(/border-radius:\s*50%/.test(base), '开关不是圆形');
-  must(/background:\s*transparent/.test(base), '未开启状态不是空心（应有透明底 + 描边）');
-  must(/border:\s*[\d.]+px solid/.test(base), '未开启状态缺少描边');
-  must(!/accent-color/.test(base), '仍在用 accent-color（只能出方块，做不出圆形）');
-  // 尺寸要小巧，别喧宾夺主
-  const wm = base.match(/width:\s*(\d+)px/);
-  must(!!wm, '开关没有设置宽度');
-  must(Number(wm[1]) <= 16, `开关宽度 ${wm[1]}px 偏大，应 ≤ 16px`);
+  must(/border-radius:\s*999px/.test(base), '开关缺少圆角轨道');
+  must(/width:\s*34px/.test(base) && /height:\s*20px/.test(base), '开关尺寸异常');
+  must(/\.dxt-p-check:checked::before\s*\{[^}]*translateX\(14px\)/.test(cssNoComments), '开关滑块缺少位移');
 
   const checked = (cssNoComments.match(/\.dxt-p-check:checked\s*\{[\s\S]*?\}/) || [''])[0];
   must(!!checked, '缺少 .dxt-p-check:checked 样式');
@@ -1951,7 +1944,7 @@ check('面板开关是圆形（空心 / 实心紫）', () => {
 
   must(/\.dxt-p-check:focus-visible/.test(cssNoComments), '缺少键盘聚焦样式');
 
-  return '圆形开关：空心 → 实心紫';
+  return '滑动开关 + 键盘焦点';
 });
 
 check('面板头像（角色图）', () => {

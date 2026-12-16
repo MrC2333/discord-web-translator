@@ -369,28 +369,12 @@ body::before {
   background: #f2f3f5;
 }
 
-/* 开关做成圆形：未开启空心，开启实心紫 */
-.switch {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-}
-
-.slider {
-  background: transparent;
-  border: 1.5px solid #c9ccd2;
-  border-radius: 50%;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.slider::before {
-  display: none;
-}
-
-.switch input:checked + .slider {
-  background: var(--blurple);
-  border-color: var(--blurple);
-}
+/* 点击整行切换，保留键盘焦点 */
+.switch { cursor: pointer; width: 36px; height: 20px; flex-basis: 36px; }
+.switch input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; }
+.slider { background: #a2aac0; }
+.slider::before { height: 14px; width: 14px; box-shadow: 0 1px 3px #24285830; }
+.switch input:checked + .slider::before { transform: translateX(16px); }
 
 .switch input:focus-visible + .slider {
   box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.28);
@@ -505,4 +489,107 @@ body::before {
 }
 .fav-list::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* 设置导航 */
+body { background: #f4f6fc; color: #212743; }
+body::before { display: none; }
+.page {
+  max-width: 1030px;
+  display: grid;
+  grid-template-columns: 192px minmax(0,1fr);
+  gap: 16px 30px;
+  padding: 30px 28px;
+}
+.head {
+  grid-column: 1/-1; margin: 0 0 6px; padding: 0 0 19px; border-color: #dfe4f1;
+}
+.head h1 { font-size: 21px; }
+.sections {
+  align-self: start; position: sticky; top: 20px; display: grid; gap: 5px;
+}
+.sections::after {
+  content: ''; height: 165px; background: url('../icons/panel-bg.png') center/contain no-repeat;
+  margin-top: 16px; opacity: .65; pointer-events: none;
+}
+.sections button {
+  display: flex; align-items: center; gap: 14px;
+  background: none; color: #555f7a; font: inherit; font-weight: 500;
+  padding: 10px 14px; border: 0; border-radius: 10px; cursor: pointer;
+}
+.sections button svg { width: 18px; height: 18px; flex: none; }
+.sections button:hover { background: #eaeef9; }
+.sections button[aria-pressed="true"] { background: #e2e6ff; color: #3747cc; font-weight: 650; }
+main { min-width: 0; }
+.card {
+  padding: 21px 26px; background: white; border: 1px solid #e2e6f1;
+  margin: 0 0 16px; border-radius: 16px; box-shadow: 0 2px 4px #30397504;
+  overflow-wrap: anywhere;
+}
+.card:first-of-type { border-top: 1px solid #e2e6f1; }
+.card:last-child { margin-bottom: 0; }
+.card h2 { color: #222841; margin: 0 0 12px; font-size: 16px; letter-spacing: 0; text-transform: none; }
+.row { padding: 8px 0; min-height: 42px; }
+.row:has(.switch) { cursor: pointer; }
+.row .label { color: #343a55; font-size: 14px; }
+.row input:not([type=checkbox]), .row .dxts-btn, .wide-textarea {
+  background: #fafbff; border: 1px solid #d9deee; border-radius: 9px; color: #252a46; font-size: 13px;
+  min-width: 0;
+}
+.row input:not([type=checkbox]), .row .dxts-btn { height: 36px; }
+.hint { color: #606983; font-size: 12.5px; }
+.foot {
+  grid-column: 2; position: sticky; bottom: 12px; background: white; border: 1px solid #dfe4f1;
+  border-radius: 14px; padding: 12px 16px; margin: -16px 0 0;
+  box-shadow: 0 5px 24px #19245812; flex-direction: row-reverse; justify-content: space-between;
+}
+.foot .btn { flex: none; min-width: 111px; height: 38px; }
+.foot #saveHint:empty::before { content: '设置将在保存后生效'; }
+.btn { border-radius: 9px; }
+.btn.primary { background: #505de3; }
+.btn.ghost { color: #3d4773; background: #f1f3fc; border: 1px solid #dce1f1; }
+.sample {
+  background: #2a2d39; padding: 16px 18px; border-radius: 12px; color: #f3f4fc;
+  line-height: 1.6; margin-bottom: 16px; font-size: 14px;
+}
+.sample-name { color: #b7bfff; font-weight: 650; }
+.sample-name span { margin-left: 8px; font-size: 11px; color: #b0b4c9; font-weight: 400; }
+#sampleText { margin-inline-start: 6px; color: #f3f4fc; font-size: 13px; }
+#sampleText[data-layout="below"] { display: block; margin: 2px 0 0; }
+#sampleText b { padding: 1px 4px; margin-right: 5px; background: #b7beff21; color: #b7beff; border-radius: 5px; font-size: 11px; }
+#sampleText[data-style="blur"]:not(:hover) span { filter: blur(4px); }
+#sampleText[data-style="quote"] span { padding-left: 7px; border-left: 2px solid; }
+#sampleText[data-style="highlight"] span { background: #5865f229; padding: 0 4px; }
+#sampleText[data-style="marker"] span { background: linear-gradient(100deg,transparent,#ffd60a61 6% 94%,transparent); padding: 0 3px; }
+#sampleText[data-style="underline"] span { border-bottom: 1px solid; }
+@media (max-width: 770px) {
+  .page { grid-template-columns: minmax(0,1fr); gap: 10px; padding: 14px; }
+  .sections { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); position: static; padding-bottom: 4px; }
+  .sections::after, .sections button svg { display: none; }
+  .sections button { justify-content: center; padding: 8px 2px; font-size: 13px; }
+  .card { padding: 16px; }
+  .foot { grid-column: 1; margin: 0; bottom: 5px; }
+  .row { gap: 8px; }
+  .test-row { flex-wrap: wrap; }
+}
+@media (max-width: 490px) {
+  .row:has(.dxts, input:not([type=checkbox])) { flex-direction: column; align-items: stretch; }
+  .row .dxts, .row input:not([type=checkbox]) { width: 100%; max-width: 100%; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --text: #f4f5fc; --muted: #bdc4d8; --green: #72e7b1; --red: #ffa5b2; }
+  body { background: #161923; color: var(--text); }
+  .head, .card, .card:first-of-type, .foot { border-color: #383e52; }
+  .card, .foot { background: #222632; }
+  .card h2, .row .label, .fav-src, .notes li, .fav-del { color: var(--text); }
+  .sections button, .hint, .notes { color: var(--muted); }
+  .sections button:hover, .hint code, .notes code, .btn.ghost { background: #32384c; color: #d2d8ff; border-color: #464e6a; }
+  .sections button[aria-pressed="true"] { color: #ccd2ff; background: #363d6b; }
+  .row input:not([type=checkbox]), .row .dxts-btn, .wide-textarea {
+    background: #1a1e2b; border-color: #4c536a; color: var(--text);
+  }
+  .row input:focus, .row .dxts-btn:focus, .wide-textarea:focus { outline: 2px solid #a4adff; }
+  .fav-dst { color: #bbc3ff; }
+  .sample { background: #171a25; }
 }
