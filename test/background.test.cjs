@@ -39,6 +39,7 @@ globalThis.chrome = {
     closeDocument: async () => {},
   },
   storage: {
+    onChanged: { addListener(fn) { globalThis.storageChanged = fn; } },
     sync: {
       get: async (defaults) => ({ ...defaults, ...syncStore }),
     },
@@ -957,6 +958,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const r = await T.handleTabAudioStop();
     assert.strictEqual(r.ok, true);
     ok('兜底：停止接口可用');
+  }
+
+  {
+    assert(!T.planProviders('zh-CN', 'auto', {}).includes('tencent'));
+    assert(T.planProviders('zh-CN', 'auto', syncStore).includes('tencent'));
+    ok('未配置腾讯云时自动跳过');
+    const original = globalThis.fetch;
+    const calls = [];
+    syncStore.llmKey = 'mock';
+    const opts = { target: 'zh-CN', provider: 'llm' };
+    const one = (text) => T.handleTranslate({ ...opts, text });
+    const batch = (texts) => T.handleTranslateBatch({ ...opts, texts });
+    globalThis.fetch = async (_, options) => {
+      const input = JSON.parse(options.body).messages[1].content;
+      calls.push(input);
+      let content = '译' + input;
+      if (input.startsWith('{')) {
+        const { messages } = JSON.parse(input);
+        content = JSON.stringify({ translations: messages.map((t) => t === 'bad' ? null : '译' + t) });
+      }
+      if (input === 'clear during request') storageChanged({ dxt_cache_reset: {} }, 'local');
+      return json({ choices: [{ message: { content } }] });
+    };
+    try {
+      const [a, b, c] = await Promise.all([
+        batch(['foo', 'bar', ' foo ']), one('foo'), batch(['bar', 'foo']),
+      ]);
+      assert.deepStrictEqual(calls, [JSON.stringify({ messages: ['foo', 'bar'] })]);
+      assert.deepStrictEqual(a.results.map((r) => r.text), ['译foo', '译bar', '译foo']);
+      assert.strictEqual(b.text, '译foo');
+      assert.strictEqual(c.results[0].text, '译bar');
+      ok('并发两批和单条只发送一次，顺序正确');
+
+      const partial = await batch(['good', 'bad']);
+      assert.deepStrictEqual(partial.results.map((r) => r.text), ['译good', '译bad']);
+      assert.strictEqual(calls.length, 3);
+      assert.strictEqual(calls[2], 'bad');
+      assert.strictEqual((await batch(['x'.repeat(8001)])).ok, false);
+      ok('仅补译空结果，批量也限制单条长度');
+
+      await one('clear during request');
+      assert(!(await one('clear during request')).cached);
+      assert(!(await one('foo')).cached);
+      assert((await one('foo')).cached);
+      ok('清理缓存后旧请求不会回填');
+
+      globalThis.fetch = async () => json({}, 429);
+      const limited = await batch(['rate one', 'rate two']);
+      assert(limited.results.every((r) => !r.ok && r.retrySingle === false));
+      ok('限流后不再拆成单条重发');
+      assert(!(await one('change source')).ok);
+      globalThis.fetch = original;
+      assert((await T.handleTranslate({ ...opts, provider: 'bing', text: 'change source' })).ok);
+      ok('失败冷却按翻译源隔离');
+    } finally {
+      globalThis.fetch = original;
+      delete syncStore.llmKey;
+    }
   }
 
   console.log(`\n全部通过：${passed} 项`);

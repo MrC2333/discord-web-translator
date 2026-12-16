@@ -314,7 +314,7 @@
   const BATCH_WINDOW_MS = 90;
   const BATCH_MAX = 20;
   const BATCH_MAX_INFLIGHT = 2;
-  const BATCH_TIMEOUT_MS = 25000;
+  const BATCH_TIMEOUT_MS = 50000; // 大模型批量请求后台超时为 45 秒
   let batchPending = [];
   let batchTimer = null;
   let batchInflight = 0;
@@ -341,6 +341,8 @@
   }
 
   function drainQueue(reason) {
+    inflight.clear();
+    for (const [key, hit] of cache) if (!hit.ok) cache.delete(key);
     while (QUEUE_HI.length) QUEUE_HI.shift().resolve({ ok: false, error: reason });
     while (QUEUE_LO.length) QUEUE_LO.shift().resolve({ ok: false, error: reason });
     clearTimeout(batchTimer);
@@ -449,7 +451,10 @@
           res = null;
         }
         if (res && res.ok && Array.isArray(res.results) && res.results.length === texts.length) {
-          list.forEach((j, i) => done(j, res.results[i]));
+          for (const [i, j] of list.entries()) {
+            const item = res.results[i];
+            done(j, item?.retrySingle ? await requestViaBackground(j.text, tgt) : item);
+          }
         } else {
           // 批量不可用（切分失败/接口不支持）→ 逐条回退，保证结果正确
           for (const j of list) done(j, await requestViaBackground(j.text, tgt));
@@ -908,7 +913,8 @@
       // 命中的是「占位符版本」的结果，也要还原一次再返回
       return Promise.resolve(restoreGuard(hit, guard));
     }
-    if (inflight.has(key)) return inflight.get(key);
+    // 相同占位符文本可共享请求，但每位调用者必须用自己的术语表还原。
+    if (inflight.has(key)) return inflight.get(key).then((res) => restoreGuard(res, guard));
 
     const p = new Promise((resolve) => {
       const job = { text: sendText, target, resolve };
@@ -916,17 +922,18 @@
       else QUEUE_LO.push(job);
       pump();
     }).then((res) => {
-      // 缓存里存占位符版本的原文结果，下次同文本可直接复用（还原按本次的 tokens 做）
+      if (inflight.get(key) !== p) return res;
       cache.set(key, { ...res, at: Date.now() });
       if (cache.size > 3000) {
         const first = cache.keys().next().value;
         cache.delete(first);
       }
-      return restoreGuard(res, guard);
+      return res;
     });
     inflight.set(key, p);
-    p.finally(() => inflight.delete(key));
-    return p;
+    return p.finally(() => {
+      if (inflight.get(key) === p) inflight.delete(key);
+    }).then((res) => restoreGuard(res, guard));
   }
 
   /** 把翻译结果里的占位符换回指定译名 */
@@ -4642,7 +4649,8 @@
         text: '清除缓存',
         onClick: async () => {
           try {
-            await chrome.storage.local.remove('dxt_cache_v1');
+            await chrome.storage.local.set({ dxt_cache_v1: {}, dxt_cache_reset: crypto.randomUUID() });
+            inflight.clear();
             cache.clear();
             panelStatus('缓存已清除');
           } catch (err) {
@@ -5995,6 +6003,10 @@
 
     try {
       chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.dxt_cache_reset) {
+          cache.clear();
+          inflight.clear();
+        }
         if (area !== 'sync') return;
         let changed = false;
         for (const [k, v] of Object.entries(changes)) {

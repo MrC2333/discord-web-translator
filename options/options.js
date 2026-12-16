@@ -401,7 +401,7 @@ async function init() {
 
   $('clearCache').addEventListener('click', async () => {
     try {
-      await chrome.storage.local.remove(CACHE_KEY);
+      await chrome.storage.local.set({ [CACHE_KEY]: {}, dxt_cache_reset: crypto.randomUUID() });
       await updateCacheInfo();
       setResult($('cacheInfo'), '缓存已清除', 'ok');
     } catch (e) {
