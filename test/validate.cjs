@@ -1434,9 +1434,10 @@ check('A/B 档新功能（术语/样式/规则/收藏/快捷键/导入导出/i18
   // 术语表接在翻译入口（所有路径都过 requestTranslation）
   must(/protectByTerms\(text\)/.test(content), 'requestTranslation 没有做术语保护');
   must(/function restoreGuard\(/.test(content), '缺少 restoreGuard（占位符还原）');
-  // 规则接在三个站点的处理入口
-  const verdicts = (content.match(/ruleVerdict\(/g) || []).length;
-  must(verdicts >= 4, '规则判定接入点太少（应覆盖 Discord/Twitch/YouTube）：' + verdicts);
+  // 站点共用同一个规则入口；各站点的拒绝行为由 messages.test.cjs 逐项验证。
+  const processRow = content.slice(content.indexOf('async function processContentEl('), content.indexOf('async function processMessage('));
+  must(processRow.includes('ruleVerdict(') && processRow.indexOf('ruleVerdict(') < processRow.indexOf('await requestTranslation('),
+    '消息发送前必须先做规则判断');
 
   // 译文外观
   must(/dxt-ts-underline/.test(css) && /dxt-ts-marker/.test(css) && /dxt-ts-blur/.test(css),
@@ -1480,7 +1481,7 @@ check('A/B 档新功能（术语/样式/规则/收藏/快捷键/导入导出/i18
     .filter((f) => !/shared\/extras\.js/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
   must(!missMock.length, '这些模拟页没加载 shared/extras.js：' + missMock.join(', '));
 
-  return zh.length + ' 条文案 / ' + verdicts + ' 处规则接入';
+  return zh.length + ' 条文案 / 共用消息规则入口';
 });
 
 check('发送前翻译支持 textarea 并排除搜索框', () => {

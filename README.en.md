@@ -2,18 +2,18 @@
 
 [简体中文](README.md) ｜ **English**
 
-[![Version](https://img.shields.io/badge/version-1.8.3-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.4-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
-[![Tests](https://img.shields.io/badge/tests-178%20passed-brightgreen.svg)](https://github.com/MrC2333/discord-web-translator/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-201%20passed-brightgreen.svg)](https://github.com/MrC2333/discord-web-translator/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 Read **Discord, Telegram Web, Fluxer, Twitch and YouTube** in your language. Short translations sit beside the original. Longer ones start on the next line. Click **译** to hide a translation or bring it back.
 
-**[Download discord-translator-1.8.3.zip](https://github.com/MrC2333/discord-web-translator/releases/download/v1.8.3/discord-translator-1.8.3.zip)** · [Installation](#installation) · [Providers](#providers) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
+**[Download discord-translator-1.8.4.zip](https://github.com/MrC2333/discord-web-translator/releases/download/v1.8.4/discord-translator-1.8.4.zip)** · [Installation](#installation) · [Providers](#providers) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
 ![Layout example with a short inline reply and a longer translation on the next line](docs/translation-layout.svg)
 
-> **New in v1.8.3**　Click the avatar and open **View** to choose Auto, Inline or Below. The panel follows the site theme. You can turn off the frosted glass effect. Changing placement reuses the translations already on screen.
+> **New in v1.8.4**　Faster batch scheduling and less scanning in long chats. Fixes stale translations after edits, missed live chat messages and failed manual retries. Includes site themes, frosted glass and inline translations.
 
 ## Installation
 

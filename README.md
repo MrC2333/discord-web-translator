@@ -2,18 +2,18 @@
 
 **简体中文** ｜ [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-1.8.3-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.4-blue.svg)](CHANGELOG.md)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5865F2.svg)](manifest.json)
-[![Tests](https://img.shields.io/badge/tests-178%20passed-brightgreen.svg)](https://github.com/MrC2333/discord-web-translator/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-201%20passed-brightgreen.svg)](https://github.com/MrC2333/discord-web-translator/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 在 **Discord、Telegram Web、Fluxer、Twitch 和 YouTube** 里直接读译文。短句跟在原文后，长句另起一行。想自己试着读，点一下「译」就能收起答案。
 
-**[下载 discord-translator-1.8.3.zip](https://github.com/MrC2333/discord-web-translator/releases/download/v1.8.3/discord-translator-1.8.3.zip)** · [安装与更新](#安装与更新) · [翻译源](#翻译源) · [常见问题](#常见问题) · [更新日志](CHANGELOG.md)
+**[下载 discord-translator-1.8.4.zip](https://github.com/MrC2333/discord-web-translator/releases/download/v1.8.4/discord-translator-1.8.4.zip)** · [安装与更新](#安装与更新) · [翻译源](#翻译源) · [常见问题](#常见问题) · [更新日志](CHANGELOG.md)
 
 ![自动排版示意，Ready 旁边显示短译文，较长的消息在下一行显示译文](docs/translation-layout.svg)
 
-> **v1.8.3**　点网页角落的角色头像，打开「外观」。在这里切换译文位置，或关闭毛玻璃面板。面板会跟随网页切换深浅色，改排版不需要重新请求翻译。
+> **v1.8.4**　优化翻译队列与长列表扫描，修复编辑后旧译文、直播漏译和手动重试失效。保留五站点主题联动、毛玻璃面板与行内译文。
 
 ## 安装与更新
 
