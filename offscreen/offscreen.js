@@ -22,7 +22,7 @@ let source = null;
 let node = null;
 let seg = null;
 let tabId = 0;
-let inflight = 0;
+let session = null; // 每轮采集独立计数，旧的识别回包不能占用或释放新一轮的名额
 
 function log() {
   // offscreen 的 console 在扩展的 Service Worker 检查器里能看到，排查时有用
@@ -34,8 +34,12 @@ function log() {
 }
 
 async function stop() {
+  session = null;
   try {
-    if (node) node.disconnect();
+    if (node) {
+      node.onaudioprocess = null;
+      node.disconnect();
+    }
   } catch {
     /* ignore */
   }
@@ -49,53 +53,40 @@ async function stop() {
   } catch {
     /* ignore */
   }
-  try {
-    if (ctx && ctx.state !== 'closed') await ctx.close();
-  } catch {
-    /* ignore */
-  }
+  const oldCtx = ctx;
   ctx = null;
   stream = null;
   source = null;
   node = null;
   seg = null;
   tabId = 0;
-  inflight = 0;
+  try {
+    if (oldCtx && oldCtx.state !== 'closed') await oldCtx.close();
+  } catch {
+    /* ignore */
+  }
 }
 
 async function sendChunk(samples) {
   if (!samples || !samples.length) return;
-  if (inflight >= MAX_INFLIGHT) return; // 后台还没消化完，丢掉这段
-  inflight++;
+  const current = session;
+  if (!current || current.inflight >= MAX_INFLIGHT) return;
+  current.inflight++;
+  const seq = ++current.seq;
   const target = tabId;
   try {
     const wav = lib.encodeWav(samples, SAMPLE_RATE);
     const b64 = lib.toBase64(wav);
-    const res = await new Promise((resolve) => {
-      chrome.runtime.sendMessage({ type: 'asr', b64 }, (r) => {
-        if (chrome.runtime.lastError) {
-          resolve({ ok: false, error: chrome.runtime.lastError.message });
-          return;
-        }
-        resolve(r || { ok: false, error: '后台无响应' });
-      });
-    });
+    const res = await chrome.runtime.sendMessage({ type: 'asr', b64 });
     if (!res || !res.ok || !res.text) return;
-    // 把识别出的文字回传给发起采集的那个标签页
-    if (target) {
-      try {
-        chrome.tabs.sendMessage(target, { type: 'dxt-speech-text', text: res.text }, () => {
-          // 标签页可能已经关了，吞掉错误即可
-          void chrome.runtime.lastError;
-        });
-      } catch {
-        /* ignore */
-      }
-    }
+    if (current !== session || seq <= current.delivered || !target) return;
+    current.delivered = seq;
+    // 离屏文档只能使用 runtime。交给后台转发到目标页，避免字幕重复出现在 iframe。
+    await chrome.runtime.sendMessage({ type: 'dxt-speech-text', tabId: target, text: res.text });
   } catch (e) {
     log('sendChunk failed', String((e && e.message) || e));
   } finally {
-    inflight--;
+    current.inflight--;
   }
 }
 
@@ -136,7 +127,15 @@ async function start({ streamId, tabId: tid }) {
     source.connect(node);
     node.connect(ctx.destination);
 
+    const current = session = { inflight: 0, seq: 0, delivered: 0 };
+    for (const track of stream.getTracks()) {
+      track.addEventListener('ended', () => {
+        if (current === session) void stop();
+      }, { once: true });
+      if (track.readyState === 'ended') throw new Error('标签页音频已结束');
+    }
     node.onaudioprocess = (ev) => {
+      if (current !== session) return;
       const buf = ev.inputBuffer.getChannelData(0);
       const done = seg.push(new Float32Array(buf), lib.rmsOf(buf), frameMs);
       if (done) sendChunk(done);
@@ -158,11 +157,15 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     return true;
   }
   if (msg.type === 'offscreen-tab-audio-stop') {
+    if (msg.tabId && tabId && msg.tabId !== tabId) {
+      respond({ ok: true, skipped: true });
+      return;
+    }
     stop().then(() => respond({ ok: true }));
     return true;
   }
   if (msg.type === 'offscreen-tab-audio-state') {
-    respond({ ok: true, active: !!ctx, tabId });
+    respond({ ok: true, active: !!session, tabId });
     return true;
   }
 });

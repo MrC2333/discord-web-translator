@@ -211,6 +211,23 @@ class CDP {
     );
     record(!!(ping && ping.version), '商店包 Service Worker 响应', JSON.stringify(ping));
 
+    // 真正创建离屏文档并读回状态。只检查脚本和通信，不申请媒体流，也不上传音频。
+    const audio = await cdp.eval(
+      `(async () => {
+        try {
+          await chrome.offscreen.createDocument({
+            url: 'offscreen/offscreen.html', reasons: ['USER_MEDIA'], justification: '测试离屏音频模块加载',
+          });
+          try {
+            return await chrome.runtime.sendMessage({ type: 'offscreen-tab-audio-state' });
+          } finally {
+            await chrome.offscreen.closeDocument();
+          }
+        } catch (e) { return { err: e.message }; }
+      })()`
+    );
+    record(audio?.ok && audio.active === false, '商店包离屏音频模块可加载且默认未采集', JSON.stringify(audio));
+
     const perms = await cdp.eval(
       `(async () => {
         try { return await chrome.permissions.getAll(); } catch (e) { return { err: e.message }; }

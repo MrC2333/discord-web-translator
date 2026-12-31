@@ -159,4 +159,18 @@ const ok = (name) => {
   ok('全程静音不出句');
 }
 
+// 每次停顿都短于 silenceMs，片段仍须在累计时长达到 maxMs 时切开。
+{
+  const seg = A.createSegmenter({ silenceMs: 700, maxMs: 3000, minMs: 1200 });
+  const frame = new Float32Array(1600);
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < 30; i++) {
+      const out = seg.push(frame, i % 2 === 0 ? 0.5 : 0, 100);
+      if (i < 29) assert.strictEqual(out, null);
+      else assert.strictEqual(out?.length, 30 * frame.length);
+    }
+  }
+  ok('短停顿计入片段总时长，切句后计时复位');
+}
+
 console.log(`\n全部通过：${passed} 项`);

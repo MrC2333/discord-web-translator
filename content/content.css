@@ -426,8 +426,18 @@
 }
 
 /* 让承载译文的容器允许换行（Discord 频道行默认 nowrap） */
-.dxt-channel-host {
+.dxt-channel-host:has(> .dxt-channel-trans) {
   flex-wrap: wrap !important;
+}
+
+/* 仅在译文存在时改变 Fluxer 的行布局，关闭后保留站点自己的内联样式。 */
+.dxt-fluxer-channel-host:has(> .dxt-channel-trans) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
 }
 
 .dxt-channel-trans.dxt-light,

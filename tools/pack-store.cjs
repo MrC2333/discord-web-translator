@@ -32,6 +32,7 @@ const INCLUDE = [
   'manifest.json',
   'background',
   'content',
+  'offscreen',
   'popup',
   'options',
   'shared',
@@ -205,6 +206,11 @@ if (storeManifest.action?.default_popup) {
   check(have.has(storeManifest.action.default_popup), '缺少 popup');
 }
 if (storeManifest.options_page) check(have.has(storeManifest.options_page), '缺少 options 页');
+if (storeManifest.permissions.includes('offscreen')) {
+  for (const f of ['offscreen/offscreen.html', 'offscreen/offscreen.js', 'shared/audio.js']) {
+    check(have.has(f), `标签页音频采集缺少文件 ${f}`);
+  }
+}
 
 // 远程代码：MV3 商店明确禁止
 for (const e of entries) {

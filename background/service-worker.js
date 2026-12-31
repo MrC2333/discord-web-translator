@@ -105,14 +105,9 @@ function limited(provider, task) {
   return acquireToken(bucketOf(provider)).then(task);
 }
 
-async function fetchWithTimeout(url, options = {}, ms = 20000) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), ms);
-  try {
-    return await fetch(url, { ...options, signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+function fetchWithTimeout(url, options = {}, ms = 20000) {
+  // fetch 收到响应头就会返回，超时信号必须继续覆盖后续 text()/json() 的读取。
+  return fetch(url, { ...options, signal: AbortSignal.timeout(ms) });
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,15 +263,17 @@ function cacheKeyFor(target, text) {
 /* ------------------------------------------------------------------ */
 
 function splitText(text, max = 1500) {
+  max = Math.max(2, max); // 一对 UTF-16 代理项至少占两个码元
   if (text.length <= max) return [text];
   const chunks = [];
   let rest = text;
   while (rest.length > max) {
-    let cut = rest.lastIndexOf('\n', max);
-    if (cut < max * 0.5) cut = Math.max(rest.lastIndexOf('. ', max), rest.lastIndexOf('。', max));
+    let cut = rest.lastIndexOf('\n', max - 1) + 1;
+    if (cut < max * 0.5) cut = Math.max(rest.lastIndexOf('. ', max - 1), rest.lastIndexOf('。', max - 1)) + 1;
     if (cut < max * 0.5) cut = max;
-    chunks.push(rest.slice(0, cut + 1));
-    rest = rest.slice(cut + 1);
+    if (rest.codePointAt(cut - 1) > 0xffff) cut--;
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
   }
   if (rest) chunks.push(rest);
   return chunks;
@@ -421,7 +418,8 @@ async function googleTranslate(text, target, settings) {
         lastErr = e;
         // 网络层失败（被墙/DNS/TLS）换参数也没用，直接失败，避免多等一轮
         const netErr =
-          (e && e.name === 'AbortError') || /Failed to fetch|NetworkError|Load failed/i.test(String((e && e.message) || ''));
+          e?.name === 'AbortError' || e?.name === 'TimeoutError' ||
+          /Failed to fetch|NetworkError|Load failed/i.test(String(e?.message || ''));
         if (netErr) break;
       }
     }
@@ -470,7 +468,7 @@ async function bingTranslate(text, target) {
       return { text: translation.text, lang: (item.detectedLanguage || {}).language || '' };
     } catch (e) {
       lastErr = e;
-      if (e && e.name === 'AbortError') break;
+      if (e?.name === 'AbortError' || e?.name === 'TimeoutError') break;
       if (!e.retryable || attempt === 2) break;
       await sleep(400);
     }
@@ -634,9 +632,17 @@ async function tencentTranslate(text, target, settings) {
 /* 翻译源：MyMemory（免费，限每日额度）                                 */
 /* ------------------------------------------------------------------ */
 
+// q 参数按 UTF-8 字节计数，见 https://mymemory.translated.net/doc/spec.php
+const MYMEMORY_MAX_BYTES = 500;
+const utf8 = new TextEncoder();
+
 async function myMemoryTranslate(text, target) {
+  // 先判断再取令牌，超限时自动模式能直接换源，避免只翻译前半段。
+  if (utf8.encode(text).length > MYMEMORY_MAX_BYTES) {
+    throw new Error('MyMemory 不支持超过 500 个 UTF-8 字节的文本，请缩短消息或切换翻译源');
+  }
   const src = guessSourceLang(text);
-  const q = encodeURIComponent(text.slice(0, 1900));
+  const q = encodeURIComponent(text);
   const langpair = `${src}|${target}`;
   const res = await limited('mymemory', () =>
     fetchWithTimeout(
@@ -648,8 +654,11 @@ async function myMemoryTranslate(text, target) {
   if (!res.ok) throw new Error('MyMemory HTTP ' + res.status);
   const data = await res.json();
   const t = data && data.responseData && data.responseData.translatedText;
-  if (typeof t !== 'string' || !t.trim()) throw new Error('MyMemory 返回为空');
   if (/MYMEMORY WARNING/i.test(t)) throw new Error('MyMemory 今日免费额度已用完');
+  if (data?.responseStatus != null && Number(data.responseStatus) !== 200) {
+    throw new Error('MyMemory 接口错误 ' + data.responseStatus);
+  }
+  if (typeof t !== 'string' || !t.trim()) throw new Error('MyMemory 返回为空');
   return { text: t, lang: src };
 }
 
@@ -967,7 +976,7 @@ function planProviders(target, provider, settings) {
     // 它们是非官方接口，可能被墙或不稳定，让自动模式默认去试只会拖慢每条消息。
     const extraReady = [
       ['deeplx', !!(settings && String(settings.deeplxUrl || '').trim())],
-      ['yandex', !!(settings && settings.yandexKey && String(settings.yandexKey).trim())],
+      ['yandex', !!(String(settings?.yandexKey || '').trim() && String(settings?.yandexFolder || '').trim())],
       ['azure', !!(settings && settings.azureKey && String(settings.azureKey).trim())],
       ['cloudflare', !!(settings && settings.cfAccount && settings.cfToken)],
       ['googlecloud', !!(settings && settings.gcloudKey && String(settings.gcloudKey).trim())],
@@ -1027,6 +1036,7 @@ async function translateText(text, target, provider, settings) {
   for (const p of list) {
     try {
       const r = await runProvider(p, text, target, settings);
+      if (typeof r?.text !== 'string' || !r.text.trim()) throw new Error('返回为空或格式错误');
       markProviderSuccess(p);
       // 一些源对俚语/缩写会原样返回（如 thank u → thank u）：
       // 一般继续试下一个源；但极短的消息（ok / gg / lol / +1）换源结果也一样，
@@ -1074,8 +1084,10 @@ const BATCH_TOTAL_CHARS = 3000;
 // 标记拼接用；翻译器一般会保留方括号数字
 const BATCH_MARK_RE = /\[\[\s*(\d+)\s*\]\]/g;
 
+const batchMarker = (i) => `[[${i + 1}]] `;
+
 function joinWithMarkers(texts) {
-  return texts.map((t, i) => `[[${i + 1}]] ${t}`).join('\n');
+  return texts.map((t, i) => batchMarker(i) + t).join('\n');
 }
 
 /** 按 [[n]] 标记切分，数量或序号对不上就返回 null（调用方回退逐条） */
@@ -1100,22 +1112,31 @@ function splitByMarkers(out, count) {
 }
 
 /** 按总长度把索引切成若干组，避免一次请求太大 */
-function chunkIndexes(texts, maxTotal) {
+function chunkIndexes(texts, maxTotal, cost = (text) => text.length + 12) {
   const out = [];
   let cur = [];
   let len = 0;
   for (let i = 0; i < texts.length; i++) {
-    const l = String(texts[i] || '').length + 12;
+    const text = String(texts[i] || '');
+    let l = cost(text, cur.length);
     if (cur.length && len + l > maxTotal) {
       out.push(cur);
       cur = [];
       len = 0;
+      l = cost(text, 0);
     }
     cur.push(i);
     len += l;
   }
   if (cur.length) out.push(cur);
   return out;
+}
+
+function providerChunks(texts, provider) {
+  if (provider !== 'mymemory') return chunkIndexes(texts, BATCH_TOTAL_CHARS);
+  // 标记、空格和分隔换行都是 ASCII。单独成块的条目由单条翻译直接发送，不附带标记。
+  return chunkIndexes(texts, MYMEMORY_MAX_BYTES,
+    (text, i) => utf8.encode(text).length + batchMarker(i).length + (i ? 1 : 0));
 }
 
 /** DeepL：/v2/translate 支持重复 text 参数，一次最多 50 条 */
@@ -1143,7 +1164,7 @@ async function deeplTranslateBatch(texts, target, settings) {
   const list = (data && data.translations) || [];
   if (list.length !== texts.length) throw new Error('DeepL 批量返回条数不符');
   return {
-    texts: list.map((x) => String(x.text || '').trim()),
+    texts: list.map((x) => typeof x?.text === 'string' ? x.text.trim() : ''),
     lang: (list[0] && list[0].detected_source_language) || '',
   };
 }
@@ -1231,6 +1252,10 @@ async function hunyuanTranslateBatch(texts, target, settings) {
 
 /** 按源的能力选择批量方式，返回 { texts, lang } */
 async function runProviderBatch(p, texts, target, settings) {
+  if (p === 'mymemory' && texts.length === 1) {
+    const r = await myMemoryTranslate(texts[0], target);
+    return { texts: [r.text], lang: r.lang };
+  }
   if (p === 'deepl') return await deeplTranslateBatch(texts, target, settings);
   if (p === 'llm') return await llmTranslateBatch(texts, target, settings);
   if (p === 'hunyuan') return await hunyuanTranslateBatch(texts, target, settings);
@@ -1250,7 +1275,8 @@ async function translateTextBatch(texts, target, provider, settings) {
     try {
       const parts = [];
       let lang = '';
-      for (const idxs of chunkIndexes(texts, BATCH_TOTAL_CHARS)) {
+      // 自动模式也要遵守当前实际候选源的字节上限。
+      for (const idxs of providerChunks(texts, p)) {
         const sub = idxs.map((i) => texts[i]);
         const r = await runProviderBatch(p, sub, target, settings);
         idxs.forEach((i, k) => {
@@ -1306,9 +1332,9 @@ async function translateCached(texts, target, provider, settings) {
     let resolve;
     const promise = new Promise((done) => { resolve = done; });
     pending.set(id, promise);
-    fresh.push({ text, finish(result) {
+    fresh.push({ text, finish(result, attempted = true) {
       if (pending.get(id) === promise) pending.delete(id);
-      if (!result.ok && !result.retrySingle && store === cache) {
+      if (attempted && !result.ok && !result.retrySingle && store === cache) {
         failures.set(id, { at: Date.now(), result });
         if (failures.size > CACHE_MAX) failures.delete(failures.keys().next().value);
       }
@@ -1321,18 +1347,35 @@ async function translateCached(texts, target, provider, settings) {
     return promise;
   });
 
+  // 同批同源的鉴权、限流或额度错误不会靠拆包恢复。未发送的项只结清等待者，
+  // 不写入失败缓存，避免阻止下一次独立请求。自动模式仍可在后续块换源。
+  let blocked = null;
+  function failure(err, retrySingle = false) {
+    const error = String(err?.message || err);
+    if (provider !== 'auto' && ['auth', 'rate', 'quota'].includes(classifyError(err))) {
+      blocked = { ok: false, error, retrySingle: false };
+      return blocked;
+    }
+    return { ok: false, error, retrySingle };
+  }
+
   async function single(job) {
+    if (blocked) return job.finish(blocked, false);
     try {
       const r = await translateText(job.text, target, provider, settings);
       job.finish({ ok: true, text: r.text, lang: r.lang || '', provider: r.provider || provider });
     } catch (e) {
-      job.finish({ ok: false, error: String(e?.message || e) });
+      job.finish(failure(e));
     }
   }
 
   // 每块完成后立即提交，后续块失败不会重复计费已成功的部分。
-  for (const indexes of chunkIndexes(fresh.map((j) => j.text), BATCH_TOTAL_CHARS)) {
+  for (const indexes of providerChunks(fresh.map((j) => j.text), provider)) {
     const jobs = indexes.map((i) => fresh[i]);
+    if (blocked) {
+      for (const job of jobs) job.finish(blocked, false);
+      continue;
+    }
     if (jobs.length === 1) {
       await single(jobs[0]);
       continue;
@@ -1341,9 +1384,8 @@ async function translateCached(texts, target, provider, settings) {
     try {
       batch = await translateTextBatch(jobs.map((j) => j.text), target, provider, settings);
     } catch (e) {
-      // 限流、额度和鉴权错误不会因拆成单条而恢复。
-      const retrySingle = provider === 'auto' || !['auth', 'rate', 'quota'].includes(classifyError(e));
-      for (const job of jobs) job.finish({ ok: false, retrySingle, error: String(e?.message || e) });
+      const result = failure(e, true);
+      for (const job of jobs) job.finish(result);
       continue;
     }
     for (const [i, job] of jobs.entries()) {
@@ -1366,11 +1408,26 @@ async function translateCached(texts, target, provider, settings) {
 
 const OFFSCREEN_PATH = 'offscreen/offscreen.html';
 let offscreenCreating = null;
+let audioTransition = Promise.resolve();
+
+// 所有标签共用一个离屏文档。启停串行执行，防止旧的 stop 关掉刚启动的采集。
+function changeTabAudio(operation) {
+  const next = audioTransition.then(operation);
+  audioTransition = next.catch(() => {});
+  return next;
+}
 
 async function hasOffscreen() {
   try {
     if (chrome.offscreen && typeof chrome.offscreen.hasDocument === 'function') {
       return await chrome.offscreen.hasDocument();
+    }
+    if (chrome.runtime.getContexts) {
+      const docs = await chrome.runtime.getContexts({
+        contextTypes: ['OFFSCREEN_DOCUMENT'],
+        documentUrls: [chrome.runtime.getURL(OFFSCREEN_PATH)],
+      });
+      return docs.length > 0;
     }
   } catch {
     /* ignore */
@@ -1438,9 +1495,10 @@ async function handleTabAudioStart(tabId) {
   }
 }
 
-async function handleTabAudioStop() {
+async function handleTabAudioStop(tabId) {
   try {
-    await chrome.runtime.sendMessage({ type: 'offscreen-tab-audio-stop' });
+    const result = await chrome.runtime.sendMessage({ type: 'offscreen-tab-audio-stop', tabId });
+    if (result?.skipped) return result;
   } catch {
     /* 离屏文档可能已经不在了 */
   }
@@ -1540,6 +1598,15 @@ async function handleTranslate(msg) {
   }
   const target = msg.target || settings.target;
   const provider = msg.provider || settings.provider;
+  // “测试翻译源”必须用当前配置真实发起一次请求，不读写聊天缓存，也不复用在途请求。
+  if (msg.bypassCache === true) {
+    try {
+      const r = await translateText(text, target, provider, settings);
+      return { ok: true, text: r.text, lang: r.lang || '', provider: r.provider };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  }
   const response = await translateCached([text], target, provider, settings);
   const result = response.results[0];
   // 单条请求可能正在等待另一标签页中未能切分的批次。
@@ -1785,16 +1852,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'tab-audio-start') {
     const tabId = (sender && sender.tab && sender.tab.id) || msg.tabId;
-    handleTabAudioStart(tabId)
+    changeTabAudio(() => handleTabAudioStart(tabId))
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
+  }
+  if (msg.type === 'dxt-speech-text') {
+    if (sender?.url !== chrome.runtime.getURL(OFFSCREEN_PATH) || !Number.isInteger(msg.tabId) || msg.tabId <= 0 ||
+        typeof msg.text !== 'string' || !msg.text.trim()) return;
+    chrome.tabs.sendMessage(msg.tabId, { type: 'dxt-speech-text', text: msg.text }, { frameId: 0 })
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false, error: '标签页已关闭或内容脚本未就绪' }));
     return true;
   }
   if (msg.type === 'tab-audio-state') {
     (async () => {
       try {
+        await audioTransition;
         const r = await chrome.runtime.sendMessage({ type: 'offscreen-tab-audio-state' });
-        sendResponse(r || { ok: true, active: false });
+        const elsewhere = !!(r?.active && sender?.tab && r.tabId !== sender.tab.id);
+        sendResponse(elsewhere ? { ok: true, active: false, elsewhere: true } : r || { ok: true, active: false });
       } catch {
         sendResponse({ ok: true, active: false });
       }
@@ -1802,7 +1879,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg.type === 'tab-audio-stop') {
-    handleTabAudioStop()
+    changeTabAudio(() => handleTabAudioStop(sender?.tab?.id))
       .then(sendResponse)
       .catch(() => sendResponse({ ok: true }));
     return true;

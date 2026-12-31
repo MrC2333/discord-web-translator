@@ -124,10 +124,11 @@ async function applyForm() {
   const s = readForm();
   const okLlm = await ensureHostPermission(s.llmBase);
   const okLibre = s.libreUrl ? await ensureHostPermission(s.libreUrl) : true;
+  const okDeeplx = s.deeplxUrl ? await ensureHostPermission(s.deeplxUrl) : true;
   const okGoogle = s.googleUrl ? await ensureHostPermission(s.googleUrl) : true;
   // 语音识别接口多半是自建服务（localhost / 局域网），同样需要单独授权
   const okAsr = s.asrBase ? await ensureHostPermission(s.asrBase) : true;
-  if ((!okLlm && s.provider === 'llm') || (!okLibre && s.libreUrl) || (!okGoogle && s.googleUrl)) {
+  if ((!okLlm && s.provider === 'llm') || !okLibre || !okDeeplx || !okGoogle) {
     setSaveHint('未授予访问该接口地址的权限，对应翻译源可能失败。', 'err');
   }
   if (!okAsr) {
@@ -166,18 +167,40 @@ async function updateCacheInfo() {
   }
 }
 
+async function testBuiltin(text, target) {
+  if (typeof Translator === 'undefined') throw new Error('此页面无法使用内置翻译，请在聊天页面的扩展面板测试');
+  const pair = {
+    sourceLanguage: target === 'en' ? 'zh' : 'en',
+    targetLanguage: target === 'zh-TW' ? 'zh-Hant' : target.split('-')[0],
+  };
+  const state = await Translator.availability(pair);
+  if (state !== 'available') {
+    throw new Error(state === 'unavailable' ? '内置翻译不支持该语言对' : '请先在聊天页面下载内置翻译语言包');
+  }
+  const translator = await Translator.create(pair);
+  try {
+    return { ok: true, text: await translator.translate(text), provider: 'builtin' };
+  } finally {
+    translator.destroy?.();
+  }
+}
+
 async function testProvider() {
   const btn = $('testBtn');
   btn.disabled = true;
   setResult($('testResult'), '测试中…');
   try {
     const s = await applyForm();
-    const res = await chrome.runtime.sendMessage({
-      type: 'translate',
-      text: 'Hello, welcome to Discord! This is a translation test.',
-      provider: s.provider,
-      target: s.target,
-    });
+    const text = s.target === 'en' ? '你好，欢迎使用翻译器！' : 'Hello, welcome to Discord! This is a translation test.';
+    const res = s.provider === 'builtin'
+      ? await testBuiltin(text, s.target)
+      : await chrome.runtime.sendMessage({
+          type: 'translate',
+          bypassCache: true,
+          text,
+          provider: s.provider,
+          target: s.target,
+        });
     if (res && res.ok) {
       setResult($('testResult'), '✓ ' + res.text + '（来源：' + (res.provider || s.provider) + '）', 'ok');
     } else {

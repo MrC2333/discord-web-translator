@@ -32,6 +32,9 @@
   // Telegram Web：K（web.telegram.org/k）与 A（web.telegram.org/a）
   const TG_K_ROW = '.bubble[data-mid]:not(.is-date)';
   const TG_A_ROW = '[data-message-id]';
+  const TG_K_CONTENT = TG_K_ROW + ' .bubble-content .message:not(.no-text), ' +
+    TG_K_ROW + ' .bubble-content .caption:not(.no-text)';
+  const TG_A_CONTENT = TG_A_ROW + ' .message-content:not(.no-text)';
   // Fluxer（fluxer.app / fluxer.com）：React + data-flx 标记
   const FLUXER_ROW = '[data-flx-message-id]';
   const FLUXER_CONTENT =
@@ -70,6 +73,8 @@
   // 结构兜底时排除这些：作者名、计数、时间、按钮、图标
   const FLUXER_POST_SKIP =
     '[data-flx*="author"], [data-flx*="username"], [data-flx*="footer"], [data-flx*="timestamp"], time, button, a, svg, img';
+  const FLUXER_SCAN_SEL = [FLUXER_ROW, FLUXER_CONTENT, FLUXER_QUOTE, FLUXER_POST_CARD,
+    FLUXER_CHANNEL_LABEL, FLUXER_SIDEBAR].join(', ');
   // Twitch 直播弹幕：React + data-a-target 标记。
   // 一条弹幕的正文会被拆成多个 span（表情图把文本切开），要按行收集后合并再翻。
   const TWITCH_ROW = '[data-a-target="chat-line-message"]';
@@ -320,6 +325,7 @@
   let batchDue = 0;
   let batchTimer = null;
   let batchInflight = 0;
+  const activeBatches = new Set();
   // 调试开关：storage.local 里设 dxt_no_batch=true 可退回逐条模式，
   // 用于性能对比（tools/bench-batch.cjs）和排查批量相关问题。
   let noBatch = false;
@@ -345,6 +351,10 @@
   function drainQueue(reason) {
     inflight.clear();
     for (const [key, hit] of cache) if (!hit.ok) cache.delete(key);
+    // 后台已经收到的请求无法撤回；立即结束本页的等待，让新设置可以发起翻译。
+    for (const cancel of activeBatches) cancel(reason);
+    activeBatches.clear();
+    batchInflight = 0;
     while (QUEUE_HI.length) QUEUE_HI.shift().resolve({ ok: false, error: reason });
     while (QUEUE_LO.length) QUEUE_LO.shift().resolve({ ok: false, error: reason });
     clearTimeout(batchTimer);
@@ -377,16 +387,30 @@
       jobs.push(nextJob());
     }
     if (!jobs.length) return;
+    const gen = generation;
     batchInflight++;
     runBatch(jobs)
       .catch(() => {
         for (const j of jobs) j.resolve({ ok: false, error: '批量翻译异常' });
       })
       .finally(() => {
+        if (gen !== generation) return;
         batchInflight--;
         pump();
       });
     pump();
+  }
+
+  async function timedBuiltin(text, target) {
+    let timer;
+    try {
+      const timeout = new Promise(resolve => {
+        timer = setTimeout(() => resolve({ ok: false, timedOut: true, error: '内置翻译超时' }), REQUEST_TIMEOUT_MS);
+      });
+      return await Promise.race([tryBuiltinOnly(text, target), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** 执行一批翻译：内置优先，其余按目标语言合并成一次网络请求 */
@@ -398,17 +422,12 @@
       settled.add(job);
       job.resolve(res);
     };
+    const cancel = error => {
+      for (const j of jobs) done(j, { ok: false, error });
+    };
+    activeBatches.add(cancel);
     try {
-      // 逐条模式（仅调试/对比用）：并发发单条请求，模拟改造前的行为
-      if (isNoBatch()) {
-        await Promise.all(
-          jobs.map(async (j) => {
-            done(j, await requestViaBackground(j.text, j.target || settings.target));
-          })
-        );
-        return;
-      }
-
+      // 调试逐条模式已由 batchLimit() 控制，同样要优先遵循内置离线设置。
       let netJobs = jobs;
 
       // 1) 内置翻译是本地调用，逐条更快，不参与合并
@@ -420,21 +439,10 @@
           if (!alive || gen !== generation) return;
           // 内置 API 偶尔一直不返回。超时后本批其余项走同一失败策略，
           // 避免逐条等满 20 秒，或让两个并发槽永久挂起。
-          let r = { ok: false, error: '内置翻译超时' };
-          if (!builtinTimedOut) {
-            let timer;
-            const timeout = new Promise(resolve => {
-              timer = setTimeout(() => {
-                builtinTimedOut = true;
-                resolve({ ok: false, error: '内置翻译超时' });
-              }, REQUEST_TIMEOUT_MS);
-            });
-            try {
-              r = await Promise.race([tryBuiltinOnly(j.text, j.target), timeout]);
-            } finally {
-              clearTimeout(timer);
-            }
-          }
+          const r = builtinTimedOut
+            ? { ok: false, error: '内置翻译超时' }
+            : await timedBuiltin(j.text, j.target);
+          if (r?.timedOut) builtinTimedOut = true;
           if (!alive || gen !== generation) return;
           if (r && r.ok) {
             done(j, r);
@@ -450,6 +458,8 @@
         }
       }
       if (!netJobs.length) return;
+      // 固定内置模式下，只有显式指定其他目标语言的外发文本能进入这里。
+      const provider = settings.provider === 'builtin' ? 'auto' : settings.provider;
 
       // 2) 按目标语言分组，同语言的合并成一次请求
       const groups = new Map();
@@ -462,13 +472,13 @@
       for (const [tgt, list] of groups) {
         if (!alive || gen !== generation) return;
         if (list.length === 1) {
-          done(list[0], await requestViaBackground(list[0].text, tgt));
+          done(list[0], await requestViaBackground(list[0].text, tgt, provider));
           continue;
         }
         const texts = list.map((j) => j.text);
         let res = null;
         try {
-          res = await requestBatchViaBackground(texts, tgt);
+          res = await requestBatchViaBackground(texts, tgt, provider);
         } catch {
           res = null;
         }
@@ -485,18 +495,19 @@
         async function retryNext() {
           while (retry.length && alive && gen === generation) {
             const j = retry.shift();
-            done(j, await requestViaBackground(j.text, tgt));
+            done(j, await requestViaBackground(j.text, tgt, provider));
           }
         }
         if (retry.length) await Promise.all([retryNext(), retryNext()]);
       }
     } finally {
-      for (const j of jobs) done(j, { ok: false, error: '翻译未完成' });
+      activeBatches.delete(cancel);
+      cancel('翻译未完成');
     }
   }
 
   /** 一次请求翻译多条（后台合并成 1~2 个 HTTP 请求） */
-  function requestBatchViaBackground(texts, target) {
+  function requestBatchViaBackground(texts, target, providerOverride) {
     return new Promise((resolve) => {
       let done = false;
       const finish = (v) => {
@@ -510,7 +521,7 @@
           {
             type: 'translate-batch',
             texts,
-            provider: settings.provider,
+            provider: providerOverride || settings.provider,
             target: target || settings.target,
           },
           (res) => {
@@ -684,6 +695,7 @@
   }
 
   function splitForBuiltin(text, max = 3000) {
+    max = Math.max(2, max);
     if (text.length <= max) return [text];
     const parts = [];
     let rest = text;
@@ -691,6 +703,7 @@
       let cut = rest.lastIndexOf('\n', max);
       if (cut < max * 0.5) cut = rest.lastIndexOf('. ', max);
       if (cut < max * 0.5) cut = max;
+      if (rest.codePointAt(cut - 1) > 0xffff) cut--; // 保留完整的 emoji / 扩展汉字
       parts.push(rest.slice(0, cut).trim());
       rest = rest.slice(cut).trim();
     }
@@ -816,8 +829,10 @@
   }
 
   async function translateAnywhere(text, target) {
+    const gen = generation;
     const tgtOverride = target && target !== settings.target ? target : '';
-    const builtin = await tryBuiltinOnly(text, target);
+    const builtin = await timedBuiltin(text, target);
+    if (!alive || gen !== generation) return { ok: false, error: '设置已更新' };
     if (builtin && builtin.ok) return builtin;
 
     if (settings.provider === 'builtin') {
@@ -1173,7 +1188,7 @@
    */
   function channelNameEl(item) {
     const candidates = Array.from(item.querySelectorAll(CHANNEL_NAME_SEL)).filter(
-      (el) => (el.textContent || '').trim()
+      (el) => (el.textContent || '').trim() && !el.closest(DISCORD_VOICE_MEMBER)
     );
     if (candidates.length) {
       // 取最深的那个（它才是真正显示名字的元素）
@@ -1191,7 +1206,7 @@
     for (const el of item.querySelectorAll('div, span')) {
       if (el.children.length !== 0) continue;
       if (!(el.textContent || '').trim()) continue;
-      if (el.closest && el.closest(DISCORD_VOICE_MEMBER)) continue;
+      if (el.closest && el.closest(DISCORD_VOICE_MEMBER + ', .' + CHANNEL_TRANS_CLS)) continue;
       return el;
     }
     return null;
@@ -1213,61 +1228,84 @@
     });
   }
 
-  async function processChannelItem(item, force = false) {
-    if (!alive || !item || !item.isConnected) return;
-    if (!force && (!settings.enabled || !settings.channelTranslate)) return;
-    const nameEl = channelNameEl(item);
-    if (!nameEl) return;
-    if (nameEl.querySelector('.' + CHANNEL_TRANS_CLS)) return;
-    if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
+  // 频道、引用、链接预览与帖子可被独立复用。记录节点归属和原文快照，
+  // 防止迟到的回包写进新内容，也不必每轮重新提取所有已处理过的正文。
+  const partRecords = new WeakMap();
 
-    // 已有译文就跳过（同一行只翻一次）
-    if (item.querySelector('.' + CHANNEL_TRANS_CLS)) {
-      item.dataset.dxtcState = 'done';
-      return;
-    }
-
-    const text = stripChannelTrans((nameEl.textContent || '').trim());
-    if (!text || countLetters(text) < 2) {
-      item.dataset.dxtcState = 'skip';
-      return;
-    }
-    if (settings.skipSameLang !== false && isSameLanguage(text)) {
-      item.dataset.dxtcState = 'skip';
-      return;
-    }
-
-    const gen = generation;
-    item.dataset.dxtcState = 'busy';
-    try {
-      const res = await requestTranslation(text, false);
-      if (!alive || gen !== generation || !item.isConnected || item.dataset.dxtcState !== 'busy') return;
-      // 并发下可能已有人写入，二次确认
-      if (item.querySelector('.' + CHANNEL_TRANS_CLS)) {
-        item.dataset.dxtcState = 'done';
+  async function translatePart(el, state, { anchor = el, scope = el, force, read, priority, minLetters, render }) {
+    if (!alive || !el.isConnected || (!force && !settings.enabled)) return;
+    const prev = partRecords.get(el);
+    const st = el.dataset[state];
+    if (prev && prev.gen === generation && prev.anchor === anchor && prev.scope === scope &&
+        prev.raw === anchor.textContent && st) {
+      if (st === 'fail') {
+        if (!force && Date.now() - prev.failedAt < FAIL_COOLDOWN_MS) return;
+      } else if (!prev.output || prev.output.isConnected) {
         return;
       }
-      if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
+    }
+    prev?.output?.remove();
+    const text = read();
+    const record = { gen: generation, anchor, scope, raw: anchor.textContent };
+    partRecords.set(el, record);
+    if (state === 'dxtcState') delete el.dataset.dxtcFailAt;
+    if (!text || countLetters(text) < minLetters || (settings.skipSameLang !== false && isSameLanguage(text))) {
+      el.dataset[state] = 'skip';
+      return;
+    }
+    el.dataset[state] = 'busy';
+    record.pending = true;
+    if (state === 'dxtState') el.dataset.dxtBusyAt = String(Date.now());
+    try {
+      const res = await requestTranslation(text, priority ?? isVisible(el));
+      if (partRecords.get(el) !== record || el.dataset[state] !== 'busy') return;
+      if (!alive || record.gen !== generation || !scope.isConnected || !anchor.isConnected ||
+          !scope.contains(anchor) || read() !== text) {
+        delete el.dataset[state];
+        if (state === 'dxtState') delete el.dataset.dxtBusyAt;
+        partRecords.delete(el);
+        return;
+      }
+      if (!res?.ok) throw new Error('翻译失败');
+      const translated = String(res.text || '').trim();
+      if (translated && !sameTextClient(translated, text)) {
+        record.output = render(text, translated, res.lang);
+      }
+      record.raw = anchor.textContent;
+      el.dataset[state] = 'done';
+    } catch {
+      if (partRecords.get(el) !== record || el.dataset[state] !== 'busy') return;
+      record.failedAt = Date.now();
+      el.dataset[state] = 'fail';
+      if (state === 'dxtcState') el.dataset.dxtcFailAt = String(record.failedAt);
+    } finally {
+      record.pending = false;
+      if (state === 'dxtState' && partRecords.get(el) === record) delete el.dataset.dxtBusyAt;
+    }
+  }
+
+  function translateChannel(item, label, force, fluxer) {
+    if (!item || !label || !settings.channelTranslate) return;
+    return translatePart(item, 'dxtcState', {
+      anchor: label, force, priority: false, minLetters: 2,
+      read: () => stripChannelTrans(fluxer ? fluxerChannelText(label) : label.textContent),
+      render(text, translated) {
         const span = document.createElement('div');
         span.className = CHANNEL_TRANS_CLS;
         if (isLightPage()) span.classList.add('dxt-light');
-        span.textContent = res.text;
+        span.textContent = translated;
         span.title = '频道名翻译';
-        // 插到名字节点的父容器末尾，让它独占一行显示在频道名正下方
-        const host = nameEl.parentElement || item;
-        host.classList.add('dxt-channel-host');
+        const host = label.parentElement || item;
+        host.classList.add(fluxer ? 'dxt-fluxer-channel-host' : 'dxt-channel-host');
         host.appendChild(span);
-        item.dataset.dxtcState = 'done';
-      } else {
-        // 请求没成功（被取消 / 超时 / 失败）→ 标成 fail，让轮询过一会儿重试。
-        // 以前这里也是 skip，而 skip 是终态，结果「保存设置后频道名永远翻不出来」。
-        item.dataset.dxtcState = 'fail';
-        item.dataset.dxtcFailAt = String(Date.now());
-      }
-    } catch {
-      item.dataset.dxtcState = 'fail';
-      item.dataset.dxtcFailAt = String(Date.now());
-    }
+        return span;
+      },
+    });
+  }
+
+  function processChannelItem(item, force = false) {
+    if (!item?.isConnected) return;
+    return translateChannel(item, channelNameEl(item), force, false);
   }
 
   function channelScan(force = false) {
@@ -1278,9 +1316,13 @@
 
   function clearChannelTranslations() {
     document.querySelectorAll('.' + CHANNEL_TRANS_CLS).forEach((n) => n.remove());
-    channelItems().forEach((item) => {
+    document.querySelectorAll('[data-dxtc-state]').forEach((item) => {
+      partRecords.delete(item);
       delete item.dataset.dxtcState;
+      delete item.dataset.dxtcFailAt;
     });
+    document.querySelectorAll('.dxt-channel-host, .dxt-fluxer-channel-host').forEach((host) =>
+      host.classList.remove('dxt-channel-host', 'dxt-fluxer-channel-host'));
   }
 
   /** 构造一个译文块（不插入），供 render 与帖子卡片共用 */
@@ -1468,6 +1510,10 @@
         next.classList.add('dxt-collapsed');
         next.querySelector('.dxt-badge').setAttribute('aria-expanded', 'false');
       }
+      if (old.classList.contains('dxt-post-trans') && old.previousElementSibling) {
+        const record = partRecords.get(old.previousElementSibling);
+        if (record?.output === old) record.output = next;
+      }
       old.replaceWith(next);
     });
   }
@@ -1575,6 +1621,7 @@
     span.title = '被引用消息的翻译';
     sources.set(span, source);
     contentEl.appendChild(span);
+    return span;
   }
 
   function findContent(li) {
@@ -1605,28 +1652,9 @@
     );
   }
 
-  /**
-   * Telegram 正文抽取：频道/群组消息会在气泡内渲染发送者名字，
-   * 这里把「位于正文之前、且与该行作者名相同」的前缀剥掉，
-   * 避免译文里出现 "Omokey VIStream will be..." 这种名字粘连。
-   */
+  // extractText 已按节点排除发送者。再按姓名删前缀会把 Ann 的 Announcement 截断。
   function extractTelegramText(el) {
-    let text = extractText(el);
-    if (!text) return text;
-
-    // extractText 已跳过作者节点，无需克隆整棵气泡再遍历一遍。
-    // 若名字只是正文开头的一段纯文本，仍按行内作者名剥离。
-    const row = el.closest(tgRowSelector());
-    if (row) {
-      const nameEl = row.querySelector(
-        '[class*="sender"], [class*="author"], [class*="peer-title"], [class*="channel-name"], [class*="user-name"], [class*="full-name"]'
-      );
-      const author = nameEl ? String(nameEl.textContent || '').trim() : '';
-      if (author && text.startsWith(author)) {
-        text = text.slice(author.length).trim();
-      }
-    }
-    return text;
+    return extractText(el);
   }
 
   function tgContents(row, includeEmpty = false) {
@@ -1644,9 +1672,8 @@
   function tgScan(force = false) {
     if (!alive) return;
     if (!force && !settings.enabled) return;
-    for (const row of tgRows()) {
-      for (const c of tgContents(row, true)) reconcileRow(c, force);
-    }
+    const sel = SITE === 'telegram-k' ? TG_K_CONTENT : TG_A_CONTENT;
+    scanRows(document.querySelectorAll(sel), force, reconcileRow);
   }
 
   let tgScanTimer = null;
@@ -1826,65 +1853,10 @@
     }, 2000);
   }
 
-  async function processFluxerChannel(label, force = false) {
-    if (!alive || !label || !label.isConnected) return;
-    if (!force && (!settings.enabled || !settings.channelTranslate)) return;
+  function processFluxerChannel(label, force = false) {
+    if (!label?.isConnected || isFluxerVoiceParticipant(label)) return;
     const item = label.closest(FLUXER_CHANNEL_CORE) || label.parentElement;
-    if (!item) return;
-    if (item.querySelector('.' + CHANNEL_TRANS_CLS)) return;
-    if (item.dataset.dxtcState === 'busy' || item.dataset.dxtcState === 'done') return;
-
-    // 参与者名字不是频道名，直接跳过
-    if (isFluxerVoiceParticipant(label)) {
-      item.dataset.dxtcState = 'skip';
-      return;
-    }
-    const text = stripChannelTrans(fluxerChannelText(label));
-    if (!text || countLetters(text) < 2) {
-      item.dataset.dxtcState = 'skip';
-      return;
-    }
-    if (settings.skipSameLang !== false && isSameLanguage(text)) {
-      item.dataset.dxtcState = 'skip';
-      return;
-    }
-
-    const gen = generation;
-    item.dataset.dxtcState = 'busy';
-    try {
-      const res = await requestTranslation(text, false);
-      if (!alive || gen !== generation || !item.isConnected || item.dataset.dxtcState !== 'busy') return;
-      if (item.querySelector('.' + CHANNEL_TRANS_CLS)) {
-        item.dataset.dxtcState = 'done';
-        return;
-      }
-      if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
-        const el = document.createElement('div');
-        el.className = CHANNEL_TRANS_CLS;
-        if (isLightPage()) el.classList.add('dxt-light');
-        el.textContent = res.text;
-        el.title = '频道名翻译';
-        // Fluxer 的频道行是横向 flex：必须把「名字 + 译文」包成纵向容器，
-        // 否则译文会和原文挤在同一行、看起来像把原文替换掉了。
-        const host = label.parentElement || item;
-        if (host.dataset.dxtChannelHost !== '1') {
-          host.dataset.dxtChannelHost = '1';
-          // 显式声明 display:flex —— 只设 flexDirection 在非 flex 容器上无效
-          host.style.display = 'flex';
-          host.style.flexDirection = 'column';
-          host.style.alignItems = 'flex-start';
-          host.style.justifyContent = 'center';
-          host.style.minWidth = '0';
-          host.style.overflow = 'hidden';
-        }
-        host.appendChild(el);
-        item.dataset.dxtcState = 'done';
-      } else {
-        item.dataset.dxtcState = 'skip';
-      }
-    } catch {
-      item.dataset.dxtcState = 'skip';
-    }
+    return translateChannel(item, label, force, true);
   }
 
   function fluxerChannelScan(force = false) {
@@ -1893,17 +1865,8 @@
     for (const label of fluxerChannelLabels()) processFluxerChannel(label, force);
   }
 
-  function clearFluxerChannelTranslations() {
-    fluxerChannelLabels().forEach((label) => {
-      const item =
-        label.closest(FLUXER_CHANNEL_CORE) || label.parentElement;
-      if (!item) return;
-      item.querySelectorAll('.' + CHANNEL_TRANS_CLS).forEach((n) => n.remove());
-      delete item.dataset.dxtcState;
-    });
-  }
-
-  /** 同一引用块只取一个节点：优先正文 span，其次预览按钮 */  function fluxerQuotes() {
+  /** 同一引用块只取一个节点：优先正文 span，其次预览按钮 */
+  function fluxerQuotes() {
     const all = Array.from(document.querySelectorAll(FLUXER_QUOTE));
     const byBox = new Map();
     for (const el of all) {
@@ -1935,14 +1898,9 @@
   function fluxerScan(force = false) {
     if (!alive) return;
     if (!force && !settings.enabled) return;
-    for (const c of fluxerContents()) reconcileRow(c, force);
+    scanRows(fluxerContents(), force, reconcileRow);
     // 引用预览（被引用消息正文）
-    for (const q of fluxerQuotes()) {
-      if (!q.querySelector('.' + QUOTE_TRANS_CLS) && q.dataset.dxtqState === 'done') {
-        delete q.dataset.dxtqState;
-      }
-      processFluxerQuote(q, force);
-    }
+    for (const q of fluxerQuotes()) processFluxerQuote(q, force);
     // 论坛 / 帖子列表（卡片式，不是消息行）
     fluxerPostScan(force);
     // 左侧频道列表（Fluxer 侧边栏登录后才渲染，用持续轮询兜住）
@@ -2043,6 +2001,12 @@
   let captionLastTranslated = '';
   // 上一句的译文。字幕没变化时直接复用它重新显示，不用再请求一次
   let captionLastResult = '';
+  // CC 和语音共享字幕条。按采集顺序判定新旧，不能让慢回包覆盖更新的一句。
+  let subtitleOrder = 0;
+  let subtitleDisplayed = 0;
+  let subtitleSource = '';
+  let captionRequest = 0;
+  let captionRetryAt = 0;
   let captionCcTried = false;
   let captionCcStartAt = 0;
   // 开启 CC 的重试状态：只点一次的话，播放器没准备好时点了也没用，
@@ -2108,7 +2072,8 @@
     return subtitleEl;
   }
 
-  function showSubtitle(original, translated) {
+  function showSubtitle(original, translated, source = 'cc') {
+    subtitleSource = source;
     const box = ensureSubtitleEl();
     const pos = subtitlePosition();
     box.style.left = pos.left + 'px';
@@ -2126,10 +2091,19 @@
   }
 
   function hideSubtitle() {
+    subtitleSource = '';
     clearTimeout(subtitleHideTimer);
     subtitleHideTimer = null;
     if (subtitleEl) subtitleEl.classList.remove('dxt-sub-visible');
     document.documentElement.classList.remove('dxt-sub-on');
+  }
+
+  function resetCaptionTranslation() {
+    captionRequest = 0;
+    captionRetryAt = 0;
+    captionLastTranslated = '';
+    captionLastResult = '';
+    if (subtitleSource === 'cc') hideSubtitle();
   }
 
   function removeSubtitle() {
@@ -2140,8 +2114,7 @@
       subtitleEl = null;
     }
     captionLastText = '';
-    captionLastTranslated = '';
-    captionLastResult = '';
+    resetCaptionTranslation();
     captionLastSeen = 0;
   }
 
@@ -2189,16 +2162,23 @@
     if (!text || text.length < SUBTITLE_MIN_LEN) return;
     if (!shouldTranslate(text)) return;
     const gen = generation;
+    const order = ++subtitleOrder;
+    captionRequest = order;
     let res = null;
     try {
       res = await requestTranslation(text, true);
     } catch {
+      /* 与网络错误相同，等待冷却后重试 */
+    }
+    if (!alive || gen !== generation || !settings.subtitleEnabled || captionRequest !== order) return;
+    if (!res?.ok) {
+      // 与后台失败缓存保持一致，避免视频暂停时每 300ms 重发。
+      captionRetryAt = Date.now() + 15000;
       return;
     }
-    if (!alive || gen !== generation) return;
-    if (!res || !res.ok) return;
     const translated = String(res.text || '').trim();
-    if (!translated || normalize(translated) === normalize(text)) return;
+    if (!translated || normalize(translated) === normalize(text) || order < subtitleDisplayed) return;
+    subtitleDisplayed = order;
     captionLastResult = translated;
     showSubtitle(text, translated);
   }
@@ -2216,7 +2196,7 @@
     const text = readCaptionText();
 
     if (!text) {
-      if (captionLastSeen && now - captionLastSeen > SUBTITLE_HIDE_MS) hideSubtitle();
+      if (captionLastSeen && now - captionLastSeen > SUBTITLE_HIDE_MS) resetCaptionTranslation();
       maybeEnableCC();
       return;
     }
@@ -2246,7 +2226,9 @@
     const impatient = now - captionChangeAt >= SUBTITLE_GROW_MS * 2 || text.length > 180;
     if (!settled && !ended && !impatient) return;
 
+    if (captionRetryAt && now >= captionRetryAt) resetCaptionTranslation();
     if (text === captionLastTranslated) {
+      if (!captionLastResult || subtitleSource === 'speech') return;
       // 字幕还在屏幕上、只是文字没变（直播里很常见：一句话停在那里，或主播停顿）。
       // 这里不能直接 return —— showSubtitle 设的自动收起计时器没人续期，
       // 字幕条会在 8 秒后自己消失，而播放器的 CC 还显示着（实测就是这样丢的）。
@@ -2260,6 +2242,7 @@
       return;
     }
 
+    resetCaptionTranslation();
     captionLastTranslated = text;
     translateCaption(text);
   }
@@ -2303,6 +2286,8 @@
   let speechSeg = null;
   let speechMedia = null;
   let speechSending = 0; // 正在识别的段数，避免堆积
+  let speechSession = 0;
+  let speechIntent = 0; // 关闭或切换采集模式时作废尚在等待权限、标签页状态的启动操作
 
   function audioLib() {
     return window.DXT_AUDIO || null;
@@ -2347,10 +2332,13 @@
 
   /** 只断开采集节点；音频图本身留着，下次开开关可以直接复用 */
   function detachSpeechNode() {
+    speechSession++;
+    if (subtitleSource === 'speech') hideSubtitle();
     try {
       if (speechNode) {
         speechNode.onaudioprocess = null;
         speechNode.disconnect();
+        speechSrc?.disconnect(speechNode); // 只移除采集分支，保留连接扬声器的分支
       }
     } catch {
       /* ignore */
@@ -2377,11 +2365,13 @@
   }
 
   async function stopSpeech() {
+    speechIntent++;
     clearTimeout(speechSilentTimer);
     speechSilentTimer = null;
-    await stopTabSpeech();
     detachSpeechNode();
+    const stopping = stopTabSpeech();
     speechMode = '';
+    await stopping;
     // 故意不关 speechCtx、也不断开 speechSrc：
     // 同一个媒体元素只能建一次 MediaElementSource，关掉 context 会让它彻底静音，
     // 而且下次开开关就无法再接管（只能退回 tabCapture）。留着音频图最稳。
@@ -2389,8 +2379,9 @@
 
   async function sendSpeechChunk(samples) {
     const lib = audioLib();
-    if (!lib || !samples || !samples.length) return;
+    if (!alive || !settings.speechEnabled || !lib || !samples || !samples.length) return;
     if (speechSending >= 2) return; // 后台还没消化完，丢掉这段，避免越积越多
+    const session = speechSession, order = ++subtitleOrder;
     speechSending++;
     try {
       const wav = lib.encodeWav(samples, SPEECH_RATE);
@@ -2417,7 +2408,7 @@
           finish({ ok: false, error: '扩展已更新，请刷新页面' });
         }
       });
-      if (!alive || !settings.speechEnabled) return; // 已关掉开关，丢弃迟到的结果
+      if (!alive || !settings.speechEnabled || session !== speechSession) return;
       asrStats.calls++;
       if (!res || !res.ok) {
         asrStats.fail++;
@@ -2437,33 +2428,39 @@
       asrStats.ok++;
       asrStats.lastText = String(res.text).slice(0, 60);
       asrWarned = false;
-      onSpeechText(res.text);
+      onSpeechText(res.text, order);
     } finally {
-      speechSending--;
+      // 旧会话的回包不能改变新会话的并发计数。
+      if (session === speechSession) speechSending--;
     }
   }
 
   /** 识别出的一句话：翻译后贴到字幕条（复用 CC 字幕那套渲染） */
-  async function onSpeechText(text) {
+  async function onSpeechText(text, order = ++subtitleOrder) {
+    if (!alive || !settings.speechEnabled || order < subtitleDisplayed) return;
     const t = String(text || '').trim();
     if (!t || t.length < 2) return;
     if (!shouldTranslate(t)) return;
-    const gen = generation;
+    const gen = generation, session = speechSession;
     let res = null;
     try {
       res = await requestTranslation(t, true);
     } catch {
       return;
     }
-    if (!alive || gen !== generation) return;
+    if (!alive || gen !== generation || session !== speechSession || !settings.speechEnabled || order < subtitleDisplayed) return;
     if (!res || !res.ok) return;
     const translated = String(res.text || '').trim();
     if (!translated || normalize(translated) === normalize(t)) return;
-    showSubtitle(t, translated);
+    subtitleDisplayed = order;
+    showSubtitle(t, translated, 'speech');
   }
 
   /** 兜底：让后台用 tabCapture 抓这个标签页的音频（页面内接管失败时用） */
   async function startTabSpeech() {
+    if (!alive || !settings.speechEnabled) return { ok: false, error: '采集已取消' };
+    const intent = speechIntent;
+    speechMode = 'starting-tab';
     const res = await new Promise((resolve) => {
       let done = false;
       const finish = (v) => {
@@ -2471,7 +2468,7 @@
         done = true;
         resolve(v);
       };
-      const timer = setTimeout(() => finish({ ok: false, error: '抓取标签页音频超时' }), 20000);
+      const timer = setTimeout(() => finish({ ok: false, timedOut: true, error: '抓取标签页音频超时' }), 20000);
       try {
         chrome.runtime.sendMessage({ type: 'tab-audio-start' }, (r) => {
           clearTimeout(timer);
@@ -2486,15 +2483,20 @@
         finish({ ok: false, error: '扩展已更新，请刷新页面' });
       }
     });
+    if (intent !== speechIntent || !alive || !settings.speechEnabled) {
+      return { ok: false, error: '采集已取消' };
+    }
     if (res && res.ok) {
       speechMode = 'tab';
       return { ok: true, mode: 'tab' };
     }
+    if (res?.timedOut) await stopTabSpeech();
+    else speechMode = '';
     return res || { ok: false, error: '抓取标签页音频失败' };
   }
 
   async function stopTabSpeech() {
-    if (speechMode !== 'tab') return;
+    if (speechMode !== 'tab' && speechMode !== 'starting-tab') return;
     speechMode = '';
     try {
       chrome.runtime.sendMessage({ type: 'tab-audio-stop' }, () => void chrome.runtime.lastError);
@@ -2503,13 +2505,41 @@
     }
   }
 
+  function adoptTabSpeech() {
+    if (speechMode === 'tab') return;
+    speechIntent++;
+    clearTimeout(speechSilentTimer);
+    detachSpeechNode();
+    speechMode = 'tab';
+  }
+
+  async function syncSpeechCapture() {
+    if (IN_FRAME || !alive || !settings.speechEnabled || speechMode === 'starting-tab') return;
+    const intent = ++speechIntent;
+    let state;
+    try {
+      state = await chrome.runtime.sendMessage({ type: 'tab-audio-state' });
+    } catch {
+      /* 后台尚未就绪时仍允许页面内采集 */
+    }
+    if (intent !== speechIntent || !alive || !settings.speechEnabled || state?.elsewhere) return;
+    if (state?.active) return adoptTabSpeech();
+    if (speechMode === 'tab') speechMode = '';
+    const res = await startSpeech();
+    if (intent === speechIntent && alive && settings.speechEnabled && res && !res.ok) toast('主播语音：' + res.error);
+  }
+
   async function startSpeech() {
     if (speechNode) return { ok: true }; // 已经在采了
+    const intent = speechIntent;
+    const cancelled = () => intent !== speechIntent || !alive || !settings.speechEnabled;
 
     // 语音识别接口多半在本机 / 局域网，需要单独授权；这里借用户的点击顺手要一次
     await refreshOriginPerm();
+    if (cancelled()) return;
     if (originPermState === false) {
       const ok = await ensureOriginPermission(settings.asrBase);
+      if (cancelled()) return;
       originPermState = ok;
       if (!ok) {
         toast('需要授权访问 ' + settings.asrBase + ' 才能做语音识别（可到设置页保存一次触发授权）');
@@ -2543,9 +2573,14 @@
         if (ctx.state === 'suspended') await ctx.resume();
       } else {
         await teardownSpeechContext(); // 换了元素：先把旧的收掉
+        if (cancelled()) return;
         const AC = window.AudioContext || window.webkitAudioContext;
         ctx = new AC({ sampleRate: SPEECH_RATE });
         if (ctx.state === 'suspended') await ctx.resume();
+        if (cancelled()) {
+          await ctx.close();
+          return;
+        }
         const src = ctx.createMediaElementSource(el);
         // 抓到的声音还要放回扬声器，否则用户会听不到（只在首次接管时接一次）
         src.connect(ctx.destination);
@@ -2553,6 +2588,7 @@
         speechSrc = src;
         speechMedia = el;
       }
+      if (cancelled()) return;
       const node = ctx.createScriptProcessor(SPEECH_FRAME, 1, 1);
       speechSrc.connect(node);
       node.connect(ctx.destination);
@@ -2567,7 +2603,7 @@
       speechPeakRms = 0;
       speechVoiced = 0;
       node.onaudioprocess = (ev) => {
-        if (!settings.speechEnabled) return;
+        if (!alive || !settings.speechEnabled || speechNode !== node) return;
         const buf = ev.inputBuffer.getChannelData(0);
         const rms = lib.rmsOf(buf);
         if (rms > speechPeakRms) speechPeakRms = rms;
@@ -2597,6 +2633,7 @@
       return { ok: true, mode: 'element' };
     } catch (e) {
       // 采集节点没接上：只断开采集，别把音频图也关掉（关掉可能让视频静音）
+      if (cancelled()) return;
       detachSpeechNode();
       if (!speechSrc) {
         await teardownSpeechContext();
@@ -2641,8 +2678,7 @@
     const out = [];
     const push = (el) => {
       if (!el || out.includes(el)) return;
-      if (el.closest(FLUXER_POST_SKIP)) return;
-      if (el.dataset.dxtPostDone === '1') return;
+      if (el.closest(FLUXER_POST_SKIP + ', .' + TRANS_CLS)) return;
       out.push(el);
     };
     card.querySelectorAll(FLUXER_POST_TITLE).forEach(push);
@@ -2671,86 +2707,43 @@
     return out;
   }
 
-  async function processFluxerPostCard(card, force = false) {
-    if (!alive || !card || !card.isConnected) return;
-    if (!force && !settings.enabled) return;
-    if (card.dataset.dxtPostState === 'busy') return;
-
-    const targets = fluxerPostTargets(card);
-    if (!targets.length) {
-      card.dataset.dxtPostState = 'skip';
-      return;
-    }
-    const gen = generation;
-    card.dataset.dxtPostState = 'busy';
-    try {
-      for (const el of targets) {
-        if (!el.isConnected) continue;
-        let text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        // card-preview 里作者名和正文在同一行：把开头的作者名去掉，避免译文混入人名
-        const authorEl = card.querySelector('[data-flx*="author"]');
-        const author = authorEl ? (authorEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
-        if (author && text.startsWith(author)) {
-          text = text.slice(author.length).replace(/^[\s:：\-–—]+/, '').trim();
-        }
-        if (!text || !shouldTranslate(text)) continue;
-        const res = await requestTranslation(text, true);
-        if (!alive || gen !== generation) return;
-        if (!el.isConnected || !res?.ok) continue;
-        const translated = String(res.text || '').trim();
-        if (!translated || normalize(translated) === normalize(text)) continue;
-        // 卡片里的文字常常有行数截断（line-clamp），译文要插到目标元素「后面」，
-        // 不能塞进目标内部（会被裁掉），也不能用 render（会误删同级的另一段译文）
-        const host = el.parentElement || el;
-        el.dataset.dxtPostDone = '1';
-        const post = makeTransBlock(text, translated, res.lang);
-        post.classList.add('dxt-post-trans');
-        host.insertBefore(post, el.nextSibling);
-      }
-      card.dataset.dxtPostState = 'done';
-    } catch {
-      card.dataset.dxtPostState = 'skip';
+  function processFluxerPostCard(card, force = false) {
+    if (!alive || !card?.isConnected || (!force && !settings.enabled)) return;
+    for (const el of fluxerPostTargets(card)) {
+      translatePart(el, 'dxtPostState', {
+        scope: card, force, minLetters: 2,
+        read() {
+          let text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          // 仅在摘要容器实际包含作者节点时剥离，不能删除标题或正文开头相同的字。
+          const author = el.querySelector('[data-flx*="author"]')?.textContent?.replace(/\s+/g, ' ').trim();
+          if (author && text.startsWith(author)) {
+            text = text.slice(author.length).replace(/^[\s:：\-–—]+/, '').trim();
+          }
+          return shouldTranslate(text) ? text : '';
+        },
+        render(text, translated, lang) {
+          // 卡片文字常有行数截断，译文插在原节点之后，不能放在它内部。
+          const host = el.parentElement || el;
+          const post = makeTransBlock(text, translated, lang);
+          post.classList.add('dxt-post-trans');
+          host.insertBefore(post, el.nextSibling);
+          return post;
+        },
+      });
     }
   }
 
   function fluxerPostScan(force = false) {
-    const cards = fluxerPostCards();
-    for (const card of cards) {
-      if (!force && card.dataset.dxtPostState === 'done') continue;
-      if (card.dataset.dxtPostState === 'skip' && !force) continue;
-      processFluxerPostCard(card, force);
-    }
+    for (const card of fluxerPostCards()) processFluxerPostCard(card, force);
   }
 
-  async function processFluxerQuote(q, force = false) {
-    if (!alive || !q || !q.isConnected) return;
-    if (q.querySelector('.' + QUOTE_TRANS_CLS)) return;
-    const st = q.dataset.dxtqState;
-    if (st === 'busy' || st === 'done' || st === 'skip') return;
-    if (!force && !settings.enabled) return;
-    const text = extractText(q);
-    if (!text) {
-      q.dataset.dxtqState = 'skip';
-      return;
-    }
-    if (settings.skipSameLang !== false && isSameLanguage(text)) {
-      q.dataset.dxtqState = 'skip';
-      return;
-    }
-    const gen = generation;
-    q.dataset.dxtqState = 'busy';
-    try {
-      const res = await requestTranslation(text, true);
-      if (!alive || gen !== generation || !q.isConnected) return;
-      if (res && res.ok && res.text && !sameTextClient(res.text, text)) {
-        renderQuote(q, text, res.text);
-        q.dataset.dxtqState = 'done';
-      } else {
-        q.dataset.dxtqState = 'skip';
-      }
-    } catch {
-      q.dataset.dxtqState = 'skip';
-    }
+  function processFluxerQuote(q, force = false) {
+    if (!q?.isConnected) return;
+    return translatePart(q, 'dxtqState', {
+      force, priority: true, minLetters: 1,
+      read: () => extractText(q),
+      render: (text, translated) => renderQuote(q, text, translated),
+    });
   }
 
   /* ---------------- 引用消息（回复）翻译 ---------------- */
@@ -2765,54 +2758,20 @@
       .trim();
   }
 
-  async function processQuote(q, force = false) {
-    if (!alive || !q || !q.isConnected) return;
-    // 引用区里如果还有独立的 message-content 节点（被引用消息正文），交给内容节点处理
-    if (q.querySelector(CONTENT_SEL)) return;
-    if (q.querySelector('.' + QUOTE_TRANS_CLS)) return;
-    const st = q.dataset.dxtqState;
-    if (st === 'busy' || st === 'done' || st === 'skip') return;
-    if (!force && !settings.enabled) return;
-
-    const text = extractText(q);
-    if (!text) {
-      q.dataset.dxtqState = 'skip';
+  function processQuote(q, force = false) {
+    if (!q?.isConnected) return;
+    // 有独立正文时交给消息处理；清理升级为完整引用前生成的临时预览译文。
+    if (q.querySelector(CONTENT_SEL)) {
+      partRecords.get(q)?.output?.remove();
+      partRecords.delete(q);
+      delete q.dataset.dxtqState;
       return;
     }
-    const body = quoteBodyText(text);
-    // 只有「回复 @某人」这类提示语时不翻译
-    if (countLetters(body) < 6) {
-      q.dataset.dxtqState = 'skip';
-      return;
-    }
-    if (settings.skipSameLang !== false && isSameLanguage(body)) {
-      q.dataset.dxtqState = 'skip';
-      return;
-    }
-
-    const gen = generation;
-    q.dataset.dxtqState = 'busy';
-    try {
-      const res = await requestTranslation(body, false);
-      if (!alive || gen !== generation) return;
-      if (!res || !res.ok) {
-        q.dataset.dxtqState = 'skip';
-        return;
-      }
-      const translated = String(res.text || '').trim();
-      if (!translated || normalize(translated) === normalize(body)) {
-        q.dataset.dxtqState = 'done';
-        return;
-      }
-      const span = document.createElement('span');
-      span.className = QUOTE_TRANS_CLS;
-      span.textContent = '译 ' + translated;
-      span.title = '引用消息的翻译';
-      q.appendChild(span);
-      q.dataset.dxtqState = 'done';
-    } catch {
-      q.dataset.dxtqState = 'skip';
-    }
+    return translatePart(q, 'dxtqState', {
+      force, priority: false, minLetters: 6,
+      read: () => q.querySelector(CONTENT_SEL) ? '' : quoteBodyText(extractText(q)),
+      render: (text, translated) => renderQuote(q, text, translated),
+    });
   }
 
   /* ---------------- 链接预览 / 机器人卡片（embed）翻译 ---------------- */
@@ -2825,46 +2784,21 @@
     block.title = '链接预览/卡片的翻译';
     sources.set(block, source);
     embedEl.insertAdjacentElement('afterend', block);
+    return block;
   }
 
-  async function processEmbed(el, force = false) {
-    if (!alive || !el || !el.isConnected) return;
-    if (el.dataset.dxtState === 'busy' || el.dataset.dxtState === 'done') return;
-    if (!force && !settings.enabled) return;
-
-    const text = extractText(el);
-    if (!text || countLetters(text) < 4) {
-      el.dataset.dxtState = 'skip';
-      return;
-    }
-    if (settings.skipSameLang !== false && isSameLanguage(text)) {
-      el.dataset.dxtState = 'skip';
-      return;
-    }
-
-    const gen = generation;
-    const priority = isVisible(el);
-    el.dataset.dxtState = 'busy';
-    el.dataset.dxtBusyAt = String(Date.now());
-    try {
-      const res = await requestTranslation(text, priority);
-      if (!alive || gen !== generation || !el.isConnected) return;
-      if (!res || !res.ok) {
-        el.dataset.dxtState = 'skip';
-        return;
-      }
-      const translated = String(res.text || '').trim();
-      if (!translated || normalize(translated) === normalize(text)) {
-        el.dataset.dxtState = 'done';
-        return;
-      }
-      renderEmbed(el, text, translated);
-      el.dataset.dxtState = 'done';
-      stats.translated++;
-      updateFab();
-    } catch {
-      el.dataset.dxtState = 'skip';
-    }
+  function processEmbed(el, force = false) {
+    if (!el?.isConnected || el.querySelector(EMBED_SEL)) return;
+    return translatePart(el, 'dxtState', {
+      force, minLetters: 4,
+      read: () => el.querySelector(EMBED_SEL) ? '' : extractText(el),
+      render(text, translated) {
+        const block = renderEmbed(el, text, translated);
+        stats.translated++;
+        updateFab();
+        return block;
+      },
+    });
   }
 
   /* ---------------- 选中文本翻译（划词） ---------------- */
@@ -3031,7 +2965,8 @@
   }
 
   function translateSelection(text) {
-    return translateAnywhere(text);
+    const guard = protectByTerms(text);
+    return translateAnywhere(guard.text).then((res) => restoreGuard(res, guard));
   }
 
   async function copyText(t) {
@@ -3059,6 +2994,8 @@
   // 同一个 DOM 节点会被编辑、虚拟列表复用或在请求返回前卸载。
   // 每次处理独占一个记录，较早的回包不能覆盖新记录。
   const rowRecords = new WeakMap();
+  // 只对发生过 DOM 变化的旧行重新抽取文本，避免周期扫描反复克隆整屏消息。
+  const dirtyRows = new WeakSet();
   const ROW_TRANSLATION = '.' + TRANS_CLS + ', .' + QUOTE_TRANS_CLS;
 
   function readRow(row) {
@@ -3079,14 +3016,15 @@
 
   function reconcileRow(row, force = false) {
     if (!alive || !row.isConnected || (!settings.enabled && !force)) return;
+    dirtyRows.delete(row);
     const record = rowRecords.get(row);
     const text = readRow(row);
     const wrap = row.querySelector(ROW_TRANSLATION);
-    if (record && record.text === text && (wrap || !record.rendered)) {
+    if (record?.gen === generation && record.text === text && (wrap || !record.rendered)) {
       if (rowReady(row)) processContentEl(row, force, text);
       return;
     }
-    if (wrap && sources.get(wrap) === text) return;
+    if (wrap && record?.gen === generation && sources.get(wrap) === text) return;
     if (wrap) wrap.remove();
     resetContentState(row);
     processContentEl(row, force, text);
@@ -3113,9 +3051,12 @@
 
   async function processContentEl(row, force = false, suppliedText) {
     if (!alive || !row || !row.isConnected || (!settings.enabled && !force)) return;
+    // 虚拟列表可能在文档外改写整行，再以新增节点的形式挂回。
+    // 已检查过的正文由 reconcileRow 传入，避免重复提取或递归。
+    if (suppliedText === undefined && row.dataset.dxtState) return reconcileRow(row, force);
     if (!rowReady(row) || row.querySelector(ROW_TRANSLATION)) return;
     const text = suppliedText ?? readRow(row);
-    const record = { text, rendered: false };
+    const record = { text, rendered: false, gen: generation };
     rowRecords.set(row, record);
     if (!text || !shouldTranslate(text)) {
       row.dataset.dxtState = 'skip';
@@ -3134,6 +3075,7 @@
     const original = row.textContent;
     row.dataset.dxtState = 'busy';
     row.dataset.dxtBusyAt = String(Date.now());
+    record.pending = true;
     try {
       const res = await requestTranslation(text, priority);
       if (!alive || gen !== generation || rowRecords.get(row) !== record) return;
@@ -3170,6 +3112,8 @@
       row.dataset.dxtFailAt = String(Date.now());
       row.dataset.dxtFails = String(Number(row.dataset.dxtFails || 0) + 1);
       onFailure(String(e?.message || e));
+    } finally {
+      record.pending = false;
     }
   }
 
@@ -3225,10 +3169,9 @@
     // 频道名译文也要清。否则换目标语言后旧译文还挂着，
     // 而处理时看到「已有译文」就直接 return —— 频道名会永远停在旧语言。
     clearChannelTranslations();
-    if (isFluxer()) clearFluxerChannelTranslations();
     // 字幕缓存也要清：否则换了目标语言后，同一句字幕会一直显示旧语言的译文
-    captionLastTranslated = '';
-    captionLastResult = '';
+    resetCaptionTranslation();
+    if (subtitleSource === 'speech') hideSubtitle();
     document.querySelectorAll('[data-dxt-state]').forEach(resetContentState);
     if (isFluxer()) {
       document.querySelectorAll('[data-dxt-post-state], [data-dxt-post-done]').forEach((n) => {
@@ -3529,7 +3472,7 @@
       // 主播语音的状态
       d.speech = {
         enabled: !!settings.speechEnabled,
-        active: !!speechCtx || speechMode === 'tab',
+        active: !!speechNode || speechMode === 'tab',
         asrBase: settings.asrBase || '',
         asrModel: settings.asrModel || '',
         hasKey: !!(settings.asrKey && String(settings.asrKey).trim()),
@@ -3783,7 +3726,7 @@
   function scanRows(rows, force, processRow) {
     const visible = [], rest = [];
     for (const row of rows) {
-      if (!rowReady(row)) continue;
+      if (!rowReady(row) && !dirtyRows.has(row)) continue;
       if (isVisible(row)) {
         visible.push(row);
         if (visible.length === SCAN_BUDGET) break;
@@ -3828,10 +3771,23 @@
 
   function resetContentState(content) {
     rowRecords.delete(content);
+    dirtyRows.delete(content);
     delete content.dataset.dxtState;
     delete content.dataset.dxtFailAt;
     delete content.dataset.dxtFails;
     delete content.dataset.dxtBusyAt;
+  }
+
+  // 传输层已有超时保护。排队、内置翻译和分批回退的总耗时可能远超单次请求。
+  // 只回收已经没有任务归属的 busy 标记，不能作废正在排队的合法结果。
+  function recoverStuckRows() {
+    if (!alive) return;
+    document.querySelectorAll('[data-dxt-state="busy"]').forEach((n) => {
+      if (rowRecords.get(n)?.pending || partRecords.get(n)?.pending) return;
+      if (Date.now() - Number(n.dataset.dxtBusyAt || 0) > BATCH_TIMEOUT_MS + REQUEST_TIMEOUT_MS) {
+        resetContentState(n);
+      }
+    });
   }
 
   function scheduleStaleCheck(content) {
@@ -3855,6 +3811,15 @@
     return true;
   }
 
+  function markReattachedRows(m) {
+    // 虚拟列表可能在离开文档时编辑正文，再把带 done / skip 标记的整行放回来。
+    for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.dataset?.dxtState) dirtyRows.add(n);
+      n.querySelectorAll?.('[data-dxt-state]').forEach(el => dirtyRows.add(el));
+    }
+  }
+
   const observer = new MutationObserver((muts) => {
     if (!alive || !settings.enabled) return;
     let pageChanged = false;
@@ -3864,10 +3829,22 @@
       if (isTelegram()) {
         // 输入框、时钟等无关变化不触发消息区的全量扫描。
         const sel = tgRowSelector();
-        if (!pageChanged) {
-          pageChanged = !!target?.closest?.(sel) ||
-            Array.from(m.addedNodes).some(n => n.matches?.(sel) || n.querySelector?.(sel));
-        }
+        if (!target?.closest?.(sel) &&
+            !Array.from(m.addedNodes).some(n => n.matches?.(sel) || n.querySelector?.(sel))) continue;
+        const content = target?.closest?.(TG_A_CONTENT + ', ' + TG_K_CONTENT);
+        if (content) dirtyRows.add(content);
+        markReattachedRows(m);
+        pageChanged = true;
+        continue;
+      }
+      if (isFluxer()) {
+        // 过滤输入框、状态栏和面板变化。整批新行统一走扫描预算，避免重复处理包装层。
+        const content = target?.dataset?.dxtState ? target : target?.closest?.(FLUXER_CONTENT);
+        if (!content && !target?.closest?.(FLUXER_SCAN_SEL) &&
+            !Array.from(m.addedNodes).some(n => n.matches?.(FLUXER_SCAN_SEL) || n.querySelector?.(FLUXER_SCAN_SEL))) continue;
+        if (content) dirtyRows.add(content);
+        markReattachedRows(m);
+        pageChanged = true;
         continue;
       }
       pageChanged = true;
@@ -3879,22 +3856,10 @@
       if (m.type === 'childList') {
         for (const n of m.addedNodes) {
           if (n.nodeType !== 1) continue;
-          if (isFluxer()) {
-            // 整行和内部正文均可能匹配；只处理最内层，避免重复请求。
-            if (n.matches(FLUXER_CONTENT) && !n.querySelector(FLUXER_CONTENT)) processContentEl(n);
-            n.querySelectorAll(FLUXER_CONTENT).forEach((c) => {
-              if (!c.querySelector(FLUXER_CONTENT)) processContentEl(c);
-            });
-            // 引用区交给防抖后的 fluxerScan，避免按钮/正文两个节点各处理一次
-          }
           // 频道列表：新增频道项时翻译（切换服务器/展开分类）
-          if (settings.channelTranslate && (usesDiscordMsgSel || isFluxer())) {
+          if (settings.channelTranslate && usesDiscordMsgSel) {
             if (n.matches && n.matches(CHANNEL_ITEM_SEL)) processChannelItem(n);
             if (n.querySelectorAll) n.querySelectorAll(CHANNEL_ITEM_SEL).forEach((c) => processChannelItem(c));
-            if (isFluxer()) {
-              if (n.matches && n.matches(FLUXER_CHANNEL_LABEL)) processFluxerChannel(n);
-              if (n.querySelectorAll) n.querySelectorAll(FLUXER_CHANNEL_LABEL).forEach((c) => processFluxerChannel(c));
-            }
           }
           if (isTwitch()) {
             if (n.matches && n.matches(TWITCH_ROW)) processTwitchRow(n);
@@ -3951,11 +3916,7 @@
       setTimeout(() => {
         staleTimers.delete(quote);
         if (!quote.isConnected) return;
-        if (quote.querySelector(CONTENT_SEL)) return; // 已改为按内容节点处理
-        if (!quote.querySelector('.' + QUOTE_TRANS_CLS)) {
-          delete quote.dataset.dxtqState;
-          if (settings.enabled) processQuote(quote);
-        }
+        if (settings.enabled) processQuote(quote);
       }, 200)
     );
   }
@@ -4635,17 +4596,11 @@
           btn.disabled = true;
           panelStatus('测试中…');
           try {
-            const res = await new Promise((resolve) => {
-              chrome.runtime.sendMessage(
-                {
-                  type: 'translate',
-                  text: 'Hello, welcome to Discord! This is a translation test.',
-                  provider: panelVals.provider,
-                  target: panelVals.target,
-                },
-                (r) => resolve(r || null)
-              );
-            });
+            const { provider, target } = panelVals;
+            const text = target === 'en' ? '你好，欢迎使用翻译器！' : 'Hello, welcome to Discord! This is a translation test.';
+            const res = provider === 'builtin'
+              ? await builtinTranslate(text, target)
+              : await chrome.runtime.sendMessage({ type: 'translate', text, provider, target, bypassCache: true });
             if (res && res.ok) panelStatus('✓ ' + res.text, 'ok');
             else panelStatus('✗ ' + ((res && res.error) || '失败'), 'err');
           } catch (err) {
@@ -5360,19 +5315,22 @@
       toast('没找到输入框');
       return;
     }
-    const text = composerText(composer).replace(/\u200b/g, '').trim();
+    const raw = composerText(composer);
+    const text = raw.replace(/\u200b/g, '').trim();
     if (!text) {
       toast('输入框是空的');
       return;
     }
+    const current = composerGuard(composer);
     toast('正在翻译…');
     const res = await requestTranslation(text, true, settings.outgoingTarget || settings.target);
+    if (!current() || composerText(composer) !== raw) return;
     const out = res && res.ok ? String(res.text || '').trim() : '';
     if (!out) {
       toast('翻译失败');
       return;
     }
-    const ok = await setComposerText(composer, out);
+    const ok = await setComposerText(composer, out, current);
     toast(ok ? '已翻译并替换' : '写入失败，请手动复制');
   }
 
@@ -5560,12 +5518,14 @@
 
   /* ---------------- 发送前翻译（输入框） ---------------- */
 
-  const OUTGOING_LANGS = new Set([
-    'zh', 'zh-cn', 'zh-tw', 'en', 'ja', 'ko', 'ru', 'fr', 'de', 'es', 'pt', 'it',
-    'ar', 'tr', 'th', 'vi', 'id', 'hi', 'pl', 'nl', 'uk',
-  ]);
+  // 解析前缀时忽略大小写，向内置翻译和后台传递语言列表中的正式代码。
+  const OUTGOING_LANGS = new Map((window.DXT_LANGS || []).map(({ code }) => [code.toLowerCase(), code]));
+  OUTGOING_LANGS.set('zh', 'zh-CN');
+  OUTGOING_LANGS.set('pt', 'pt-BR');
   const OUTGOING_PREFIX_RE = /^\s*([a-z]{2}(?:-[a-z]{2})?)\s*[:：]\s*/i;
-  let outgoingBusy = false;
+  const pendingSends = new WeakSet();
+  const syntheticEnters = new WeakSet();
+  let outgoingRevision = 0;
   let outgoingComposing = false;
   // 输入法组词期间（中文/日文等）回车是在选词，不是发送
   window.addEventListener(
@@ -5687,8 +5647,9 @@
     if (t.startsWith('ar')) return c.arabic > 0;
     if (t.startsWith('th')) return c.thai > 0;
     if (t.startsWith('hi')) return c.devanagari > 0;
-    // 拉丁语系（en/fr/de/es/...）：全是拉丁字母就认为已是目标语言
-    return hasLatin && noCjk && c.cyrillic === 0 && c.arabic === 0;
+    // 拉丁字母无法区分英、法、德等语言。只有英文特征足够时才跳过翻译。
+    return t === 'en' && hasLatin && noCjk && c.cyrillic === 0 && c.arabic === 0 &&
+      c.thai === 0 && c.devanagari === 0 && englishScore(text) >= 2;
   }
 
   function sameTextClient(a, b) {
@@ -5696,7 +5657,21 @@
     return n(a) === n(b);
   }
 
-  async function setComposerText(composer, text) {
+  // 等待翻译时可能已经换了聊天、输入框或设置。仅允许写回发起操作的编辑器。
+  function composerGuard(composer, sending = false) {
+    const gen = generation, revision = outgoingRevision, url = location.href;
+    const initialFocus = document.activeElement;
+    return () => {
+      if (!alive || !composer.isConnected || gen !== generation || revision !== outgoingRevision || url !== location.href) return false;
+      if (sending && (!settings.enabled || !settings.outgoingEnabled)) return false;
+      const active = document.activeElement;
+      // Alt+I 允许在没有聚焦输入框时使用页面上的默认编辑器。
+      return active === composer || composer.contains?.(active) || (!sending && active === initialFocus);
+    };
+  }
+
+  async function setComposerText(composer, text, isCurrent) {
+    const initial = composerText(composer);
     const current = () => composerText(composer).replace(/\u200b/g, '').trim();
     if (sameTextClient(current(), text)) return true;
 
@@ -5788,18 +5763,20 @@
 
     for (const mode of order) {
       for (let attempt = 0; attempt < 2; attempt++) {
+        if (!isCurrent() || composerText(composer) !== initial) return false;
         selectAll();
         await sleep(mode === 'paste' ? 150 : 50); // 粘贴要等 selectionchange 传播
+        if (!isCurrent() || composerText(composer) !== initial ||
+            (document.activeElement !== composer && !composer.contains?.(document.activeElement))) return false;
         try {
           apply(mode);
         } catch {
           /* 换下一种写法 */
         }
         await sleep(120);
+        if (!isCurrent()) return false;
         if (sameTextClient(current(), text)) {
-          // dom 写法绕过了原生事件，这里补一次 input 帮站点同步模型；
-          // insertText / paste 已经派发过，不再重复（避免重复插入）
-          if (mode === 'dom') fireInput();
+          // dom 兜底在 apply 中已经派发过 input，避免重复更新编辑器模型。
           return true;
         }
       }
@@ -5807,53 +5784,19 @@
     return false;
   }
 
-  async function sendComposer(composer, expected) {
-    // 先置忙，确保接下来这次合成的 Enter 不会被自己再拦截一次
-    outgoingBusy = true;
-    // 关键：等编辑器把译文真正写进 DOM / 内部状态，再派发 Enter。
-    // 否则 Slate/React 可能拿旧状态把原文发出去（表现为「看到翻译了，发出去还是原文」）。
-    const deadline = Date.now() + 1500;
-    let el = composer;
-    let retried = false;
-    let tries = 0;
-    while (expected && Date.now() < deadline) {
-      const active = document.activeElement;
-      if (isEditableEl(active)) {
-        el = active; // React 可能重建过编辑器节点，用当前聚焦的那个
-      }
-      const now = composerText(el).replace(/\u200b/g, '').trim();
-      if (sameTextClient(now, expected)) break;
-      tries++;
-      if (!retried && tries >= 6) {
-        // 迟迟没写进去：再写一次，避免节点被替换后内容丢失
-        retried = true;
-        await setComposerText(el, expected);
-      }
-      await sleep(40);
-    }
-    await sleep(150); // 再留一帧给 React/Slate 提交内部状态
-
-    const readNow = () => {
-      const node = composer.isConnected ? composer : el;
-      return composerText(node).replace(/\u200b/g, '').trim();
-    };
-    const cleared = () => {
-      const now = readNow();
-      return !now || !sameTextClient(now, expected || '');
-    };
+  async function sendComposer(composer, expected, isCurrent) {
+    const applied = composerText(composer);
+    if (!isCurrent() || !sameTextClient(applied, expected)) return;
+    const unchanged = () => isCurrent() && composerText(composer) === applied;
+    await sleep(150); // 等 React/Slate 提交内部状态，期间改写或切换编辑器就取消。
+    if (!unchanged()) return;
     const pressEnter = (type) => {
       try {
-        el.focus();
-        el.dispatchEvent(
-          new KeyboardEvent(type, {
-            key: 'Enter',
-            code: 'Enter',
-            keyCode: 13,
-            which: 13,
-            bubbles: true,
-            cancelable: true,
-          })
-        );
+        const event = new KeyboardEvent(type, {
+          key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true,
+        });
+        syntheticEnters.add(event);
+        composer.dispatchEvent(event);
         return true;
       } catch {
         return false;
@@ -5865,11 +5808,11 @@
 
     // 有些站点的输入框不响应合成的 keydown，但会响应 keypress 或发送按钮。
     // 只在「文字还留在输入框里」时才补，避免重复发送。
-    if (!cleared()) {
+    if (unchanged()) {
       pressEnter('keypress');
       await sleep(200);
     }
-    if (!cleared()) {
+    if (unchanged()) {
       const btn = findSendButton();
       if (btn) {
         try {
@@ -5881,9 +5824,6 @@
       }
     }
 
-    setTimeout(() => {
-      outgoingBusy = false;
-    }, 400);
   }
 
   /** 找发送按钮（YouTube / Twitch 的输入框对合成 Enter 不一定买账） */
@@ -5908,17 +5848,27 @@
   async function handleOutgoingEnter(e) {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (outgoingComposing || e.keyCode === 229) return; // 输入法选词中，交给输入法处理
-    if (outgoingBusy) return; // 自己派发的 Enter，放行
+    if (syntheticEnters.has(e)) return;
     if (!settings.enabled || !settings.outgoingEnabled) return;
     const composer = composerFromTarget(e.target);
     if (!composer) return;
+    if (pendingSends.has(composer)) {
+      // 只放行本扩展派发的 Enter，等待期间连按不能让站点先发出原文。
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
 
     const raw = composerText(composer);
     const text = raw.replace(/\u200b/g, '').trim();
-    if (!text || text.length > 2000) return;
+    if (!text) return;
 
     e.preventDefault();
     e.stopPropagation();
+    if (text.length > 2000) {
+      toast('发送前翻译仅支持 2000 字以内，已保留草稿，请分段发送');
+      return;
+    }
 
     let target = settings.outgoingTarget || 'en';
     let body = text;
@@ -5927,37 +5877,39 @@
     if (m && OUTGOING_LANGS.has(m[1].toLowerCase())) {
       const rest = text.slice(m[0].length).trim();
       if (rest) {
-        target = m[1].toLowerCase();
+        target = OUTGOING_LANGS.get(m[1].toLowerCase());
         body = rest;
         usedPrefix = true;
       }
     }
 
-    if (looksLikeTargetLang(body, target)) {
-      // 已经是目标语言：去掉语言前缀后原样发送
-      if (usedPrefix) await setComposerText(composer, body);
-      await sendComposer(composer, body);
-      return;
-    }
-
-    outgoingBusy = true;
-    let out = body;
+    const current = composerGuard(composer, true);
+    pendingSends.add(composer);
     try {
-      const res = await requestTranslation(body, true, target);
-      out = res && res.ok ? String(res.text || '') : '';
-      if (!out || sameTextClient(out, body)) out = body;
-      if (settings.outgoingKeepOriginal && out !== body) out = out + '\n' + body;
+      let out = body;
+      if (!looksLikeTargetLang(body, target)) {
+        const res = await requestTranslation(body, true, target);
+        if (!current() || composerText(composer) !== raw) return;
+        const translated = res?.ok ? String(res.text || '').trim() : '';
+        if (!translated) {
+          toast('翻译失败，已保留草稿，未发送');
+          return;
+        }
+        if (!sameTextClient(translated, body)) {
+          out = settings.outgoingKeepOriginal ? translated + '\n' + body : translated;
+        }
+      }
+      if (!current() || composerText(composer) !== raw) return;
+      if ((usedPrefix || out !== body) && !await setComposerText(composer, out, current)) {
+        if (current()) toast('输入框内容已变更或写入失败，已取消发送');
+        return;
+      }
+      await sendComposer(composer, out, current);
     } catch {
-      out = body;
+      if (current()) toast('发送前翻译失败，已取消发送');
+    } finally {
+      pendingSends.delete(composer);
     }
-    const applied = await setComposerText(composer, out);
-    if (!applied) {
-      // 写不进去就取消发送：绝不发混合内容，也不破坏输入框
-      toast('发送前翻译失败：已取消发送（再按一次回车可直接发送原文）');
-      outgoingBusy = false;
-      return;
-    }
-    await sendComposer(composer, out);
   }
 
   /* ---------------- 启动 ---------------- */
@@ -5985,14 +5937,10 @@
     if (!IN_FRAME && settings.showFab !== false) ensureFab();
     startFrameReporting();
     startCaptionPolling();
-    if (settings.speechEnabled) {
+    if (!IN_FRAME && settings.speechEnabled) {
       // 页面加载时开关就是开的（比如刷新过），等媒体元素就绪再接管
       setTimeout(() => {
-        if (alive && settings.speechEnabled && !speechNode) {
-          startSpeech().then((r) => {
-            if (r && !r.ok) toast('主播语音：' + r.error);
-          });
-        }
+        if (!speechNode && !speechMode) void syncSpeechCapture();
       }, 2500);
     }
     // 调试/测试用：没有真实音轨时也能把「识别文本 → 翻译 → 字幕条」这段跑通
@@ -6067,15 +6015,7 @@
       scanAll();
     }, 3000);
 
-    // 清理卡死的 busy 状态（后台被回收、请求异常等极端情况）
-    setInterval(() => {
-      if (!alive) return;
-      document.querySelectorAll('[data-dxt-state="busy"]').forEach((n) => {
-        if (Date.now() - Number(n.dataset.dxtBusyAt || 0) > BATCH_TIMEOUT_MS + REQUEST_TIMEOUT_MS) {
-          resetContentState(n);
-        }
-      });
-    }, 10000);
+    setInterval(recoverStuckRows, 10000);
 
     // 切回标签页时，给失败消息一次立即重试的机会
     document.addEventListener('visibilitychange', () => {
@@ -6101,6 +6041,7 @@
           }
         }
         if (!changed) return;
+        if (changes.outgoingEnabled || changes.outgoingTarget || changes.outgoingKeepOriginal) outgoingRevision++;
         if (changes.showFab) updateFab();
         // 悬浮按钮位置：别的标签页拖动过，这里也跟着动
         if ('dxt_fab_pos' in changes && fab) applyFabPos(changes.dxt_fab_pos.newValue);
@@ -6114,24 +6055,12 @@
         // 大模型预设：选一家就把 Base URL / 模型填好（'custom' 不动，让用户自己填）
         if ('llmPreset' in changes) applyLlmPreset(changes.llmPreset.newValue);
         // 主播语音开关：打开就抓音轨，关掉就停
-        if ('speechEnabled' in changes) {
-          if (settings.speechEnabled) {
-            // popup 里点「用标签页音频翻译主播」时后台已经在抓了，别重复启动
-            chrome.runtime.sendMessage({ type: 'tab-audio-state' }, (r) => {
-              void chrome.runtime.lastError;
-              if (r && r.active) {
-                speechMode = 'tab';
-                return;
-              }
-              startSpeech().then((res) => {
-                if (res && !res.ok) toast('主播语音：' + res.error);
-              });
-            });
-          } else {
-            stopSpeech();
-          }
+        if ('speechEnabled' in changes && !IN_FRAME) {
+          if (settings.speechEnabled) void syncSpeechCapture();
+          else void stopSpeech();
         }
         // 重新打开字幕开关：允许再尝试开启 CC（否则上一轮的「试满」会一直拦着）
+        if ('subtitleEnabled' in changes && !settings.subtitleEnabled) resetCaptionTranslation();
         if ('subtitleEnabled' in changes && settings.subtitleEnabled) {
           captionCcTried = false;
           captionCcAttempts = 0;
@@ -6149,7 +6078,6 @@
             }, 80);
           } else {
             clearChannelTranslations();
-            if (isFluxer()) clearFluxerChannelTranslations();
           }
         }
         // 只影响「怎么显示」的设置：就地重绘已有译文块，不用重新请求翻译
@@ -6202,14 +6130,14 @@
           return;
         }
         // 后台用 tabCapture 抓到的语音：识别出的文字回传到这里
-        if (msg.type === 'dxt-speech-text') {
+        if (msg.type === 'dxt-speech-text' || msg.type === 'dxt-tab-audio-active') {
           // 关掉开关后可能还有在途请求，别让迟到的结果突然弹出字幕
-          if (!settings.speechEnabled) {
+          if (!alive || IN_FRAME || !settings.speechEnabled) {
             respond({ ok: true });
             return;
           }
-          if (!speechMode) speechMode = 'tab'; // 后台抓的音频
-          onSpeechText(msg.text);
+          adoptTabSpeech();
+          if (msg.type === 'dxt-speech-text') onSpeechText(msg.text);
           respond({ ok: true });
           return;
         }
@@ -6232,8 +6160,16 @@
       /* ignore */
     }
 
-    window.addEventListener('pagehide', () => {
+    let pageEpoch = 0;
+    window.addEventListener('pagehide', (event) => {
+      pageEpoch++;
       alive = false;
+      generation++;
+      drainQueue('页面已离开');
+      if (speechMode || settings.speechEnabled) void stopSpeech();
+      // 进入前进/后退缓存时，浏览器会冻结此文档的定时器和观察器。
+      // 保留它们供恢复使用，不能在 pageshow 重跑 init 并重复绑定输入事件。
+      if (event.persisted) return;
       stopThemeWatch();
       observer.disconnect();
       // 卸载时把还在跑的定时器停掉，避免残留回调
@@ -6243,6 +6179,25 @@
       speechSilentTimer = null;
       clearInterval(updateTimer);
       updateTimer = null;
+    });
+    window.addEventListener('pageshow', async (event) => {
+      if (!event.persisted || alive) return;
+      const epoch = ++pageEpoch;
+      let restored = settings;
+      try {
+        restored = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
+      } catch {
+        /* 暂时读不到存储时保留页面原有设置 */
+      }
+      if (epoch !== pageEpoch) return;
+      settings = restored;
+      alive = true;
+      pageIsLightAt = 0;
+      isLightPage();
+      clearTranslations();
+      if (settings.enabled) scanAll();
+      updateFab();
+      if (!IN_FRAME && settings.speechEnabled) void syncSpeechCapture();
     });
   }
 

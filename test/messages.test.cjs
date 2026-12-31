@@ -18,6 +18,7 @@ const code = [
   section('  const SCAN_BUDGET =', '  function scanAll('),
   section('  function resetContentState(', '  function scheduleQuoteStaleCheck('),
   section('  function retryFailedMessages()', '  /** 快捷键命令'),
+  section('  function resetCaptionTranslation()', '  function removeSubtitle()'),
   section('  function clearTranslations()', '  /* ---------------- 诊断'),
 ].join('\n');
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -59,7 +60,8 @@ function harness(site) {
     MutationObserver: class { constructor(fn) { observer = fn; } },
     cache: new Map(), chrome: { runtime: { sendMessage() {} } },
     document: { querySelectorAll: sel => sel.includes('fail') && row.dataset.dxtState === 'fail' ? [row] : [] }, clearChannelTranslations() {}, clearFluxerChannelTranslations() {},
-    captionLastResult: '', captionLastTranslated: '', fluxerScanTimer: null,
+    captionLastResult: '', captionLastTranslated: '', captionRequest: 0, captionRetryAt: 0,
+    subtitleSource: '', fluxerScanTimer: null,
     scanAll(force) { ctx.processContentEl(row, force); },
     fluxerScan() { ctx.reconcileRow(row); },
     scheduleTgScan() { timers.push(() => ctx.reconcileRow(row)); },

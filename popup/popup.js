@@ -244,6 +244,8 @@ async function init() {
       if (r && r.ok) {
         // 顺便把这个开关打开，页面才会把识别结果接进字幕条
         await chrome.storage.sync.set({ speechEnabled: true });
+        // 已经开启语音时 sync 不会再次触发 onChanged，需要让页面停掉原先的媒体采集分支。
+        await chrome.tabs.sendMessage(tab.id, { type: 'dxt-tab-audio-active' }, { frameId: 0 }).catch(() => {});
         setStatus('已开始抓取本标签页音频，主播说话会显示字幕。', 'ok');
       } else {
         setStatus('抓取失败：' + ((r && r.error) || '未知原因'), 'err');

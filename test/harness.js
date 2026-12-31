@@ -179,6 +179,7 @@
         },
       },
       sendMessage: (msg, cb) => {
+        if (!cb) return new Promise((resolve) => chromeShim.runtime.sendMessage(msg, resolve));
         setTimeout(() => {
           if (msg && msg.type === 'check-update') {
             cb({
@@ -200,6 +201,13 @@
               return;
             }
             cb({ ok: true, text: 'Hey everyone, welcome back to the stream' });
+            return;
+          }
+          if (msg?.type === 'translate-batch') {
+            translateCalls++;
+            cb({ ok: true, results: msg.texts.map((text) => text.includes('TRIGGER_FAIL')
+              ? { ok: false, error: 'mock failure' }
+              : { ok: true, ...fakeTranslate(text), provider: 'mock' }) });
             return;
           }
           if (!msg || msg.type !== 'translate') {

@@ -42,6 +42,7 @@ class Element {
 }
 
 const ctx = vm.createContext({
+  clearTimeout() {}, setTimeout() { return 1; },
   document: { createElement: () => new Element(), body: new Element() },
   SITE: 'discord', consecutiveFailures: 3, chrome: { runtime: { getManifest: () => ({ version: 'test' }) } },
 });
@@ -88,3 +89,26 @@ filter('');
 assert(!find('empty').visible);
 assert(find('actions').visible);
 console.log('✓ 面板分组、失败提示、搜索过滤及固定操作区');
+
+(async () => {
+  const button = find('actions').children.find((n) => n.textContent === '测试翻译源');
+  assert(button);
+  const sent = [];
+  ctx.chrome.runtime.sendMessage = async (msg) => { sent.push(msg); return { ok: true, text: 'ok' }; };
+  vm.runInContext("panelVals.provider = 'google'; panelVals.target = 'en';", ctx);
+  await button.handlers.click({ currentTarget: button });
+  assert.equal(sent[0].bypassCache, true);
+  assert.equal(sent[0].provider, 'google');
+  assert.match(sent[0].text, /你好/);
+  let builtin;
+  ctx.builtinTranslate = async (text, target) => { builtin = target; return { ok: true, text: 'ok' }; };
+  vm.runInContext("panelVals.provider = 'builtin'; panelVals.target = 'zh-TW';", ctx);
+  await button.handlers.click({ currentTarget: button });
+  assert.equal(builtin, 'zh-TW');
+  assert.equal(sent.length, 1);
+  assert.equal(button.disabled, false);
+  console.log('✓ 面板测试绕过缓存，固定内置翻译不请求网络');
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

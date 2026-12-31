@@ -65,6 +65,8 @@ The panel groups settings under **Chat, View, Words, Live, API and Tools**. Sear
 | Manage terms and filters | Add one entry per line under Words. Try `Zelda=塞尔达` for a term or `-spam` and `+announcement` for filters |
 | Study a language | Try blur, underline or marker styles. Enable speech or favourites and export saved words to CSV |
 
+With **outgoing translation** enabled, pressing Enter keeps your draft in place if translation fails or the draft exceeds 2,000 characters. Editing the draft or switching chats cancels the pending send. Press `Alt+I` to review a translation before sending.
+
 ## Providers
 
 | Goal | Choose | Setup |
@@ -75,7 +77,9 @@ The panel groups settings under **Chat, View, Words, Live, API and Tools**. Sear
 | Use an existing subscription | Tencent Cloud TMT, DeepL, Youdao, Azure or Google Cloud | Supply the requested credentials. Tencent Cloud needs both SecretId and SecretKey |
 | Use a server you control | LibreTranslate, DeepLX or Ollama | Save the endpoint in the full options page and grant access to its origin |
 
-See the [provider and model list](shared/langs.js). Free endpoints can change or throttle requests. Test a provider under Tools. Successful translations are cached across providers, so clear the cache first when comparing the same sentence.
+See the [provider and model list](shared/langs.js). Testing a provider under Tools bypasses the chat cache and uses the current settings. Regular messages reuse successful translations across providers. Clear the cache first when comparing the same sentence.
+
+Free endpoints may throttle requests. [MyMemory](https://mymemory.translated.net/doc/spec.php) accepts up to 500 UTF-8 bytes per request. The extension groups short messages by byte count. For a single message over the limit, use Auto or another provider.
 
 ### Live streams
 

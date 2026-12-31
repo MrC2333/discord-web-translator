@@ -49,7 +49,7 @@ check('manifest 引用的文件都存在', () => {
 });
 
 check('HTML 中引用的脚本/样式都存在', () => {
-  const pages = ['popup/popup.html', 'options/options.html'];
+  const pages = ['popup/popup.html', 'options/options.html', 'offscreen/offscreen.html'];
   for (const p of pages) {
     const html = fs.readFileSync(path.join(ROOT, p), 'utf8');
     const refs = [...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
@@ -1091,7 +1091,7 @@ check('主播语音（抓页面音轨 → ASR → 字幕条）', () => {
   must(/function onSpeechText\(/.test(content), '缺少 onSpeechText');
   must(/function startSpeech\(/.test(content), '缺少 startSpeech');
   must(/function stopSpeech\(/.test(content), '缺少 stopSpeech');
-  must(/showSubtitle\(t, translated\)/.test(content), '识别结果没有走字幕条');
+  must(/showSubtitle\(t, translated, 'speech'\)/.test(content), '识别结果没有走语音字幕条');
   // 关掉开关要能停下来
   must(/'speechEnabled' in changes/.test(content), '设置变化时没有启停采集');
 

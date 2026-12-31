@@ -9,14 +9,9 @@
 (function (root) {
   'use strict';
 
-  async function req(url, options, ms) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), ms || 20000);
-    try {
-      return await fetch(url, { ...options, signal: ctrl.signal });
-    } finally {
-      clearTimeout(timer);
-    }
+  function req(url, options, ms = 20000) {
+    // 与主翻译源一样，超时覆盖响应正文，避免请求永久停留在在途表中。
+    return fetch(url, { ...options, signal: AbortSignal.timeout(ms) });
   }
 
   async function detailOf(res, tag) {
@@ -38,6 +33,7 @@
     de: 'de',
     es: 'spa',
     pt: 'pt',
+    'pt-BR': 'pt',
     it: 'it',
     ar: 'ara',
     th: 'th',
@@ -62,6 +58,7 @@
     de: 'de',
     es: 'es',
     pt: 'pt',
+    'pt-BR': 'pt',
     it: 'it',
     ar: 'ar',
     th: 'th',
@@ -85,6 +82,7 @@
     de: 'German',
     es: 'Spanish',
     pt: 'Portuguese',
+    'pt-BR': 'Brazilian Portuguese',
     it: 'Italian',
     ar: 'Arabic',
     th: 'Thai',
@@ -339,9 +337,13 @@
   /* ---------------- DeepLX（自建，兼容 deeplx 镜像） ---------------- */
 
   async function deeplxTranslate(text, target, settings) {
-    const base = String(settings.deeplxUrl || '').trim().replace(/\/+$/, '');
+    const base = String(settings.deeplxUrl || '').trim();
     if (!base) throw new Error('未配置 DeepLX 地址');
-    const res = await req(base + '/translate', {
+    // 设置页提示填写服务根地址，悬浮面板提示填写完整路径，两种格式都接受。
+    const url = new URL(base);
+    const path = url.pathname.replace(/\/+$/, '');
+    url.pathname = path.endsWith('/translate') ? path : path + '/translate';
+    const res = await req(url.href, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -432,6 +434,7 @@
         const sp = slice.lastIndexOf(' ');
         if (sp > max * 0.5) cut = sp + 1;
       }
+      if (rest.codePointAt(cut - 1) > 0xffff) cut--;
       out.push(rest.slice(0, cut));
       rest = rest.slice(cut);
     }

@@ -1,4 +1,4 @@
-/* 两个「自家 UI 污染」问题的回归测试
+/* 输入框、引用与消息节点复用的回归测试
  *
  * 1) 面板里的设置输入框不能被当成消息输入框 ——
  *    否则在「Claude 模型」这类字段里按回车会触发发送前翻译、把内容改写掉。
@@ -247,6 +247,47 @@ class CDP {
       '引用区取原文时不包含自家译文',
       quote ? (quote.polluted.length ? quote.polluted.join(' | ') : '干净') : '无'
     );
+
+    // 在真实 DOM 上验证两套 Telegram 选择器、作者名和整行复用。
+    for (const site of ['a', 'k']) {
+      const url = require('node:url').pathToFileURL(path.join(ROOT, 'test', 'mock-telegram-' + site + '.html'));
+      await cdp.send('Page.navigate', { url: url.href });
+      const waitFor = async (expr) => {
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          try { if (await cdp.eval(expr)) return true; } catch { /* 正在切换页面 */ }
+          await sleep(80);
+        }
+        return false;
+      };
+      const label = 'Telegram ' + site.toUpperCase();
+      const selector = site === 'a' ? '#message-2001 .message-content' : '[data-mid="1001"] .message';
+      const row = 'document.querySelector(' + JSON.stringify(selector) + ')';
+      record(await waitFor(row + '?.querySelector(".dxt-trans")'), label + ' 首屏显示译文');
+      await cdp.eval(`(() => {
+        const root = ${row};
+        root.innerHTML = '<span class="sender-name">Ann</span><span class="test-body">Announcement for all readers</span>';
+      })()`);
+      const translated = row + '?.querySelector(".dxt-trans")?.textContent || ""';
+      record(await waitFor('/Announcement for all readers/.test(' + translated + ') && !/AnnAnn/.test(' + translated + ')'),
+        label + ' 不把作者名当成正文前缀删除');
+      await cdp.eval(`(() => {
+        const root = ${row};
+        const item = root.closest('[data-mid], [data-message-id]');
+        const parent = item.parentElement;
+        item.remove();
+        root.querySelector('.test-body').textContent = 'Edited while detached';
+        parent.appendChild(item);
+      })()`);
+      record(await waitFor('/Edited while detached/.test(' + translated + ') && ' +
+        row + '.querySelectorAll(".dxt-trans").length === 1'), label + ' 虚拟列表重挂后只保留新译文');
+      await cdp.eval(`(() => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        ${row}.querySelector('.test-body').textContent = 'Updated after page restore';
+      })()`);
+      record(await waitFor('/Updated after page restore/.test(' + translated + ')'), label + ' 返回缓存页面后仍能翻译');
+    }
   } catch (e) {
     record(false, '自家 UI 污染测试', e.message);
   } finally {

@@ -15,3 +15,5 @@ jobs:
           node-version: 20
       - name: 静态校验与单元测试
         run: npm test
+      - name: 验证商店包及运行时文件
+        run: npm run pack:store

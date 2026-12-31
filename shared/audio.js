@@ -84,12 +84,14 @@
     const frameMs = o.frameMs || 0; // 由调用方给，用于换算时长
 
     let frames = [];
+    let elapsed = 0; // 包括句中短停顿，不能只算最后一次连续静音
     let voiced = 0; // 已攒的有声音长度（ms）
     let silence = 0; // 连续静音长度（ms）
     let hasSpeech = false;
 
     function reset() {
       frames = [];
+      elapsed = 0;
       voiced = 0;
       silence = 0;
       hasSpeech = false;
@@ -109,6 +111,7 @@
           frames.push(samples);
           silence += dur;
         }
+        if (hasSpeech) elapsed += dur;
         // 说完一句：静音够长
         if (hasSpeech && silence >= silenceMs) {
           const out = voiced >= minMs ? concatFloat32(frames) : null;
@@ -116,7 +119,7 @@
           return out;
         }
         // 一直说不停：到上限强制切
-        if (hasSpeech && voiced + silence >= maxMs) {
+        if (hasSpeech && elapsed >= maxMs) {
           const out = voiced >= minMs ? concatFloat32(frames) : null;
           reset();
           return out;
