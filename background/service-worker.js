@@ -1942,7 +1942,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === 'ping') {
-    sendResponse({ ok: true, version: '1.8.4' });
+    sendResponse({ ok: true, version: '1.8.5' });
     return;
   }
   if (msg.type === 'check-update') {
